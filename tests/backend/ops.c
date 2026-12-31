@@ -185,10 +185,18 @@ static const char *nm(const char *a, const char *b, const char *c) {
 
 static u64 pairs[80 * 80 * 3 + 3000];
 
-static u32 make_pairs(int ta, int tb) { // edges with edges, then random
+static u32 make_pairs(int ta, int tb) { // the extremes with each other, edges with edges, then random
   u64 a[96], b[96];
   u32 na = int_edges(ta, a), nb = int_edges(tb, b), n = 0;
   u32 sa = na > 40 ? 2 : 1, sb = nb > 40 ? 2 : 1, off = below(2);
+  i128 lo[2], hi[2];
+  range_(ta, &lo[0], &hi[0]);
+  range_(tb, &lo[1], &hi[1]);
+  for (u32 i = 0; i < 10; i++) { // MIN / -1 is among them
+    pairs[2 * n] = canon_(ta, (u64)(i & 1 ? hi[0] : lo[0]));
+    pairs[2 * n + 1] = canon_(tb, (u64[]){~0ull, 0, 1, (u64)lo[1], (u64)hi[1]}[i / 2]);
+    n++;
+  }
   for (u32 i = off % sa; i < na; i += sa)
     for (u32 j = off % sb; j < nb; j += sb) {
       pairs[2 * n] = a[i];
@@ -477,6 +485,20 @@ static void comparing(void) {
         r[nr++] = acc;
         ret(&b, r, nr);
         run(&b, rows, n);
+        // Alone in a function, where no other compare gives the result: the select becomes one with it
+        for (int way = 0; way < 6; way++) {
+          int to = way < 2 ? ty : way < 4 ? T_F64 : way < 5 ? T_F32 : T_I64;
+          bool own = way < 2, flt_ = ty_is_float(to);
+          b_init(&b, nm("select", ir_ty_name(ty), ir_ty_name(to)));
+          x = param(&b, ty), y = param(&b, ty), rhs = imm ? (u32)K[form - 2] : form == 2 ? flt(&b, ty, 0.0) : y;
+          u32 one = own ? x : flt_ ? flt(&b, to, 1.5) : int_(&b, to, 15), d = way & 1 ? reg(&b, to) : 0;
+          u32 two = own ? y : flt_ ? flt(&b, to, way == 2 ? 0.0 : -7.25) : int_(&b, to, 725), c = reg(&b, T_BOOL);
+          if (!d) put(&b, IR_MOV, to, d = reg(&b, to), one, 0, 0); // the result has the register of an operand
+          CMP_TO(c);
+          put(&b, IR_SEL, to, d, c, way & 1 ? two : d, way & 1 ? one : two);
+          ret(&b, (u32[]){d, x, y}, 3);
+          run(&b, rows, n);
+        }
       }
   }
   // Bit tests
@@ -546,12 +568,13 @@ static void combining(void) {
         }
   // relaxed a * b +- c, on numbers small enough to be exact either way
   for (int ty = T_F64; ty <= T_F32; ty++)
-    for (int form = 0; form < 4; form++) {
+    for (int form = 0; form < 16; form++) {
       B b;
       b_init(&b, "relaxed");
-      u32 x = param(&b, ty), y = param(&b, ty), z = param(&b, ty), m = reg(&b, ty), d = reg(&b, ty);
+      u32 x = param(&b, ty), y = param(&b, ty), z = param(&b, ty), m = reg(&b, ty);
+      u32 d = form < 4 ? reg(&b, ty) : form < 8 ? x : form < 12 ? y : z; // or onto an operand
       put(&b, IR_FMUL, ty, m, x, y, 0)->fl = F_RELAX;
-      put(&b, form < 2 ? IR_FADD : IR_FSUB, ty, d, form & 1 ? z : m, form & 1 ? m : z, 0)->fl = F_RELAX;
+      put(&b, form % 4 < 2 ? IR_FADD : IR_FSUB, ty, d, form & 1 ? z : m, form & 1 ? m : z, 0)->fl = F_RELAX;
       ret1(&b, d);
       u64 rows[300];
       for (u32 i = 0; i < 300; i++) rows[i] = of_f(ty, (double)below(200) - 100);
@@ -563,12 +586,13 @@ static void combining(void) {
 static void floats(void) {
   static u64 rows[NFLT * NFLT * 3];
   for (int ty = T_F64; ty <= T_F32; ty++) {
-    for (int op = IR_FADD; op <= IR_FTRUNC; op++) {
+    for (int op3 = IR_FADD * 3; op3 < IR_FTRUNC * 3 + 3; op3++) {
+      int op = op3 / 3, onto = op3 % 3; // which operand is the result of the second one, too
       B b;
       b_init(&b, nm(ir_op_name(op), ir_ty_name(ty), ""));
       u32 x = param(&b, ty), y = param(&b, ty), z = param(&b, ty), d = reg(&b, ty), n = 0;
       put(&b, op, ty, d, x, y, z);
-      put(&b, op, ty, y, y, d, x); // and once more, onto an operand
+      put(&b, op, ty, y, onto ? d : y, onto == 0 ? d : onto == 1 ? y : x, onto == 2 ? y : x);
       u32 r[3] = {d, y, x};
       ret(&b, r, 3);
       for (u32 i = 0; i < NFLT; i++)
@@ -609,6 +633,10 @@ static void casts(void) {
           for (u32 i = 0; i < 300; i++) rows[n++] = of_f(from, (double)(i64)rnd() / (double)(1ull << below(63)));
         } else {
           n = int_edges(from, rows);
+          for (u32 i = 0; i < 48; i++) { // half way between two floats, and right beside that
+            u32 top = 62 + i % 2, half = top - (i & 2 ? 24 : 53);
+            rows[n++] = canon_(from, (1ull << top | (i & 4 ? 2ull : 0) << half | 1ull << half) + i / 8 % 3 - 1);
+          }
           while (n < 300) rows[n++] = rand_int(from);
         }
         B b;
@@ -765,6 +793,72 @@ static void memory(void) {
   munmap(big, half * 2);
 }
 
+// A load whose value only the next instruction reads may become an operand of it, and that one may be part of a jump
+static void loading(void) {
+  static const int TYPES[] = {T_I64, T_U64, T_I32, T_U32, T_I16, T_U8, T_F64, T_F32};
+  static const int USERS[] = {IR_ADD,  IR_SUB,  IR_MUL,  IR_ADDW, IR_SUBW, IR_MULW, IR_AND, IR_OR,    IR_XOR,
+                              IR_DIV,  IR_REM,  IR_SHL,  IR_CMP,  IR_JCC,  IR_CMP,  IR_JCC, IR_BOUND, // 17 for integers
+                              IR_FADD, IR_FSUB, IR_FMUL, IR_FDIV, IR_CMP,  IR_JCC};
+
+  enum { ROWS = 60, IMM = 14 }; // users from IMM to IR_BOUND have a constant beside the load
+
+  static u64 mem[ROWS + 8], rows[ROWS * 4];
+  for (u32 t = 0; t < sizeof TYPES / 4; t++)
+    for (u32 u = 0; u < sizeof USERS / 4; u++)
+      for (int form = 0; form < 2 * 3 * 5; form++) { // on which side, where the value is, what comes after
+        int ty = TYPES[t], op = USERS[u], where = form / 2 % 3, after = form / 6;
+        bool fl = ty_is_float(ty), swap = form & 1, imm = u >= IMM && u < 17 && !swap;
+        if (fl != (u >= 17) || (op == IR_BOUND && ty != T_I64)) continue;
+        B b;
+        b_init(&b, nm("load", ir_op_name(op), ir_ty_name(ty)));
+        u32 p = param(&b, T_PTR), i = param(&b, T_I64), x = param(&b, ty), y = param(&b, ty), v = reg(&b, ty);
+        u32 acc = int_(&b, T_I64, 5), l = label(&b), m = label(&b), dt = op == IR_CMP ? T_BOOL : ty, d = reg(&b, dt);
+        u32 r[2] = {acc, y};
+        if (where == 0)
+          put(&b, IR_LD, ty, v, p, 0, (u32)ty_size(ty));
+        else
+          put(&b, IR_LDX, ty, v, p, where == 1 ? i : 3, 0)->fl = where == 1 ? 0 : F_IMM;
+        bool jumps = op == IR_JCC, value = !jumps && op != IR_BOUND;
+        Ins *in = put(&b, op, ty, value ? d : 0, swap ? x : v, swap ? v : imm ? 100 : x, jumps ? l : 0);
+        in->fl = imm ? F_IMM : op == IR_FMUL ? F_RELAX : 0;
+        if (op == IR_CMP || jumps) in->x = (u8)(form % 6);
+        if (value && after == 0) {
+          r[1] = d;
+        } else if (value && after == 4) { // a second operation, which FMUL may be part of
+          if (dt == T_BOOL)
+            put(&b, IR_SEL, ty, r[1] = reg(&b, ty), d, x, y);
+          else
+            put(&b, fl ? IR_FADD : IR_ADDW, ty, r[1] = reg(&b, ty), d, y, 0)->fl = fl ? F_RELAX : 0;
+        } else if (value && (!fl || dt == T_BOOL)) {
+          if (after == 3 && dt != T_BOOL)
+            jcci(&b, form & 2 ? CC_EQ : CC_NE, ty, d, 0, l);
+          else
+            put(&b, after == 1 ? IR_JNZ : IR_JZ, dt, 0, d, 0, l);
+          jumps = true;
+        }
+        if (jumps) {
+          if (after == 2) { // the jump hops over another one
+            jmp(&b, m);
+            here_(&b, l);
+          }
+          put(&b, IR_ICONST, T_I64, acc, 0, 77, 0);
+          here_(&b, after == 2 ? m : l);
+          if (after == 2) put(&b, IR_ADDW, T_I64, acc, acc, 1, 0)->fl = F_IMM;
+        }
+        ret(&b, r, 2);
+        for (u32 k = 0; k < ROWS; k++) { // small floats, so that a fused a * b + c is exact
+          u64 at = where == 0 ? 1 : where == 1 ? below(8) : 3, a[3];
+          for (u32 j = 0; j < 3; j++) a[j] = fl ? of_f(ty, (double)below(200) - 100) : rand_int(ty);
+          if (chance(20)) a[1] = a[0];
+          if (chance(10)) a[chance(50)] = 0;
+          u8 *place = (u8 *)mem + k * 8 % (sizeof mem - 64);
+          memcpy(place + at * (u64)ty_size(ty), a, (size_t)ty_size(ty));
+          memcpy(rows + k * 4, (u64[]){(u64)(uintptr_t)place, at, a[1], a[2]}, 32);
+        }
+        run_mem(&b, rows, ROWS, mem, sizeof mem);
+      }
+}
+
 static void traps(void) {
   for (int form = 0; form < 3; form++) {
     u32 n = make_pairs(T_I64, T_I64);
@@ -811,6 +905,7 @@ int main(void) {
   floats();
   casts();
   memory();
+  loading();
   traps();
   return report("ops");
 }

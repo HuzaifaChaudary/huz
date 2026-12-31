@@ -144,60 +144,69 @@ static inline void word(Cg *c, u32 x) {
   c->p += 4;
 }
 
-static inline void operands(Cg *c, u32 reg, Rm m) {
+// ModR/M, SIB and distance
+static inline u8 *operands(Cg *c, u8 *p, u32 reg, Rm m) {
   reg = (reg & 7) << 3;
   u32 b = m.base & 7;
   if (LIKELY(m.kind == REG)) {
-    byte(c, 0xc0 | reg | b);
-    return;
+    *p = (u8)(0xc0 | reg | b);
+    return p + 1;
   }
   if (m.kind == LIT) { // [rip + distance]
-    byte(c, 5 | reg);
-    c->lit[m.off].at = here(c);
-    word(c, 0);
-    return;
+    *p++ = (u8)(5 | reg);
+    c->lit[m.off].at = (u32)(p - c->base);
+    return p + 4;
   }
   bool sib = m.index != NO_INDEX || b == RSP;
-  u32 mod = m.off == 0 && b != RBP ? 0 : m.off == (int8_t)m.off ? 0x40 : 0x80;
-  byte(c, mod | reg | (sib ? 4 : b));
-  if (sib) byte(c, (u32)m.shift << 6 | (m.index & 7u) << 3 | b);
-  if (mod == 0x40)
-    byte(c, (u32)m.off);
-  else if (mod)
-    word(c, (u32)m.off);
+  u32 mod = m.off == 0 && b != RBP ? 0 : m.off == (int8_t)m.off ? 1 : 2;
+  p[0] = (u8)(mod << 6 | reg | (sib ? 4 : b));
+  p[1] = (u8)((u32)m.shift << 6 | (m.index & 7u) << 3 | b);
+  p += 1 + sib;
+  memcpy(p, &m.off, 4);
+  return p + (mod == 2 ? 4 : mod);
 }
 
-static void ins(Cg *c, u32 op, u32 reg, Rm m) {
+static inline __attribute__((always_inline)) void encode(Cg *c, u32 op, u32 reg, Rm m) {
   static const u8 PREFIX[4] = {0, 0x66, 0xf3, 0xf2};
+  u8 *p = c->p; // a local copy: the bytes written could be part of c for all the compiler knows
   u32 rex = (op & W) >> 9 | (reg & 8) >> 1 | (m.index & 8u) >> 2 | (m.base & 8u) >> 3;
   if (((op & BREG) && reg >= 4) || ((op & BRM) && m.kind == REG && m.base >= 4)) rex |= 0x40; // sil, not dh
-  if (op & PF2) byte(c, PREFIX[op >> 8 & 3]);
-  if (rex) byte(c, 0x40 | rex);
+  if (op & PF2) *p++ = PREFIX[op >> 8 & 3];
+  *p = (u8)(0x40 | rex);
+  p += rex != 0;
   if (op & M3A) {
-    byte(c, 0x0f);
-    if ((op & M3A) != M0F) byte(c, (op & M3A) == M38 ? 0x38 : 0x3a);
+    *p++ = 0x0f;
+    if ((op & M3A) != M0F) *p++ = (op & M3A) == M38 ? 0x38 : 0x3a;
   }
-  byte(c, op);
-  operands(c, reg, m);
+  *p++ = (u8)op;
+  c->p = operands(c, p, reg, m);
 }
+
+static void __attribute__((noinline)) ins(Cg *c, u32 op, u32 reg, Rm m) { encode(c, op, reg, m); }
+
+// The same if both are registers, which the compiler makes a few instructions of when it knows op
+static inline __attribute__((always_inline)) void ins_rr(Cg *c, u32 op, u32 reg, u32 r) { encode(c, op, reg, R(r)); }
 
 // The same with three operands: reg = v op m
 static void vex(Cg *c, u32 op, u32 reg, u32 v, Rm m) {
+  u8 *p = c->p;
   u32 r = ~reg << 4 & 0x80, tail = (~v & 15) << 3 | (op >> 8 & 3);
   if ((op & (M3A | W)) == M0F && !((m.index | m.base) & 8)) {
-    byte(c, 0xc5);
-    byte(c, r | tail);
+    p[0] = 0xc5;
+    p[1] = (u8)(r | tail);
+    p += 2;
   } else {
-    byte(c, 0xc4);
-    byte(c, r | (~(u32)m.index << 3 & 0x40) | (~(u32)m.base << 2 & 0x20) | (op >> 10 & 3));
-    byte(c, (op & W) >> 5 | tail);
+    p[0] = 0xc4;
+    p[1] = (u8)(r | (~(u32)m.index << 3 & 0x40) | (~(u32)m.base << 2 & 0x20) | (op >> 10 & 3));
+    p[2] = (u8)((op & W) >> 5 | tail);
+    p += 3;
   }
-  byte(c, op);
-  operands(c, reg, m);
+  *p++ = (u8)op;
+  c->p = operands(c, p, reg, m);
 }
 
 static inline void mov(Cg *c, u32 d, u32 s) {
-  if (d != s) ins(c, W | MOV, d, R(s));
+  if (d != s) ins_rr(c, W | MOV, d, s);
 }
 
 static inline void fmov(Cg *c, u32 d, u32 s) {
@@ -206,7 +215,7 @@ static inline void fmov(Cg *c, u32 d, u32 s) {
 
 static void movi(Cg *c, u32 d, u64 x) {
   if (x >> 32 && x == (u64)(i64)(i32)x) {
-    ins(c, W | 0xc7, 0, R(d));
+    ins_rr(c, W | 0xc7, 0, d);
     word(c, (u32)x);
     return;
   }
@@ -228,7 +237,7 @@ static void alu_imm(Cg *c, u32 w, u32 op, Rm m, i32 k) { // m = m op k
 
 static void shift_imm(Cg *c, u32 w, u32 op, u32 r, u32 by) { // r = r op by
   if (!by) return;
-  ins(c, w | (by == 1 ? 0xd1 : 0xc1), op, R(r));
+  ins_rr(c, w | (by == 1 ? 0xd1 : 0xc1), op, r);
   if (by != 1) byte(c, by);
 }
 
@@ -252,7 +261,7 @@ static void canon(Cg *c, u32 ty, u32 d, u32 s) {
 // Flags of comparing r (not rdx) with the canonical form of its low bits: EQ means r fits the narrow type ty.
 static void cmp_fits(Cg *c, u32 ty, u32 r) {
   extend(c, ty, S1, R(r));
-  ins(c, W | ALU(CMP), S1, R(r));
+  ins_rr(c, W | ALU(CMP), S1, r);
 }
 
 // ---------------------------------------------------------------- choices of the register allocation
@@ -318,9 +327,45 @@ static bool scale_of(const Cg *c, const Ins *m, u32 *by) {
   return *by >= 1 && *by <= 3 && (m->op != IR_SHL || (u64)k <= 3);
 }
 
+static inline bool loads(const Ins *in) { return in->op == IR_LD || in->op == IR_LDX; }
+
+// Can u read what the load d gives it as v from memory itself? Arithmetic only on 8 bytes: narrower integers are often
+// computed in more bits than they have.
+static bool reads_memory(const Cg *c, const Ins *d, const Ins *u, u32 v) {
+  bool imm = u->fl & F_IMM;
+  i64 k;
+  switch (u->op) {
+  case IR_FMUL: // if it becomes part of a fused a * b + c, it needs registers
+    if ((u->fl & F_RELAX) && (u[1].op == IR_FADD || u[1].op == IR_FSUB)) return false;
+    // fall through
+  case IR_FADD:
+  case IR_FSUB:
+  case IR_FDIV: return u->b == v;
+  case IR_CMP:
+  case IR_JCC:
+    if (ty_is_float(u->ty)) return false;
+    // fall through
+  case IR_BOUND:
+    if (ty_size(d->ty) < (u->op == IR_BOUND ? 8 : 4)) return false;
+    return imm || u->b == v || (bconst(c, u, &k) && k == (i32)k);
+  case IR_ADD:
+  case IR_SUB:
+  case IR_MUL:
+  case IR_ADDW:
+  case IR_SUBW:
+  case IR_MULW:
+  case IR_AND:
+  case IR_OR:
+  case IR_XOR: return !imm && u->b == v && ty_size(d->ty) == 8 && ty_size(u->ty) == 8;
+  }
+  return false;
+}
+
 static bool fuse(const Cg *c, const Ins *d, const Ins *u, u32 v) {
   u32 by;
   switch (d->op) {
+  case IR_LD:
+  case IR_LDX: return reads_memory(c, d, u, v);
   case IR_CMP: return u->op == IR_JNZ || u->op == IR_JZ || u->op == IR_TRAPIF || (u->op == IR_SEL && u->a == v);
   case IR_AND:
     if (u->op == IR_JNZ || u->op == IR_JZ) return true;
@@ -389,11 +434,34 @@ static void address(Cg *c, u32 kind, u32 target, u32 r) { // lea r, [rip + dista
 
 static u32 inz(Cg *c, u32 v, u32 scr) { return in_(c, v, scr); }
 
+// The place that a load or store reaches. It may need rax for the base and rdx for the index.
+static Rm place(Cg *c, const Ins *in) {
+  u32 base = in_(c, in->a, S0), index = S1;
+  i64 k, size = ty_size(in->ty);
+  if (in->op == IR_LD || in->op == IR_ST) return at(base, (i32)in->c);
+  bool con = bindex(c, in, &k);
+  if (con && k * size == (i32)(k * size)) return at(base, (i32)(k * size));
+  if (con)
+    movi(c, S1, (u64)k);
+  else
+    index = in_(c, in->b, S1);
+  return at_index(base, index, (u32)__builtin_ctz((u32)size));
+}
+
+static Rm __attribute__((noinline)) load_operand(Cg *c, const V *q) { // of a load that its user makes, see reads_memory
+  const Ins *in = &c->f->code[q->def];
+  Rm m = place(c, in);
+  if (q->cls || (m.base != S0 && m.index != S1)) return m;
+  ins(c, W | MOV, S1, m); // the user may need rax
+  return R(S1);
+}
+
 // v as an operand that may be in memory. A constant is brought into scr.
 static inline Rm rm_(Cg *c, u32 v, u32 scr) {
   const V *q = &c->v[v];
   if (LIKELY(q->home < 32)) return R(q->home);
   if (q->home == H_SPILL) return slot(c, q);
+  if (q->home == H_FUSED) return load_operand(c, q);
   return R(slow_in(c, v, scr));
 }
 
@@ -409,6 +477,15 @@ static Rm float_rm(Cg *c, u32 v, u32 scr) { // the same for floats, whose consta
 static inline void load(Cg *c, u32 v, u32 r) { // r = v
   u32 h = c->v[v].home;
   if (h != r) slow_in(c, v, r);
+}
+
+// r = a, before an instruction that computes r = r op b. b must not need the old r any more.
+static inline void load_beside(Cg *c, u32 a, u32 r, Rm *b) {
+  if (b->kind == MEM && (b->base == r || b->index == r)) {
+    ins(c, W | MOV, S1, *b);
+    *b = R(S1);
+  }
+  load(c, a, r);
 }
 
 static Rm operand_b(Cg *c, const Ins *in, u32 scr) { // constant or not
@@ -578,9 +655,9 @@ static void overflowed(Cg *c, const Ins *in, u32 how, u32 cond) { // cond holds 
     return;
   }
   const V *q = &c->v[in->c]; // |= cond
-  ins(c, M0F | BRM | 0x90 | cond, 0, R(S1));
+  ins_rr(c, M0F | BRM | 0x90 | cond, 0, S1);
   if (q->home < 32)
-    ins(c, BREG | 0x0a, q->home, R(S1));
+    ins_rr(c, BREG | 0x0a, q->home, S1);
   else if (q->home == H_SPILL)
     ins(c, BREG | 0x08, S1, slot(c, q));
 }
@@ -589,7 +666,7 @@ static void add_sub(Cg *c, const Ins *in, bool sub, u32 how) {
   u32 ty = in->ty, d = dst(c, in), rd = dreg(c, d, S0), size = (u32)ty_size(ty), t = rd;
   bool sg = ty_is_signed(ty), checked = how >= TRAP;
   u32 w = size == 8 || (sg && (how == SAFE || size < 4)) ? W : 0;
-  if (fused(c, in->a) || (!(in->fl & F_IMM) && fused(c, in->b))) { // other + x * 2, 4 or 8
+  if ((fused(c, in->a) || (!(in->fl & F_IMM) && fused(c, in->b))) && !loads(in - 1)) { // other + x * 2, 4 or 8
     const Ins *m = in - 1;
     u32 by = 0, x = in_(c, m->a, S1), other = in_(c, fused(c, in->a) ? in->b : in->a, S0);
     scale_of(c, m, &by);
@@ -615,7 +692,7 @@ static void add_sub(Cg *c, const Ins *in, bool sub, u32 how) {
         b = rm_(c, in->a, S0);
       } else {
         if (is(b, rd)) t = S0;
-        load(c, in->a, t);
+        load_beside(c, in->a, t, &b);
       }
       ins(c, w | ALU(sub ? SUB : ADD), t, b);
     }
@@ -642,7 +719,7 @@ static void mul(Cg *c, const Ins *in, u32 how) {
   bool con = bconst(c, in, &k);
   if (size == 8 && !sg && checked) { // rdx:rax = rax * b
     Rm b = operand_b(c, in, S1);
-    load(c, in->a, S0);
+    load_beside(c, in->a, S0, &b);
     ins(c, W | 0xf7, UMUL, b);
     overflowed(c, in, how, O_);
     mov(c, rd, S0);
@@ -668,7 +745,7 @@ static void mul(Cg *c, const Ins *in, u32 how) {
     if (is(b, rd))
       b = rm_(c, in->a, S0);
     else
-      load(c, in->a, rd);
+      load_beside(c, in->a, rd, &b);
     ins(c, w | IMUL, rd, b);
   }
   if (checked) {
@@ -742,9 +819,9 @@ static void div_const(Cg *c, const Ins *in, u32 rd, u64 k, bool rem) {
     ins(c, W | 0xf7, UMUL, a);
     if (add) {
       load(c, in->a, S0);
-      ins(c, W | ALU(SUB), S0, R(S1));
+      ins_rr(c, W | ALU(SUB), S0, S1);
       shift_imm(c, W, SHR, S0, 1);
-      ins(c, W | ALU(ADD), S1, R(S0));
+      ins_rr(c, W | ALU(ADD), S1, S0);
     }
     shift_imm(c, W, SHR, S1, p);
   }
@@ -752,21 +829,21 @@ static void div_const(Cg *c, const Ins *in, u32 rd, u64 k, bool rem) {
     mov(c, S0, S1);
     shift_imm(c, W, SAR, S0, p);
     shift_imm(c, W, SHR, S1, 63);
-    ins(c, W | ALU(ADD), S1, R(S0));
+    ins_rr(c, W | ALU(ADD), S1, S0);
   }
   if (!rem) {
     mov(c, rd, S1);
     return;
   }
   if (k <= INT32_MAX) {
-    ins(c, W | 0x69, S1, R(S1));
+    ins_rr(c, W | 0x69, S1, S1);
     word(c, (u32)k);
   } else {
     movi(c, S0, k);
-    ins(c, W | IMUL, S1, R(S0));
+    ins_rr(c, W | IMUL, S1, S0);
   }
   load(c, in->a, rd);
-  ins(c, W | ALU(SUB), rd, R(S1));
+  ins_rr(c, W | ALU(SUB), rd, S1);
 }
 
 enum { O_NEW = TRAP_COUNT, O_GROW, O_DIV, O_FROM_U64, O_TO_INT };
@@ -803,9 +880,9 @@ static void divide(Cg *c, const Ins *in, bool rem) {
     } else { // negative numbers round towards zero
       u32 ra = in_(c, in->a, S0);
       mov(c, S1, ra);
-      shift_imm(c, W, SAR, S1, 63);
+      if (s > 1) shift_imm(c, W, SAR, S1, 63);
       shift_imm(c, W, SHR, S1, 64 - s);
-      ins(c, W | ALU(ADD), S1, R(ra));
+      ins_rr(c, W | ALU(ADD), S1, ra);
       if (!rem) {
         shift_imm(c, W, SAR, S1, s);
         mov(c, rd, S1);
@@ -817,7 +894,7 @@ static void divide(Cg *c, const Ins *in, bool rem) {
           shift_imm(c, W, SHL, S1, s);
         }
         mov(c, rd, ra);
-        ins(c, W | ALU(SUB), rd, R(S1));
+        ins_rr(c, W | ALU(SUB), rd, S1);
       }
     }
     out(c, d, rd);
@@ -830,7 +907,7 @@ static void divide(Cg *c, const Ins *in, bool rem) {
   }
   if (con && k == -1) { // -a, and MIN has none
     load(c, in->a, S0);
-    ins(c, (size == 4 ? 0 : W) | 0xf7, NEG, R(S0));
+    ins_rr(c, (size == 4 ? 0 : W) | 0xf7, NEG, S0);
     if (check) {
       if (size < 4) cmp_fits(c, ty, S0);
       trap_on(c, size < 4 ? NE : O_, TRAP_OVERFLOW, in);
@@ -875,7 +952,7 @@ static void divide(Cg *c, const Ins *in, bool rem) {
       trap_on(c, EQ, TRAP_OVERFLOW, in);
     }
   } else {
-    ins(c, ALU(XOR), S1, R(S1));
+    ins_rr(c, ALU(XOR), S1, S1);
     ins(c, w | 0xf7, UDIV, b);
   }
   canon(c, sg && !wide ? T_I32 : T_I64, rd, rem ? S1 : S0);
@@ -894,9 +971,9 @@ static void slow_divide(Cg *c, const Ins *in, u32 back) { // rax = a; b is -1, o
       over = c->p;
       byte(c, 0);
     }
-    ins(c, w | 0xf7, NEG, R(S0));
+    ins_rr(c, w | 0xf7, NEG, S0);
     trap_on(c, O_, TRAP_OVERFLOW, in);
-    ins(c, ALU(XOR), S1, R(S1));
+    ins_rr(c, ALU(XOR), S1, S1);
     jump_back(c, back);
     if (!wide) return;
     *over = (u8)(c->p - over - 1);
@@ -905,7 +982,7 @@ static void slow_divide(Cg *c, const Ins *in, u32 back) { // rax = a; b is -1, o
     byte(c, 0x48);
     byte(c, 0x99); // cqo
   } else {
-    ins(c, ALU(XOR), S1, R(S1));
+    ins_rr(c, ALU(XOR), S1, S1);
   }
   ins(c, W | 0xf7, sg ? SDIV : UDIV, b);
   jump_back(c, back);
@@ -929,7 +1006,7 @@ static void negate(Cg *c, const Ins *in) {
     movi(c, rd, 0);
   } else {
     load(c, in->a, rd);
-    ins(c, (check && size == 4 ? 0 : W) | 0xf7, NEG, R(rd));
+    ins_rr(c, (check && size == 4 ? 0 : W) | 0xf7, NEG, rd);
     if (check) {
       if (size < 4) cmp_fits(c, ty, rd);
       trap_on(c, size < 4 ? NE : O_, TRAP_OVERFLOW, in);
@@ -979,7 +1056,7 @@ static void logic(Cg *c, const Ins *in) {
     if (is(b, rd))
       b = rm_(c, in->a, S0);
     else
-      load(c, in->a, rd);
+      load_beside(c, in->a, rd, &b);
     ins(c, w | ALU(op), rd, b);
   }
   out(c, d, rd);
@@ -991,7 +1068,7 @@ static void not_(Cg *c, const Ins *in) {
   if (ty == T_BOOL || ty == T_U8 || ty == T_U16) // flip the bits the type has
     alu_imm(c, 0, XOR, R(rd), ty == T_BOOL ? 1 : ty == T_U8 ? 0xff : 0xffff);
   else
-    ins(c, (ty == T_U32 ? 0 : W) | 0xf7, NOT, R(rd));
+    ins_rr(c, (ty == T_U32 ? 0 : W) | 0xf7, NOT, rd);
   out(c, d, rd);
 }
 
@@ -1016,7 +1093,7 @@ static void count_bits(Cg *c, const Ins *in) {
     extend(c, bits == 16 ? T_U16 : T_U8, S0, a);
     a = R(S0);
   }
-  if (!is(a, rd)) ins(c, ALU(XOR), rd, R(rd)); // some processors wait for the old value of rd otherwise
+  if (!is(a, rd)) ins_rr(c, ALU(XOR), rd, rd); // some processors wait for the old value of rd otherwise
   ins(c, w | (in->op == IR_CTZ ? TZCNT : in->op == IR_CLZ ? LZCNT : POPCNT), rd, a);
   if (in->op == IR_CLZ && bits < 32) alu_imm(c, 0, SUB, R(rd), 32 - (i32)bits);
   out(c, d, rd);
@@ -1063,12 +1140,12 @@ static u32 compare(Cg *c, const Ins *in) {
 static void set_bool(Cg *c, const Ins *in) {
   u32 d = dst(c, in), cond = set_flags(c, in), rd = dreg(c, d, S0);
   if (cond >= FEQ) {
-    ins(c, M0F | BRM | 0x90 | (cond == FEQ ? OR_ : UN), 0, R(S1));
+    ins_rr(c, M0F | BRM | 0x90 | (cond == FEQ ? OR_ : UN), 0, S1);
     cond = cond == FEQ ? EQ : NE;
-    ins(c, M0F | BRM | 0x90 | cond, 0, R(S0));
-    ins(c, ALU(cond == EQ ? AND : OR), S0, R(S1));
+    ins_rr(c, M0F | BRM | 0x90 | cond, 0, S0);
+    ins_rr(c, ALU(cond == EQ ? AND : OR), S0, S1);
   } else {
-    ins(c, M0F | BRM | 0x90 | cond, 0, R(S0));
+    ins_rr(c, M0F | BRM | 0x90 | cond, 0, S0);
   }
   extend(c, T_U8, rd, R(S0));
   out(c, d, rd);
@@ -1095,8 +1172,9 @@ static u32 test_bits(Cg *c, const Ins *m) {
   bool wide = ty_size(m->ty) == 8;
   i64 k;
   if (!bconst(c, m, &k)) {
-    Rm a = rm_(c, m->a, S0);
-    ins(c, (wide ? W : 0) | TEST, in_(c, m->b, S1), a);
+    Rm b = rm_(c, m->b, S1); // may be a load, see reads_memory
+    Rm a = b.kind == REG ? rm_(c, m->a, S0) : R(in_(c, m->a, S0));
+    ins(c, (wide ? W : 0) | TEST, b.kind == REG ? b.base : a.base, b.kind == REG ? a : b);
     return NE;
   }
   if (!wide) k = (u32)k; // the bits above are copies of bit 31 or zero
@@ -1127,7 +1205,7 @@ static bool cond_jump(Cg *c, const Ins *in) {
   bool hop = c->f->code + c->f->ncode - in > 2 && in[1].op == IR_JMP && in[2].op == IR_LABEL && in[2].a == in->c;
   bool neg = hop != (in->op == IR_JZ || (in->op == IR_JCC && (in->fl & F_NOT)));
   u32 cond;
-  if (fused(c, in->a)) {
+  if (fused(c, in->a) && !loads(in - 1)) {
     if (in[-1].op == IR_CMP)
       cond = c->cc;
     else
@@ -1150,7 +1228,7 @@ static void jump_table(Cg *c, const Ins *in) {
       if (k)
         alu_imm(c, W, CMP, R(ra), (i32)k);
       else
-        ins(c, W | TEST, ra, R(ra));
+        ins_rr(c, W | TEST, ra, ra);
       br_to(c, in, EQ, to[k]);
     }
     if (n) br_to(c, in, ALWAYS, to[n - 1]);
@@ -1163,8 +1241,8 @@ static void jump_table(Cg *c, const Ins *in) {
   u32 field = here(c);
   word(c, 0);
   ins(c, SXTW, S0, at_index(S1, ra, 2));
-  ins(c, W | ALU(ADD), S0, R(S1));
-  ins(c, 0xff, 4, R(S0)); // jmp rax
+  ins_rr(c, W | ALU(ADD), S0, S1);
+  ins_rr(c, 0xff, 4, S0); // jmp rax
   u32 base = here(c);
   patch(c, field, base);
   ENSURE(c->fix, c->fixcap, c->nfix + n);
@@ -1258,7 +1336,7 @@ static void float_op(Cg *c, const Ins *in) {
                                      [IR_FFLOOR] = 0x09, [IR_FCEIL] = 0x0a, [IR_FTRUNC] = 0x0b};
   u32 ty = in->ty, d = dst(c, in), rd = dreg(c, d, FS0), s = single(ty);
   if (OPK[in->op] & B) {
-    if (fused(c, in->a) || fused(c, in->b)) { // relaxed a * b + c
+    if ((fused(c, in->a) || fused(c, in->b)) && !loads(in - 1)) { // relaxed a * b + c
       bool first = fused(c, in->a);
       u32 what = in->op == IR_FADD ? MADD : first ? MSUB : NMADD;
       fma3(c, what, ty, d, in[-1].a, in[-1].b, first ? in->b : in->a);
@@ -1334,7 +1412,7 @@ static void cast(Cg *c, const Ins *in, u32 i) {
     } else {
       u32 ra = in_(c, in->a, S0);
       if (wide) { // only the top bit can be wrong
-        ins(c, W | TEST, ra, R(ra));
+        ins_rr(c, W | TEST, ra, ra);
         trap_on(c, MI, TRAP_CAST, in);
       } else if (sg && !ty_is_signed(from) && ty_size(from) == 8) {
         mov(c, S1, ra);
@@ -1363,7 +1441,7 @@ static void cast(Cg *c, const Ins *in, u32 i) {
     else if (sg)
       alu_imm(c, W, CMP, R(rd), 1); // overflows for -2^63 only
     else
-      ins(c, W | TEST, rd, R(rd));
+      ins_rr(c, W | TEST, rd, rd);
     ool(c, !wide ? NE : sg ? O_ : MI, O_TO_INT, i);
     c->ool[c->nool - 1].back = here(c);
   }
@@ -1376,7 +1454,7 @@ static void slow_from_u64(Cg *c, const Ins *in, u32 back) { // half of it, round
   mov(c, S1, S0);
   shift_imm(c, W, SHR, S1, 1);
   alu_imm(c, 0, AND, R(S0), 1);
-  ins(c, W | ALU(OR), S1, R(S0));
+  ins_rr(c, W | ALU(OR), S1, S0);
   vex(c, (FROMINT ^ s) | W, rd, rd, R(S1));
   vex(c, (PF2 | M0F | 0x58) ^ s, rd, rd, R(rd));
   jump_back(c, back);
@@ -1397,14 +1475,14 @@ static void slow_to_int(Cg *c, const Ins *in, u32 back) {
     }
     vex(c, (PF2 | M0F | 0x5c) ^ s, FS1, fa, R(FS1));
     vex(c, (FTOINT ^ s) | W, S1, 0, R(FS1));
-    ins(c, W | TEST, S1, R(S1));
+    ins_rr(c, W | TEST, S1, S1);
     if (wrap) { // 2^64 and more
       movi(c, rd, ~0ull);
       back_if(c, MI, back);
     } else {
       trap_on(c, MI, TRAP_CAST, in);
     }
-    ins(c, W | M0F | 0xba, 7, R(S1)); // btc: add 2^63 again
+    ins_rr(c, W | M0F | 0xba, 7, S1); // btc: add 2^63 again
     byte(c, 63);
     mov(c, rd, S1);
   } else if (wrap) {
@@ -1437,24 +1515,9 @@ static void store_const(Cg *c, u32 ty, Rm m, i64 k) {
 }
 
 static void access_(Cg *c, const Ins *in) { // LD ST LDX STX
-  u32 ty = in->ty, size = (u32)ty_size(ty), scr = S1;
+  u32 ty = in->ty, size = (u32)ty_size(ty);
   bool stores = in->op == IR_ST || in->op == IR_STX, fp = ty_is_float(ty);
-  u32 base = in_(c, in->a, S0);
-  i64 k = 0;
-  Rm m;
-  if (in->op == IR_LD || in->op == IR_ST) {
-    m = at(base, (i32)in->c);
-  } else if (bindex(c, in, &k) && k * (i64)size == (i32)(k * (i64)size)) {
-    m = at(base, (i32)(k * (i64)size));
-  } else {
-    u32 index = S1;
-    if (in->fl & F_IMM)
-      movi(c, S1, (u64)k);
-    else
-      index = in_(c, in->b, S1);
-    m = at_index(base, index, (u32)__builtin_ctz(size));
-    if (index == S1) scr = S0;
-  }
+  Rm m = place(c, in);
   if (!stores) {
     u32 d = dst(c, in), rd = dreg(c, d, fp ? FS0 : S0);
     if (fp)
@@ -1477,12 +1540,11 @@ static void access_(Cg *c, const Ins *in) { // LD ST LDX STX
     vex(c, FSTORE ^ single(ty), in_(c, v, FS0), 0, m);
     return;
   }
-  if (q->home >= 32 && scr == S0 && base == S0) { // three values without a register
+  if (q->home >= 32 && m.index == S1 && m.base == S0) { // three values without a register
     ins(c, W | LEA, S0, m);
     m = at(S0, 0);
-    scr = S1;
   }
-  u32 r = in_(c, v, scr);
+  u32 r = in_(c, v, m.index == S1 ? S0 : S1);
   ins(c, size == 8 ? W | MOV_TO : size == 4 ? MOV_TO : size == 2 ? P66 | MOV_TO : BREG | 0x88, r, m);
 }
 
@@ -1518,7 +1580,7 @@ static void lea(Cg *c, const Ins *in) {
     ins(c, W | LEA, S1, at_index(rb, rb, odd == 3 ? 1 : odd == 5 ? 2 : 3));
     ins(c, W | LEA, rd, at_index(ra, S1, s));
   } else {
-    ins(c, W | 0x69, S1, R(rb));
+    ins_rr(c, W | 0x69, S1, rb);
     word(c, (u32)size);
     ins(c, W | LEA, rd, at_index(ra, S1, 0));
   }
@@ -1539,7 +1601,7 @@ static inline Rm free_list(const Ins *in) { return at(CTX, (i32)(HUZ_OFF_FREE + 
 static void new_(Cg *c, const Ins *in, u32 i) {
   u32 d = dst(c, in), rd = dreg(c, d, S0);
   ins(c, W | MOV, rd, free_list(in));
-  ins(c, W | TEST, rd, R(rd));
+  ins_rr(c, W | TEST, rd, rd);
   ool(c, EQ, O_NEW, i);
   ins(c, W | MOV, S1, at(rd, 0));
   ins(c, W | MOV_TO, S1, free_list(in));

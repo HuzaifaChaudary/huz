@@ -193,20 +193,24 @@ static void bool_op(G *g) { // a compare folded into and/or, perhaps folded agai
   }
 }
 
-static void combine(G *g) { // shifts and products that become part of the next instruction
+static void combine(G *g) { // shifts, products and loads that become part of the next instruction
   static const int SECOND[] = {IR_ADDW, IR_SUBW, IR_AND, IR_OR, IR_XOR};
   B *b = g->b;
   int ty = chance(70) ? T_I64 : T_U64;
   u32 x = get(g, ty), y = get(g, ty), z = get(g, ty), m = reg(b, ty), d;
-  int first = (int)below(4);
+  int first = (int)below(6);
   if (first == 0)
     put(b, IR_SHL, ty, m, x, below(64), 0)->fl = F_IMM;
   else if (first == 1)
     put(b, IR_SHR, ty, m, x, below(64), 0)->fl = F_IMM;
   else if (first == 2)
     put(b, IR_MULW, ty, m, x, y, 0);
-  else
+  else if (first == 3)
     put(b, IR_MULW, ty, m, x, 1u << below(20), 0)->fl = F_IMM;
+  else if (first == 4)
+    put(b, IR_LD, ty, m, g->memp, 0, below(MEM / 8) * 8);
+  else
+    put(b, IR_LDX, ty, m, g->memp, below(MEM / 8), 0)->fl = F_IMM;
   int op = SECOND[below(5)];
   bool swap = chance(50);
   d = target(g, ty);

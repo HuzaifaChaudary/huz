@@ -792,6 +792,8 @@ static u32 __attribute__((noinline)) slow_in(Cg *c, u32 v, u32 r) {
     slot_load(c, q->cls, r, slot_off(c, q));
   else if (q->home == H_CONST)
     remat(c, &c->f->code[q->def], r);
+  else if (q->home == H_FUSED)
+    abort(); // fuse has accepted a pair that its user does not know how to compute
   return r;
 }
 
