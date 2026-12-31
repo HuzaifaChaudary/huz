@@ -56,8 +56,7 @@ $(B):
 	mkdir -p $(B)
 
 -include $(OBJ:.o=.d)
-include src/native.mk
-$(if $(X86),,$(eval include src/llvm.mk))
+include src/native.mk src/llvm.mk
 
 # llvm.c embeds the runtime that src/llvm.mk builds.
 $(B)/llvm.o: $(HUZ_RT_FILES)
@@ -91,9 +90,17 @@ format:
 
 install: all
 	mkdir -p $(PREFIX)/bin
-	install -m 755 $(B)/huz $(PREFIX)/bin/huz
+	install -m 755 $(B)/huz$(EXE) $(PREFIX)/bin/huz$(EXE)
+
+# The file that people download: runs on every computer with this system and kind of processor, and needs nothing.
+RELEASE = huz-$(if $(MAC),macos,$(if $(WINDOWS),windows,linux))-$(if $(X86),x86_64,arm64)
+release:
+	$(MAKE) B=build/$(RELEASE) OPT="-O3 $(if $(X86),-march=x86-64-v3,$(if $(MAC),-mcpu=apple-m1,-march=armv8-a)) $(if $(MAC),-mmacosx-version-min=13.0)" \
+	  $(if $(MAC)$(WINDOWS),,LIBS="-static -lm -lpthread -Wl$(,)--build-id")
+	mkdir -p build/release
+	cp build/$(RELEASE)/huz$(EXE) build/release/$(RELEASE)$(EXE)
 
 clean:
 	rm -rf $(B)
 
-.PHONY: all check test debug fuzz bench format install clean
+.PHONY: all check test debug fuzz bench format install release clean

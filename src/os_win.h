@@ -7,7 +7,7 @@
 #include <process.h>
 #include <sys/stat.h>
 
-void os_start(void) { // texts are written as they are, without \r
+static void start(void) { // texts are written as they are, without \r
   _setmode(0, _O_BINARY), _setmode(1, _O_BINARY), _setmode(2, _O_BINARY);
   SetConsoleOutputCP(CP_UTF8);
 }

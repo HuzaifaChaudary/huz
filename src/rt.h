@@ -98,6 +98,7 @@ typedef struct HuzCtx {
 extern HuzCtx huz_ctx;
 
 void huz_rt_init(int argc, char **argv, const char *files); // fills huz_ctx
+void huz_rt_message(const char *text) __attribute__((noreturn)); // to the standard error output, then end
 void huz_rt_flush(void);                                    // write buffered output
 int huz_rt_leaks(void); // -DHUZ_RT_DEBUG only: report blocks still in use, give the exit code
 

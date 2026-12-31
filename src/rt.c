@@ -131,6 +131,11 @@ static void add_number(Line *l, int64_t v) {
   add_text(l, b, huz_fmt_int(b, v));
 }
 
+_Noreturn void huz_rt_message(const char *text) {
+  write_all(2, text, (int64_t)strlen(text));
+  sys_exit(1);
+}
+
 static _Noreturn void die(const char *what, int64_t n, int64_t line) {
   Line l = {.n = 0};
   add_text(&l, what, n < 380 ? n : 380);

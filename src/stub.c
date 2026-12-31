@@ -3,6 +3,7 @@
 // It is this file plus rt.c, compiled once when huz itself is built and embedded in the huz binary.
 // native.c copies it and adds the image: the generated code and data. exe_macho.h, exe_elf.h and
 // exe_pe.h say how.
+#include "cpu.h"
 #include "rt.h"
 
 // Start of the image. The numbers are byte offsets from here.
@@ -49,6 +50,7 @@ int main(int argc, char **argv);
 #endif
 
 int main(int argc, char **argv) {
+  if (!cpu_is_enough()) huz_rt_message(OLD_CPU);
   const Image *im = find_image();
   const char *base = (const char *)im;
   huz_rt_init(argc - 1, argv + 1, base + im->data);

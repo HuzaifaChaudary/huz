@@ -1,0 +1,59 @@
+name: Release
+
+# A tag like v0.2.0 makes the files that people download. Started by hand, it only builds and tries them.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { system: macos-15, make: make }
+          - { system: macos-15, make: 'make CC="clang -arch x86_64"' }
+          - { system: ubuntu-24.04-arm, make: make }
+          - { system: ubuntu-24.04, make: make }
+          - { system: windows-2025, make: 'mingw32-make CC="clang -target x86_64-w64-windows-gnu"' }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: ${{ matrix.make }} -j4 release
+      - name: Try it
+        run: |
+          file=$(ls build/release/*)
+          "$file" --version
+          "$file" test examples/calc.huz
+          "$file" run examples/hello.huz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.system }}-${{ strategy.job-index }}
+          path: build/release/*
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - run: |
+          cd files && sha256sum huz-* > SHA256SUMS && cat SHA256SUMS && cd ..
+          version=${GITHUB_REF_NAME#v}
+          awk -v v="## $version" '$0 == v {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" files/* --title "huz $version" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

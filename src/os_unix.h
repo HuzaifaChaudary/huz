@@ -11,7 +11,7 @@
 
 extern char **environ;
 
-void os_start(void) {}
+static void start(void) {}
 
 void os_code_free(void *p, size_t n) { munmap(p, n); }
 

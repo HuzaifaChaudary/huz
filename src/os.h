@@ -26,7 +26,7 @@
 #define CACHE_FOLDER "~/.cache/huz"
 #endif
 
-void os_start(void); // call it first
+void os_start(void); // call it first. Ends the compiler if the processor is too old
 double now_ms(void);
 uint32_t os_cores(void);
 uint64_t os_cpu(void); // the same number on the same model of processor

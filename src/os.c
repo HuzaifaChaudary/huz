@@ -1,5 +1,6 @@
 // os.c - see os.h
 #include "os.h"
+#include "cpu.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -135,8 +136,10 @@ void os_code_ready(void *p, size_t n) {
 extern const Elf64_Ehdr __ehdr_start __attribute__((visibility("hidden"))); // the start of our own file in memory
 
 bool os_own_id(uint8_t id[16]) { // the build id that the linker gave us
-  const char *base = (const char *)&__ehdr_start;
-  const Elf64_Phdr *ph = (const void *)(base + __ehdr_start.e_phoff);
+  const char *start = (const char *)&__ehdr_start, *base = start; // of the addresses in the file
+  const Elf64_Phdr *ph = (const void *)(start + __ehdr_start.e_phoff);
+  for (int i = 0; i < __ehdr_start.e_phnum; i++)
+    if (ph[i].p_type == PT_LOAD && ph[i].p_offset == 0) base = start - ph[i].p_vaddr;
   for (int i = 0; i < __ehdr_start.e_phnum; i++) {
     if (ph[i].p_type != PT_NOTE) continue;
     for (size_t at = 0; at + sizeof(Elf64_Nhdr) <= ph[i].p_memsz;) {
@@ -152,6 +155,14 @@ bool os_own_id(uint8_t id[16]) { // the build id that the linker gave us
   return false;
 }
 #endif
+
+void os_start(void) {
+  if (!cpu_is_enough()) {
+    fputs(OLD_CPU, stderr);
+    exit(1);
+  }
+  start();
+}
 
 bool cache_folder(char *path, size_t cap) {
   // The content will be run, so nobody else may be able to put something in there.
