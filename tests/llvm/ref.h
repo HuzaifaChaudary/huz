@@ -8,8 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef __int128 Wide;
-typedef unsigned __int128 UWide;
+typedef __int128 Int128;
+typedef unsigned __int128 UInt128;
 
 typedef struct {
   jmp_buf stop;
@@ -29,14 +29,14 @@ static _Noreturn void ref_stop(int trap, uint32_t line) {
 
 static int ref_bits(int ty) { return ty == T_BOOL ? 1 : ty_size(ty) * 8; }
 
-static Wide ref_min(int ty) { return ty_is_signed(ty) ? -((Wide)1 << (ref_bits(ty) - 1)) : 0; }
+static Int128 ref_min(int ty) { return ty_is_signed(ty) ? -((Int128)1 << (ref_bits(ty) - 1)) : 0; }
 
-static Wide ref_max(int ty) { return ((Wide)1 << (ref_bits(ty) - ty_is_signed(ty))) - 1; }
+static Int128 ref_max(int ty) { return ((Int128)1 << (ref_bits(ty) - ty_is_signed(ty))) - 1; }
 
-static Wide ref_val(uint64_t r, int ty) { return ty_is_signed(ty) ? (Wide)(int64_t)r : (Wide)r; }
+static Int128 ref_val(uint64_t r, int ty) { return ty_is_signed(ty) ? (Int128)(int64_t)r : (Int128)r; }
 
-static uint64_t ref_wrap(Wide v, int ty) { // keep the low bits, canonical
-  UWide m = ((UWide)1 << ref_bits(ty)) - 1, u = (UWide)v & m;
+static uint64_t ref_wrap(Int128 v, int ty) { // keep the low bits, canonical
+  UInt128 m = ((UInt128)1 << ref_bits(ty)) - 1, u = (UInt128)v & m;
   if (ty_is_signed(ty) && u >> (ref_bits(ty) - 1)) u |= ~m;
   return (uint64_t)u;
 }
@@ -78,7 +78,7 @@ static bool ref_compare(int cc, int ty, uint64_t a, uint64_t b, bool imm) {
     return BY(x, y);
   }
   if (imm && !ty_is_signed(ty)) return BY(a, b); // canonical registers, compared in 64 bits
-  Wide x = ref_val(a, ty), y = ty_is_signed(ty) ? (Wide)(int64_t)b : (Wide)b;
+  Int128 x = ref_val(a, ty), y = ty_is_signed(ty) ? (Int128)(int64_t)b : (Int128)b;
   return BY(x, y);
 #undef BY
 }
@@ -94,10 +94,10 @@ static uint64_t ref_cast(const Ins *n, uint64_t a) {
   if (ty_is_float(from)) {
     double d = trunc(ref_f(a, from)), lo = (double)ref_min(to), hi = ldexp(1, ref_bits(to) - ty_is_signed(to));
     bool fits = d >= lo && d < hi; // false for NaN
-    if (fits) return ref_wrap(ty_is_signed(to) ? (Wide)(int64_t)d : (Wide)(uint64_t)d, to);
+    if (fits) return ref_wrap(ty_is_signed(to) ? (Int128)(int64_t)d : (Int128)(uint64_t)d, to);
     if (wrap && !(n->fl & F_SAFE)) return d != d ? 0 : ref_wrap(d < lo ? ref_min(to) : ref_max(to), to);
   } else {
-    Wide v = ref_val(a, from);
+    Int128 v = ref_val(a, from);
     if (v >= ref_min(to) && v <= ref_max(to)) return ref_wrap(v, to);
     if (wrap && !(n->fl & F_SAFE)) return ref_wrap(v, to);
   }
@@ -107,7 +107,7 @@ static uint64_t ref_cast(const Ins *n, uint64_t a) {
 static uint64_t ref_load(uint64_t at, int ty) {
   uint64_t u = 0;
   memcpy(&u, (void *)at, (size_t)ty_size(ty));
-  return ty_is_float(ty) || ty == T_BOOL ? u : ref_wrap((Wide)u, ty);
+  return ty_is_float(ty) || ty == T_BOOL ? u : ref_wrap((Int128)u, ty);
 }
 
 static void ref_store(uint64_t at, int ty, uint64_t v) { memcpy((void *)at, &v, (size_t)ty_size(ty)); }
@@ -171,7 +171,7 @@ static void ref_call(const IrModule *m, uint32_t fi, const uint64_t *args, uint6
     case IR_LOOP:
     case IR_ENDLOOP:
     case IR_PREFETCH: break;
-    case IR_ICONST: r[n->dst] = ref_wrap((Wide)((uint64_t)n->c << 32 | n->b), ty); break;
+    case IR_ICONST: r[n->dst] = ref_wrap((Int128)((uint64_t)n->c << 32 | n->b), ty); break;
     case IR_FCONST: {
       uint64_t u = (uint64_t)n->c << 32 | n->b;
       r[n->dst] = single ? ref_bits_of_f((float)ref_f(u, T_F64)) : u;
@@ -180,7 +180,7 @@ static void ref_call(const IrModule *m, uint32_t fi, const uint64_t *args, uint6
     case IR_DATA: r[n->dst] = (uint64_t)m->data + n->b; break;
     case IR_FNADDR: r[n->dst] = 1; break; // some non-null pointer
     case IR_MOV: r[n->dst] = A; break;
-    case IR_BITS: r[n->dst] = single ? (uint32_t)A : ty_is_float(ty) ? A : ref_wrap((Wide)A, ty); break;
+    case IR_BITS: r[n->dst] = single ? (uint32_t)A : ty_is_float(ty) ? A : ref_wrap((Int128)A, ty); break;
     case IR_ADD:
     case IR_SUB:
     case IR_MUL:
@@ -190,15 +190,15 @@ static void ref_call(const IrModule *m, uint32_t fi, const uint64_t *args, uint6
     case IR_ADDF:
     case IR_SUBF:
     case IR_MULF: {
-      Wide x = ref_val(A, ty), y = imm && ref_bits(ty) < 64 ? (Wide)(int32_t)n->b : ref_val(B, ty), v;
+      Int128 x = ref_val(A, ty), y = imm && ref_bits(ty) < 64 ? (Int128)(int32_t)n->b : ref_val(B, ty), v;
       int k = n->op >= IR_ADDF && n->op <= IR_MULF   ? n->op - IR_ADDF
               : n->op >= IR_ADDW && n->op <= IR_MULW ? n->op - IR_ADDW
                                                      : n->op - IR_ADD;
       bool over = false;
       if (k == 2 && !sg && ref_bits(ty) == 64) {
-        UWide u = (UWide)x * (UWide)y;
+        UInt128 u = (UInt128)x * (UInt128)y;
         over = u >> 64;
-        v = (Wide)(uint64_t)u;
+        v = (Int128)(uint64_t)u;
       } else
         v = k == 0 ? x + y : k == 1 ? x - y : x * y;
       over = over || v < ref_min(ty) || v > ref_max(ty);
@@ -211,15 +211,15 @@ static void ref_call(const IrModule *m, uint32_t fi, const uint64_t *args, uint6
     }
     case IR_DIV:
     case IR_REM: {
-      Wide x = ref_val(A, ty), y = imm && ref_bits(ty) < 64 ? (Wide)(int32_t)n->b : ref_val(B, ty);
+      Int128 x = ref_val(A, ty), y = imm && ref_bits(ty) < 64 ? (Int128)(int32_t)n->b : ref_val(B, ty);
       if (!y) FAIL(TRAP_DIVZERO);
       if (x / y < ref_min(ty) || x / y > ref_max(ty)) FAIL(TRAP_OVERFLOW);
-      Wide v = n->op == IR_DIV ? x / y : x % y;
+      Int128 v = n->op == IR_DIV ? x / y : x % y;
       if (v < ref_min(ty) || v > ref_max(ty)) FAIL(TRAP_OVERFLOW);
       r[n->dst] = ref_wrap(v, ty);
       break;
     }
-    case IR_MULHI: r[n->dst] = (uint64_t)((UWide)A * (UWide)B >> 64); break;
+    case IR_MULHI: r[n->dst] = (uint64_t)((UInt128)A * (UInt128)B >> 64); break;
     case IR_CLZ: {
       int c = 0;
       for (int i = ref_bits(ty) - 1; i >= 0 && !(A >> i & 1); i--) c++;
@@ -239,19 +239,19 @@ static void ref_call(const IrModule *m, uint32_t fi, const uint64_t *args, uint6
       break;
     }
     case IR_NEG: {
-      Wide v = -ref_val(A, ty);
+      Int128 v = -ref_val(A, ty);
       if (v < ref_min(ty) || v > ref_max(ty)) FAIL(TRAP_OVERFLOW);
       r[n->dst] = ref_wrap(v, ty);
       break;
     }
-    case IR_AND: r[n->dst] = ref_wrap((Wide)(A & B), ty); break;
-    case IR_OR: r[n->dst] = ref_wrap((Wide)(A | B), ty); break;
-    case IR_XOR: r[n->dst] = ref_wrap((Wide)(A ^ B), ty); break;
-    case IR_NOT: r[n->dst] = ref_wrap((Wide)~A, ty); break;
+    case IR_AND: r[n->dst] = ref_wrap((Int128)(A & B), ty); break;
+    case IR_OR: r[n->dst] = ref_wrap((Int128)(A | B), ty); break;
+    case IR_XOR: r[n->dst] = ref_wrap((Int128)(A ^ B), ty); break;
+    case IR_NOT: r[n->dst] = ref_wrap((Int128)~A, ty); break;
     case IR_SHL:
     case IR_SHR:
       if (B >= (uint64_t)ref_bits(ty)) FAIL(TRAP_SHIFT);
-      r[n->dst] = ref_wrap(n->op == IR_SHL ? (Wide)((UWide)A << B) : ref_val(A, ty) >> B, ty);
+      r[n->dst] = ref_wrap(n->op == IR_SHL ? (Int128)((UInt128)A << B) : ref_val(A, ty) >> B, ty);
       break;
     case IR_FADD: r[n->dst] = FP(FA + FB, (float)FA + (float)FB); break;
     case IR_FSUB: r[n->dst] = FP(FA - FB, (float)FA - (float)FB); break;

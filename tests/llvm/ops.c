@@ -584,7 +584,7 @@ enum { NDBL = sizeof DBL / sizeof *DBL, NEDGE = 28 };
 
 // Edge value number i of a type; past the edges, random values of random magnitude.
 static uint64_t operand(int ty, bool small, uint32_t i) {
-  if (small) return ref_wrap((Wide)(int64_t)(i % 12) - 4, ty);
+  if (small) return ref_wrap((Int128)(int64_t)(i % 12) - 4, ty);
   if (ty == T_BOOL) return i & 1;
   if (ty_is_float(ty)) {
     double d = i < NDBL ? DBL[i]
@@ -598,13 +598,13 @@ static uint64_t operand(int ty, bool small, uint32_t i) {
     if (i < 10) return ref_wrap(NEAR[i], ty);
     if (i < 13) return ref_wrap(ref_min(ty) + (i - 10), ty);
     if (i < 16) return ref_wrap(ref_max(ty) - (i - 13), ty);
-    if (i < 20) return ref_wrap(((Wide)1 << (b / 2)) + (i - 18), ty); // around the square root
-    if (i < 24) return ref_wrap(((Wide)1 << (b - 1)) + (i - 22), ty);
+    if (i < 20) return ref_wrap(((Int128)1 << (b / 2)) + (i - 18), ty); // around the square root
+    if (i < 24) return ref_wrap(((Int128)1 << (b - 1)) + (i - 22), ty);
     if (i < 26) return ref_wrap(b - 1 + (i - 24), ty);
     return ref_wrap(i == 26 ? 3037000500ll : 46341, ty);
   }
   uint64_t r = rnd64();
-  return ref_wrap((Wide)(int64_t)((r << 1) | (r >> 63)) >> rnd32() % 64, ty);
+  return ref_wrap((Int128)(int64_t)((r << 1) | (r >> 63)) >> rnd32() % 64, ty);
 }
 
 // Has somebody written into a free block? Its first word is the address of the next one.
