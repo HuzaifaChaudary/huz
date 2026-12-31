@@ -1,0 +1,33 @@
+name: Benchmarks
+
+# Times the programs in benchmarks/programs on every system. Started by hand (gh workflow run benchmarks.yml) or by a
+# push to the branch `measure`.
+on:
+  workflow_dispatch:
+  push:
+    branches: [measure]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-15, ubuntu-24.04-arm, ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - if: runner.os != 'Windows'
+        run: make -j3
+      - if: runner.os == 'Windows'
+        run: mingw32-make -j4 CC="clang -target x86_64-w64-windows-gnu"
+      - run: python benchmarks/run.py --rounds 10 | tee -a "$GITHUB_STEP_SUMMARY"

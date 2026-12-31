@@ -11,12 +11,14 @@ Python takes seconds, not milliseconds. It gets three runs at the end, three pro
 
 To add a language, add it to LANGUAGES and NAME.<ending> to the programs. Not every program needs every language.
 """
-import argparse, concurrent.futures, datetime, pathlib, platform, random, statistics, subprocess, sys, tempfile, time
+import argparse, concurrent.futures, datetime, os, pathlib, platform, random, statistics, subprocess, sys, tempfile, time
 
 HERE = pathlib.Path(__file__).resolve().parent
+X86 = platform.machine() in ("x86_64", "AMD64")
+EXE = ".exe" if os.name == "nt" else ""
 LANGUAGES = {  # name: ending of the source file, build command or None, run command
-    "huz": (".huz", [HERE.parent / "build" / "huz", "build", "-O", "{source}", "-o", "{out}"], ["{out}"]),
-    "C": (".c", ["clang", "-O3", "-mcpu=native", "{source}", "-o", "{out}", "-lm"], ["{out}"]),
+    "huz": (".huz", [HERE.parent / "build" / f"huz{EXE}", "build", "-O", "{source}", "-o", "{out}"], ["{out}"]),
+    "C": (".c", ["clang", "-O3", "-march=native" if X86 else "-mcpu=native", "{source}", "-o", "{out}"] + ["-lm"] * (os.name != "nt"), ["{out}"]),
     "Python": (".py", None, [sys.executable, "{source}"]),
 }
 SLOW = ["Python"]
@@ -25,7 +27,7 @@ SLOW = ["Python"]
 def build(name, language, folder):
     """The command that runs the program, or None if there is no version in this language."""
     ending, command, run = LANGUAGES[language]
-    source, out = HERE / "programs" / name / (name + ending), folder / f"{name}{ending}.out"
+    source, out = HERE / "programs" / name / (name + ending), folder / f"{name}{ending}.out{EXE}"
     if not source.exists():
         return None
     if command:
@@ -39,15 +41,25 @@ def measure(command, expected):
     start = time.perf_counter()
     p = subprocess.run(command, capture_output=True)
     ms = (time.perf_counter() - start) * 1000
-    if p.returncode or p.stdout != expected:
+    if p.returncode or p.stdout.replace(b"\r\n", b"\n") != expected:
         sys.exit(f"{command[-1]}: wrong output or exit code {p.returncode}")
     return ms
 
 
 def system():
-    cpu = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
+    if sys.platform == "darwin":
+        cpu = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
+        name = f"macOS {platform.mac_ver()[0]}"
+    else:
+        cpu = platform.processor() or platform.machine()
+        name = f"{platform.system()} {platform.release()}"
+        if os.path.exists("/proc/cpuinfo"):
+            for line in open("/proc/cpuinfo"):
+                if line.startswith("model name"):
+                    cpu = line.split(":")[1].strip()
+                    break
     clang = subprocess.run(["clang", "--version"], capture_output=True, text=True).stdout.splitlines()[0]
-    return f"{cpu}, macOS {platform.mac_ver()[0]}, {clang}, Python {platform.python_version()}, {datetime.date.today()}"
+    return f"{cpu}, {name}, {clang}, Python {platform.python_version()}, {datetime.date.today()}"
 
 
 def compared(huz, other):
