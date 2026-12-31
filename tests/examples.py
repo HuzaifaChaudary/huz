@@ -23,12 +23,14 @@ RUNS = [  # arguments, standard input, a text that the output must contain
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--compiler", default=os.path.join(ROOT, "build", "huz"))
-    huz = os.path.abspath(parser.parse_args().compiler)
+    parser.add_argument("--under", metavar="PROGRAM", help="start everything with this program, for example wine")
+    o = parser.parse_args()
+    huz = [o.under] * bool(o.under) + [os.path.abspath(o.compiler + (".exe" if os.name == "nt" and not o.compiler.endswith(".exe") else ""))]
     bad = done = 0
 
     def huz_(args, stdin="", wanted=""):
         nonlocal bad, done
-        p = subprocess.run([huz, *args], cwd=EXAMPLES, input=stdin, capture_output=True, text=True, timeout=60)
+        p = subprocess.run([*huz, *args], cwd=EXAMPLES, input=stdin, capture_output=True, encoding="utf-8", timeout=60)
         done += 1
         if p.returncode or wanted not in p.stdout:
             bad += 1
@@ -41,10 +43,10 @@ def main():
             for flags in [], ["-O"]:
                 huz_(["build", *flags, f, "-o", os.path.join(tmp, "example")])
         for page in "README.md", "skills/huz/SKILL.md":
-            with open(os.path.join(ROOT, page)) as text:
+            with open(os.path.join(ROOT, page), encoding="utf-8") as text:
                 for i, program in enumerate(re.findall(r"```huz\n(.*?)```", text.read(), re.S)):
                     file = os.path.join(tmp, f"{page.split('/')[-1]}-{i}.huz")
-                    with open(file, "w") as out:
+                    with open(file, "w", encoding="utf-8", newline="\n") as out:
                         out.write(program)
                     huz_(["test", file])
     for args, stdin, wanted in RUNS:

@@ -293,6 +293,7 @@ static void read_switches(void) { // llvm.c complains about unknown names
 }
 
 int main(int argc, char **argv) {
+  os_start();
   double t0 = now_ms();
   read_switches();
   if (argc < 2) usage(1);
@@ -359,6 +360,9 @@ int main(int argc, char **argv) {
     snprintf(name, sizeof name, "%.*s" PROGRAM_ENDING, (int)n, b);
     out = name;
   }
+#ifdef _WIN32 // only programs with an ending can be started by name
+  if (out && !strchr(os_file_name(out), '.') && strlen(out) < sizeof name - 4) out = strcat(strcpy(name, out), PROGRAM_ENDING);
+#endif
   g_backend = check ? M_CHECK : optimise ? M_LLVM : M_NATIVE;
   g_test_mode = test;
   g_check_only = check;

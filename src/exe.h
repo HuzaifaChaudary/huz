@@ -61,12 +61,18 @@ bool native_write_exe(const NativeImage *im, const char *path, char *err, size_t
   return ok;
 }
 
+#ifdef _WIN32
+#define MAY_RUN(st) true // the name decides
+#else
+#define MAY_RUN(st) ((st).st_mode & 0100)
+#endif
+
 bool exe_is_current(const char *path) {
   int fd = open(path, O_RDONLY | O_CLOEXEC);
   if (fd < 0) return false;
   struct stat st;
   Trailer t;
-  bool ok = fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_mode & 0100 && st.st_size > (off_t)sizeof t &&
+  bool ok = fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && MAY_RUN(st) && st.st_size > (off_t)sizeof t &&
             os_read_at(fd, &t, sizeof t, (uint64_t)st.st_size - sizeof t);
   close(fd);
   return ok && !memcmp(t.magic, TRAILER_MAGIC, 8) && t.size == (uint64_t)st.st_size && !memcmp(t.id, g_build_id, 16);

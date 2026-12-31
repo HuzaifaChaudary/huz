@@ -20,6 +20,7 @@ jobs:
         system:
           - macos-15 # Apple silicon
           - ubuntu-24.04-arm
+          - ubuntu-24.04 # Intel or AMD
     runs-on: ${{ matrix.system }}
     timeout-minutes: 30
     steps:
@@ -29,6 +30,22 @@ jobs:
           python-version: "3.13"
       - run: make -j3
       - run: make test
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: mingw32-make -j4 CC="clang -target x86_64-w64-windows-gnu"
+      - run: python tests/run.py
+      - run: python tests/examples.py
+      - run: python tests/run.py --backend llvm
 
   fuzz:
     runs-on: macos-15

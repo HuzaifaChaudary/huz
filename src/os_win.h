@@ -2,9 +2,15 @@
 // manifest (huz.manifest) makes Windows take and give all texts as UTF-8.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <fcntl.h>
 #include <io.h>
 #include <process.h>
 #include <sys/stat.h>
+
+void os_start(void) { // texts are written as they are, without \r
+  _setmode(0, _O_BINARY), _setmode(1, _O_BINARY), _setmode(2, _O_BINARY);
+  SetConsoleOutputCP(CP_UTF8);
+}
 
 double now_ms(void) {
   LARGE_INTEGER t, rate;

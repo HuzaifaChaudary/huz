@@ -14,6 +14,7 @@
   --backend native|llvm|both   default: native
   --memory [PATH]         run the programs with the checking runtime (default build/debug/huz), which
                           reports leaks, double frees and writes to freed memory
+  --under PROGRAM         start everything with this program, for example wine
   -j N                    processes at once, default 6
 
 Names select tests: every test whose path contains one of them. Only failures are printed.
@@ -22,6 +23,7 @@ import argparse, concurrent.futures, os, re, shutil, subprocess, sys, tempfile, 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+UNDER = []  # see --under
 CRASH = re.compile(r"Sanitizer|runtime error:|Assertion failed|huz-debug:")
 
 
@@ -35,7 +37,7 @@ def read(path, default=None):
 def run(cmd, cwd, stdin="", timeout=20):
     """Returns (exit code, stdout, stderr); a hang gives the code None."""
     try:
-        p = subprocess.run(cmd, cwd=cwd, input=stdin.encode("utf-8", "surrogateescape"), capture_output=True, timeout=timeout)
+        p = subprocess.run(UNDER + cmd, cwd=cwd, input=stdin.encode("utf-8", "surrogateescape"), capture_output=True, timeout=timeout)
         return p.returncode, p.stdout.decode("utf-8", "surrogateescape"), p.stderr.decode("utf-8", "surrogateescape")
     except subprocess.TimeoutExpired:
         return None, "", ""
@@ -60,7 +62,7 @@ def program(o, name, backend, tmp):
     cases = read(base + ".cases")
     if not any(os.path.exists(base + e) for e in (".out", ".err", ".cases")):
         return f"there is no {name}.out"
-    exe = os.path.join(tmp, backend + "-" + name)
+    exe = os.path.join(tmp, backend + "-" + name + o.ending)
     start = [exe] if backend == "llvm" else [o.memory if backend == "memory" else o.compiler, "run", name + ".huz"]
     if backend == "llvm":
         code, out, err = run([o.compiler, "build", "-O", name + ".huz", "-o", exe], folder, timeout=60)
@@ -133,10 +135,10 @@ def rebuilds(o, backend, tmp):
     """`huz build` does nothing if nothing changed. Everything that matters must count as a change."""
     folder = os.path.join(tmp, "rebuild-" + backend)
     os.makedirs(os.path.join(folder, "sub"))
-    main, used, exe = (os.path.join(folder, f) for f in ("main.huz", "used.huz", "exe"))
+    main, used, exe = (os.path.join(folder, f) for f in ("main.huz", "used.huz", "exe" + o.ending))
 
     def save(path, text):
-        with open(path, "w") as f:
+        with open(path, "w", newline="\n") as f:
             f.write(text)
 
     def damage():
@@ -161,6 +163,8 @@ def rebuilds(o, backend, tmp):
         ("the file has another path", None, opt + " ../main.huz", True, "8"),
         ("the path is as before", None, opt, True, None),
     ]
+    if o.ending:  # Windows has no such permission
+        steps = [s for s in steps if s[0] != "the output cannot be executed"]
     if opt:
         steps += [("another option", None, "-O --portable", True, None), ("not optimised", None, "", True, None), ("optimised again", None, "-O", True, None)]
     for what, change, options, new, prints in steps:
@@ -198,11 +202,17 @@ def main():
     ap.add_argument("--compiler", default=os.path.join(ROOT, "build", "huz"))
     ap.add_argument("--backend", choices=["native", "llvm", "both"], default="native")
     ap.add_argument("--memory", nargs="?", const=os.path.join(ROOT, "build", "debug", "huz"))
+    ap.add_argument("--under", metavar="PROGRAM")
     ap.add_argument("-j", type=int, default=6)
     o = ap.parse_args()
+    if o.under:
+        UNDER.append(o.under)
+    if os.name == "nt" and not o.compiler.endswith(".exe"):
+        o.compiler += ".exe"
     o.compiler = os.path.abspath(o.compiler)
+    o.ending = ".exe" if o.compiler.endswith(".exe") else ""  # of executables
     if o.memory:
-        o.memory = os.path.abspath(o.memory)
+        o.memory = os.path.abspath(o.memory + (".exe" if os.name == "nt" and not o.memory.endswith(".exe") else ""))
     backends = ["memory"] if o.memory else ["native", "llvm"] if o.backend == "both" else [o.backend]
     tmp = tempfile.mkdtemp(prefix="huz-tests-")
     jobs = []

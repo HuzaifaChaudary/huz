@@ -11,6 +11,8 @@
 
 extern char **environ;
 
+void os_start(void) {}
+
 void os_code_free(void *p, size_t n) { munmap(p, n); }
 
 bool os_read_at(int fd, void *p, size_t n, uint64_t at) { return pread(fd, p, n, (off_t)at) == (ssize_t)n; }
