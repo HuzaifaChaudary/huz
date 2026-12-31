@@ -7,7 +7,7 @@ else
 # No C library: the runtime has what it needs, and what clang calls on its own (memcpy and the like).
 STUB_FLAGS = -DHUZ_NO_LIBC -nostdlib -fno-stack-protector -O3 -ffunction-sections -fdata-sections 
 # Windows: the whole stack is there from the start, because huz code does not touch its pages in order.
-STUB_FLAGS += $(if $(WINDOWS),-lkernel32 -Wl$(,)-e$(,)sys_start -Wl$(,)--stack$(,)8388608$(,)8388608,-static -Wl$(,)--gc-sections -Wl$(,)--build-id -Wl$(,)-x)
+STUB_FLAGS += $(if $(WINDOWS),-lkernel32 -Wl$(,)-e$(,)sys_start -Xlinker --stack=8388608$(,)8388608,-static -Wl$(,)--gc-sections -Wl$(,)--build-id -Wl$(,)-x)
 endif
 , := ,
 
