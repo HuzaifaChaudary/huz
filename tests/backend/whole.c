@@ -4,6 +4,8 @@
 #include "ir_test.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
+#include <signal.h>
 #include <spawn.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -506,6 +508,143 @@ static void deep_trap(void) {
   b_free(&b[1]);
 }
 
+// ---------------------------------------------------------------- stack frames
+static u32 crooked;
+
+// These stand in for functions of the runtime
+static double check_stack(double x) {
+  crooked += (uintptr_t)__builtin_frame_address(0) % 16 != 0;
+  return x + 1;
+}
+
+static void (*real_trap)(i64, i64);
+
+static void check_trap(i64 kind, i64 line) {
+  crooked += (uintptr_t)__builtin_frame_address(0) % 16 != 0;
+  real_trap(kind, line);
+}
+
+// f(n, x) = the sum of `live` products of n that are kept over a call
+static void frame_of(B *b, u32 live, bool deep) {
+  b_init(b, "frame");
+  u32 n = param(b, T_I64), x = param(b, T_F64), sum = reg(b, T_I64), *v = malloc(live * sizeof *v);
+  for (u32 k = 0; k < live; k++) v[k] = op2i(b, IR_MULW, T_I64, n, (i32)(k + 2) * 7);
+  if (deep) // never comes back
+    call(b, IR_CALL, 0, (u32[]){op2i(b, IR_ADDW, T_I64, n, 1), x}, 2, (u32[]){sum, x}, 2);
+  else
+    call(b, IR_RT, RT_cos, &x, 1, &x, 1);
+  put(b, deep ? IR_MOV : IR_ICONST, T_I64, sum, deep ? sum : 0, 0, 0);
+  for (u32 k = 0; k < live; k++) put(b, IR_ADDW, T_I64, sum, sum, v[k], 0);
+  ret(b, (u32[]){sum, x}, 2);
+  free(v);
+}
+
+static void aligned(void) { // C wants a multiple of 16
+  void *cosine = huz_ctx.fn[RT_cos];
+  huz_ctx.fn[RT_cos] = (void *)check_stack;
+  for (u32 conf = 0; conf < 3; conf++)
+    for (u32 live = 0; live < 30; live++) {
+      B b, w;
+      frame_of(&b, live, false);
+      wrap(&w, &b.f, 0, in_buf, nat_out);
+      const u32 regs[3][2] = {{~0u, ~0u}, FEW_REGS, {0, 0}};
+      memcpy(native_test_regs, regs[conf], 8);
+      Nat nat;
+      nat_make(&nat, (IrFunc *[]){&b.f, &w.f}, 2, 1, NULL, 0);
+      nat_load(&nat);
+      in_buf[0] = 3;
+      in_buf[1] = of_d(4.0);
+      u64 want = 0;
+      for (u32 k = 0; k < live; k++) want += 3 * (k + 2) * 7;
+      crooked = 0;
+      CHECK(nat_call(&nat, 1) && nat_out[0] == want && nat_out[1] == of_d(5.0), "frame with %u values", live);
+      CHECK(!crooked, "stack of a call with %u values is not aligned", live);
+      nat_free(&nat);
+      b_free(&b);
+      b_free(&w);
+    }
+  native_test_regs[0] = native_test_regs[1] = ~0u;
+  huz_ctx.fn[RT_cos] = cosine;
+  real_trap = (void (*)(i64, i64))huz_ctx.fn[RT_trap];
+  huz_ctx.fn[RT_trap] = (void *)check_trap;
+  for (u32 live = 0; live < 20; live++) { // a function without calls, but it may trap
+    B b, w;
+    b_init(&b, "trap");
+    u32 n = param(&b, T_I64), v[20], sum = int_(&b, T_I64, 0);
+    for (u32 k = 0; k < live; k++) v[k] = op2i(&b, IR_MULW, T_I64, n, (i32)(k + 2) * 7);
+    put(&b, IR_BOUND, T_I64, 0, n, 3, 0)->fl = F_IMM;
+    for (u32 k = 0; k < live; k++) put(&b, IR_ADDW, T_I64, sum, sum, v[k], 0);
+    ret1(&b, sum);
+    wrap(&w, &b.f, 0, in_buf, nat_out);
+    Nat nat;
+    nat_make(&nat, (IrFunc *[]){&b.f, &w.f}, 2, 1, NULL, 0);
+    nat_load(&nat);
+    in_buf[0] = 3;
+    crooked = 0;
+    CHECK(!nat_call(&nat, 1) && !crooked, "stack of a trap with %u values is not aligned", live);
+    nat_free(&nat);
+    b_free(&b);
+    b_free(&w);
+  }
+  huz_ctx.fn[RT_trap] = (void *)real_trap;
+}
+
+// A stack overflow has to hit the guard page below the stack, however big the frames are, and not what is behind it
+enum { GUARD = 16384, BEHIND = 1 << 20, STACK = 1 << 20 };
+
+static sigjmp_buf overflow_jmp;
+static u8 *volatile overflow_at;
+
+static void on_overflow(int sig, siginfo_t *info, void *context) {
+  (void)sig, (void)context;
+  overflow_at = info->si_addr;
+  siglongjmp(overflow_jmp, 1);
+}
+
+static void *overflow_thread(void *nat) {
+  static u8 handler_stack[1 << 16];
+  sigaltstack(&(stack_t){.ss_sp = handler_stack, .ss_size = sizeof handler_stack}, NULL);
+  if (!sigsetjmp(overflow_jmp, 1)) nat_call(nat, 1);
+  return NULL;
+}
+
+static void big_frames(void) {
+  struct sigaction sa = {.sa_sigaction = on_overflow, .sa_flags = SA_SIGINFO | SA_ONSTACK}, old[2];
+  sigaction(SIGSEGV, &sa, &old[0]);
+  sigaction(SIGBUS, &sa, &old[1]);
+  for (u32 live = 500; live < 9000; live += live >= 2000 && live < 2600 ? 7 : 300) { // many just above the guard's size
+
+    u8 *mem = mmap(NULL, BEHIND + GUARD + STACK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    u8 *guard = mem + BEHIND;
+    mprotect(guard, GUARD, PROT_NONE);
+    B b, w;
+    frame_of(&b, live, true);
+    wrap(&w, &b.f, 0, in_buf, nat_out);
+    Nat nat;
+    nat_make(&nat, (IrFunc *[]){&b.f, &w.f}, 2, 1, NULL, 0);
+    nat_load(&nat);
+    in_buf[0] = 1;
+    overflow_at = NULL;
+    pthread_attr_t attr;
+    pthread_t thread;
+    pthread_attr_init(&attr);
+    pthread_attr_setstack(&attr, guard + GUARD, STACK);
+    pthread_create(&thread, &attr, overflow_thread, &nat);
+    pthread_join(thread, NULL);
+    pthread_attr_destroy(&attr);
+    u32 dirty = 0;
+    for (u32 k = 0; k < BEHIND; k++) dirty += mem[k] != 0;
+    CHECK(overflow_at >= guard && overflow_at < guard + GUARD && !dirty,
+          "overflow with %u values: at guard %+td, %u bytes behind it written", live, overflow_at - guard, dirty);
+    nat_free(&nat);
+    b_free(&b);
+    b_free(&w);
+    munmap(mem, BEHIND + GUARD + STACK);
+  }
+  sigaction(SIGSEGV, &old[0], NULL);
+  sigaction(SIGBUS, &old[1], NULL);
+}
+
 // ---------------------------------------------------------------- executables
 static int run_exe(const char *path, char *const argv[], char *out,
                    size_t cap) { // exit code, -1 = could not start or was killed
@@ -754,6 +893,8 @@ int main(int argc, char **argv) {
   changed_values();
   recursion();
   deep_trap();
+  aligned();
+  big_frames();
   executables(dir);
   large_module(dir);
   return report("whole");

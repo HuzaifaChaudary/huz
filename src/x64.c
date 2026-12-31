@@ -329,7 +329,7 @@ static bool scale_of(const Cg *c, const Ins *m, u32 *by) {
 
 static inline bool loads(const Ins *in) { return in->op == IR_LD || in->op == IR_LDX; }
 
-// Can u read what the load d gives it as v from memory itself? Integers of 8 bytes only: narrower ones are often
+// Can u read what the load d gives it as v from memory itself? Arithmetic only on 8 bytes: narrower integers are often
 // computed in more bits than they have.
 static bool reads_memory(const Cg *c, const Ins *d, const Ins *u, u32 v) {
   bool imm = u->fl & F_IMM;
@@ -340,13 +340,13 @@ static bool reads_memory(const Cg *c, const Ins *d, const Ins *u, u32 v) {
     // fall through
   case IR_FADD:
   case IR_FSUB:
-  case IR_FDIV: return u->b == v && u->ty == d->ty;
+  case IR_FDIV: return u->b == v;
   case IR_CMP:
   case IR_JCC:
     if (ty_is_float(u->ty)) return false;
     // fall through
   case IR_BOUND:
-    if (ty_size(d->ty) != 8 || (u->op != IR_BOUND && ty_size(u->ty) != 8)) return false;
+    if (ty_size(d->ty) < (u->op == IR_BOUND ? 8 : 4)) return false;
     return imm || u->b == v || (bconst(c, u, &k) && k == (i32)k);
   case IR_ADD:
   case IR_SUB:
