@@ -2763,10 +2763,13 @@ static void set_command(Pool *p) {
       // Moving repeated instructions out into functions of their own helps size, not speed.
       "-mllvm",
       "-enable-machine-outliner=never",
+#ifndef __x86_64__
       // A loop whose number of steps is not known gets no copies of its body: most such loops are short,
-      // and then the test for the rest costs more than the copies save.
+      // and then the test for the rest costs more than the copies save. Not so on Intel's processors, where
+      // fannkuch takes 150 ms with copies and 176 without; on AMD's it makes no difference.
       "-mllvm",
       "-unroll-runtime=false",
+#endif
 #ifndef __APPLE__
       "-ffunction-sections", // so that the linker can put each function where it wants (link.h)
 #endif
