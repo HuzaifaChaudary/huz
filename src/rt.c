@@ -194,7 +194,7 @@ static void *debug_new(size_t n) { // tests are small: nothing is ever given bac
   n = (n + 15) & ~(size_t)15;
   if ((size_t)(end - at) < n) {
     const size_t chunk = n > 16 << 20 ? n : 16 << 20;
-    if (!(at = sys_pages(chunk))) return at = end = NULL;
+    if (!(at = sys_pages(chunk)) || !sys_commit(at, chunk)) return at = end = NULL;
     end = at + chunk;
   }
   return (at += n) - n;
@@ -348,6 +348,7 @@ static void *big_alloc(int64_t n, bool zero) {
     b = *best;
     *best = b->next;
     kept -= b->used;
+    if (n > b->used && !sys_commit(b, (size_t)(HEAD + n))) huz_trap(TRAP_MEMORY, 0);
     if (zero) memset((char *)b + HEAD, 0, (size_t)(n < b->used ? n : b->used));
     return (char *)b + HEAD;
   }
@@ -356,6 +357,7 @@ static void *big_alloc(int64_t n, bool zero) {
     if (range < exact) range = exact;
     b = sys_pages((size_t)range);
     if (b) {
+      if (!sys_commit(b, (size_t)(HEAD + n))) huz_trap(TRAP_MEMORY, 0);
       b->room = range - HEAD;
       b->used = 0;
       return (char *)b + HEAD;
@@ -389,7 +391,7 @@ static void big_free(void *p, int64_t n) {
 static __attribute__((noinline)) void *fresh(size_t bytes) {
   if (UNLIKELY((size_t)(huz_ctx.bump_end - huz_ctx.bump) < bytes + 48)) {
     char *p = sys_pages(chunk_size);
-    if (!p) huz_trap(TRAP_MEMORY, 0);
+    if (!p || !sys_commit(p, chunk_size)) huz_trap(TRAP_MEMORY, 0);
     huz_ctx.bump = p;
     huz_ctx.bump_end = p + chunk_size;
     if (chunk_size < (64u << 20)) chunk_size *= 2;
@@ -473,7 +475,9 @@ HuzPN huz_reserve(void *p, int64_t cap, int64_t len, int64_t extra, int64_t elem
         old + (old >> 3) + MEDIUM_MAX; // in small steps: they are free, and memory that is not needed is not touched
     if (bytes < need * elem) bytes = need * elem;
     bytes = ((bytes + HEAD + 16383) & ~16383ll) - HEAD;
-    return (HuzPN){p, (bytes < room ? bytes : room) / elem};
+    if (bytes > room) bytes = room;
+    if (!sys_commit((char *)p - HEAD, (size_t)(HEAD + bytes))) huz_trap(TRAP_MEMORY, 0);
+    return (HuzPN){p, bytes / elem};
   }
   if (bytes > MEDIUM_MAX)
     bytes = bytes < 1ll << 46 ? ((bytes + HEAD + 16383) & ~16383ll) - HEAD : bytes;
@@ -580,11 +584,12 @@ static inline int64_t same_bytes(const char *a, const char *b, int64_t n) { // b
   return i;
 }
 
-// Knuth, Morris and Pratt: never looks at a byte of a twice. malloc, because compiled code relies on
-// this function to leave huz's own memory lists alone.
+// Knuth, Morris and Pratt: never looks at a byte of a twice. The memory comes straight from the system, because
+// compiled code relies on this function to leave huz's own memory lists alone.
 static int64_t find_steady(const char *a, int64_t n, const char *b, int64_t m) {
-  int64_t *back = malloc((size_t)m * sizeof *back), at = -1; // how much of b still fits after a difference
-  if (!back) huz_trap(TRAP_MEMORY, 0);
+  const size_t size = (size_t)m * sizeof(int64_t);
+  int64_t *back = sys_pages(size), at = -1; // how much of b still fits after a difference
+  if (!back || !sys_commit(back, size)) huz_trap(TRAP_MEMORY, 0);
   back[0] = 0;
   for (int64_t i = 1, k = 0; i < m; i++) {
     while (k && b[i] != b[k]) k = back[k - 1];
@@ -598,7 +603,7 @@ static int64_t find_steady(const char *a, int64_t n, const char *b, int64_t m) {
       break;
     }
   }
-  free(back);
+  sys_unpages(back, size);
   return at;
 }
 

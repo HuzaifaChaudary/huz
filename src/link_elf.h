@@ -1,10 +1,7 @@
-// link_elf.h - part of llvm.c: puts the objects from clang into an executable for Linux.
-//
-// It works like native_write_exe in exe_elf.h: the program becomes the last segment of the stub program, which is the
-// runtime, linked when huz itself was built. The segment starts with the same header. Here the stub's own symbols are
-// needed too, to resolve calls of the runtime; they and the names of the program's functions go into the file, so that
-// profilers and debuggers can name them.
-#include "exe_elf.h"
+// link_elf.h - part of llvm.c: puts the objects from clang into an executable for Linux or Windows. exe.h says how the
+// result looks. Clang makes ELF objects on Windows, too, so there is one kind of object and one way to call functions.
+#include <elf.h>
+#include "exe.h"
 
 typedef struct { // an object file from clang
   const uint8_t *p;
@@ -56,7 +53,10 @@ static uint64_t placed(const Obj *o, uint32_t sec, uint64_t off) {
   return o->addr[sec] + off;
 }
 
-static bool is_function(const char *name) { return !strncmp(name, "huz.", 4); }
+static char *put_text(char *to, const char *s) { // gives the end, where the zero is
+  const size_t n = strlen(s);
+  return (char *)memcpy(to, s, n + 1) + n;
+}
 
 #ifdef __aarch64__
 static uint64_t place_section(Obj *o, uint32_t sec, uint64_t at) {
@@ -125,16 +125,20 @@ static bool relocate_one(uint32_t type, uint8_t *place, uint64_t from, uint64_t 
   int32_t v = (int32_t)by;
   switch (type) {
   case R_X86_64_NONE: return true;
+#ifndef _WIN32 // there a program may be loaded to another address
   case R_X86_64_64: memcpy(place, &to, 8); return true;
+#endif
   case R_X86_64_PC64: memcpy(place, &by, 8); return true;
   case R_X86_64_PC32:
   case R_X86_64_PLT32: break;
+#ifndef _WIN32
   case R_X86_64_32:
   case R_X86_64_32S: // the whole program lies below 2 GB
     if (to >> 31) return false;
     v = (int32_t)to;
     memcpy(place, &v, 4);
     return true;
+#endif
   case R_X86_64_GOTPCRELX:
   case R_X86_64_REX_GOTPCRELX: // mov reg, [address of the address] becomes lea reg, [address]
     if (place[-2] != 0x8b) return false;
@@ -179,9 +183,10 @@ static bool link_image(const Mod *mod, const Job *job, Bytes *out, const char **
   const uint32_t njob = mod->nparts;
   Stub stub;
   *why = "huz was built with a broken stub program";
-  if (!read_stub(&stub) || !stub.sym) return false;
+  if (!open_stub(&stub) || !stub.nsym) return free(stub.sym), false;
   Obj *obj = xzalloc(njob * sizeof *obj);
   Names names = {0};
+  ExeSym *fn = NULL;
   char *table_names = NULL;
   bool ok = false;
   *why = "clang's output is not in a form that huz knows";
@@ -194,22 +199,21 @@ static bool link_image(const Mod *mod, const Job *job, Bytes *out, const char **
   for (names.mask = 255; names.mask < nname * 2; names.mask = names.mask * 2 + 1) {
   }
   names.table = xzalloc((names.mask + 1ull) * sizeof *names.table);
+  fn = xzalloc(nname * sizeof *fn);
   char *tn = table_names = xrealloc(NULL, mod->symbols_size + mod->n * 8ull);
   for (uint32_t k = 0; k < mod->n; k++) {
     const uint32_t fi = mod->order[k];
     if (mod->line_at[fi] == mod->line_at[fi + 1]) continue;
     char *name = tn;
-    tn = stpcpy(stpcpy(tn, "huz:"), mod->symbol[fi]) + 1;
+    tn = put_text(put_text(tn, "huz:"), mod->symbol[fi]) + 1;
     Symbol *s = symbol(&names, name);
     s->name = name, s->fn = fi + 1;
   }
 
-  // Lay out the segment: header, file names, line tables, then every section.
-  const uint64_t start = align_up(stub.end, 4096), base = align_up(stub.top, SEG_ALIGN) + start % SEG_ALIGN;
-  const uint64_t file_names = file_names_size(m);
+  // Lay out the program: header, file names, line tables, then every section.
+  const uint64_t base = stub.base, file_names = file_names_size(m);
   uint64_t at = align_up(base + 32 + file_names + 1, 4);
   uint32_t nfn = 0;
-  size_t fn_chars = 0;
   for (uint32_t k = 0; k < njob; k++)
     for (uint32_t i = 0; i < obj[k].nsym; i++) {
       const char *name = obj[k].str + obj[k].sym[i].st_name;
@@ -225,7 +229,7 @@ static bool link_image(const Mod *mod, const Job *job, Bytes *out, const char **
       const char *name = o->names + s->sh_name;
       if (!strcmp(name, ".eh_frame")) continue; // for unwinding, which nobody does
       if (s->sh_type != SHT_PROGBITS || s->sh_flags & SHF_TLS) goto done;
-      if (s->sh_flags & SHF_WRITE && strncmp(name, ".data.rel.ro", 12)) goto done; // the segment is read-only
+      if (s->sh_flags & SHF_WRITE && strncmp(name, ".data.rel.ro", 12)) goto done; // the program cannot be written to
       at = align_up(at, s->sh_addralign ? s->sh_addralign : 1);
       o->addr[i] = at;
 #ifdef __aarch64__
@@ -242,39 +246,24 @@ static bool link_image(const Mod *mod, const Job *job, Bytes *out, const char **
       if (s->st_shndx == SHN_UNDEF || s->st_shndx >= o->nsec || !o->addr[s->st_shndx]) continue;
       o->at[i] = placed(o, s->st_shndx, s->st_value);
       if (ELF64_ST_BIND(s->st_info) != STB_LOCAL) define(&names, name, o->at[i]);
-      if (is_function(name)) nfn++, fn_chars += strlen(name) + 1;
+      if (!strncmp(name, "huz.", 4)) fn[nfn++] = (ExeSym){name, o->at[i], s->st_size, false};
     }
   }
-  for (uint32_t i = 0; i < stub.nsym; i++)
-    if (stub_symbol(&stub, i)) define(&names, stub.str + stub.sym[i].st_name, stub.sym[i].st_value);
+  for (uint32_t i = 0; i < stub.nsym; i++) define(&names, stub.sym[i].name, stub.sym[i].addr);
   for (uint32_t k = 0; k < njob; k++)
     for (uint32_t i = 1; i < obj[k].nsym; i++) {
       const Elf64_Sym *s = &obj[k].sym[i];
       if (s->st_shndx == SHN_UNDEF) obj[k].at[i] = symbol(&names, obj[k].str + s->st_name)->addr;
     }
 
-  // The file: stub, segment, symbols, their names, names of sections, section headers, trailer.
-  static const char SECTIONS[] = "\0.runtime\0.data\0.huz\0.symtab\0.strtab\0.shstrtab";
-
-  enum { S_NONE, S_RUNTIME, S_DATA, S_HUZ, S_SYMTAB, S_STRTAB, S_NAMES, S_COUNT };
-
-  uint32_t nkeep = 0;
-  size_t keep_chars = 1;
-  for (uint32_t i = 0; i < stub.nsym; i++)
-    if (stub_symbol(&stub, i)) nkeep++, keep_chars += strlen(stub.str + stub.sym[i].st_name) + 1;
-  const uint64_t size = at - base, symoff = align_up(start + size, 8),
-                 stroff = symoff + (1ull + nfn + nkeep) * sizeof(Elf64_Sym);
-  const uint64_t secoff = stroff + keep_chars + fn_chars, headers = align_up(secoff + sizeof SECTIONS, 8);
-  const uint64_t total = headers + S_COUNT * sizeof(Elf64_Shdr) + sizeof(Trailer);
-  bytes_room(out, total);
-  out->n = total;
-  uint8_t *file = out->p, *seg = file + start;
-  memcpy(file, stub_file, stub.end);
-  memset(file + stub.end, 0, total - stub.end);
-
   *why = "the program has no start";
   const uint64_t entry = symbol(&names, "huz_main")->addr;
   if (!entry) goto done;
+  uint64_t total;
+  free(out->p);
+  if (!(out->p = exe_new(&stub, at - base, fn, nfn, &total))) goto done;
+  out->n = out->cap = total;
+  uint8_t *seg = out->p + stub.at;
   const uint64_t head[3] = {entry - base, 0, 32}; // the same as Header in native.c: enter, entry, data
   memcpy(seg, head, sizeof head);
   if (file_names) memcpy(seg + 32, m->data, file_names);
@@ -302,71 +291,10 @@ static bool link_image(const Mod *mod, const Job *job, Bytes *out, const char **
           !relocate(o, &o->sec[i], seg, base))
         goto done;
   }
-
-  Elf64_Sym *now = (Elf64_Sym *)(void *)(file + symoff) + 1; // the first one stays empty
-  char *str = (char *)file + stroff, *s = str + 1;
-  for (uint32_t k = 0; k < njob; k++)
-    for (uint32_t i = 0; i < obj[k].nsym; i++) {
-      const Elf64_Sym *y = &obj[k].sym[i];
-      const char *name = obj[k].str + y->st_name;
-      if (!is_function(name) || y->st_shndx == SHN_UNDEF || !obj[k].at[i]) continue;
-      *now++ = (Elf64_Sym){.st_name = (uint32_t)(s - str),
-                           .st_info = ELF64_ST_INFO(STB_LOCAL, STT_FUNC),
-                           .st_shndx = S_HUZ,
-                           .st_value = obj[k].at[i],
-                           .st_size = y->st_size};
-      s = stpcpy(s, name) + 1;
-    }
-  for (uint32_t i = 0; i < stub.nsym; i++) {
-    if (!stub_symbol(&stub, i)) continue;
-    *now = stub.sym[i];
-    now->st_name = (uint32_t)(s - str);
-    now->st_shndx = now->st_value >= stub.data ? S_DATA : S_RUNTIME;
-    now++;
-    s = stpcpy(s, stub.str + stub.sym[i].st_name) + 1;
-  }
-  memcpy(file + secoff, SECTIONS, sizeof SECTIONS);
-  Elf64_Shdr *sh = (Elf64_Shdr *)(void *)(file + headers);
-  sh[S_RUNTIME] = (Elf64_Shdr){.sh_name = 1,
-                               .sh_type = SHT_PROGBITS,
-                               .sh_flags = SHF_ALLOC | SHF_EXECINSTR,
-                               .sh_addr = stub.text,
-                               .sh_offset = stub.text_offset,
-                               .sh_size = stub.text_size,
-                               .sh_addralign = 64};
-  sh[S_DATA] = (Elf64_Shdr){.sh_name = 10,
-                            .sh_type = SHT_PROGBITS,
-                            .sh_flags = SHF_ALLOC | SHF_WRITE,
-                            .sh_addr = stub.data,
-                            .sh_offset = stub.data_offset,
-                            .sh_size = stub.data_size,
-                            .sh_addralign = 64};
-  sh[S_HUZ] = (Elf64_Shdr){.sh_name = 16,
-                           .sh_type = SHT_PROGBITS,
-                           .sh_flags = SHF_ALLOC | SHF_EXECINSTR,
-                           .sh_addr = base,
-                           .sh_offset = start,
-                           .sh_size = size,
-                           .sh_addralign = 4096};
-  sh[S_SYMTAB] = (Elf64_Shdr){.sh_name = 21,
-                              .sh_type = SHT_SYMTAB,
-                              .sh_offset = symoff,
-                              .sh_size = stroff - symoff,
-                              .sh_link = S_STRTAB,
-                              .sh_info = 1 + nfn,
-                              .sh_addralign = 8,
-                              .sh_entsize = sizeof(Elf64_Sym)};
-  sh[S_STRTAB] = (Elf64_Shdr){
-      .sh_name = 29, .sh_type = SHT_STRTAB, .sh_offset = stroff, .sh_size = secoff - stroff, .sh_addralign = 1};
-  sh[S_NAMES] = (Elf64_Shdr){
-      .sh_name = 37, .sh_type = SHT_STRTAB, .sh_offset = secoff, .sh_size = sizeof SECTIONS, .sh_addralign = 1};
-  finish_file(&stub, file, start, base, size, total);
-  Elf64_Ehdr *eh = (Elf64_Ehdr *)(void *)file;
-  eh->e_shoff = headers, eh->e_shnum = S_COUNT, eh->e_shstrndx = S_NAMES, eh->e_shentsize = sizeof(Elf64_Shdr);
   ok = true;
 done:
   for (uint32_t k = 0; k < njob; k++) free_object(&obj[k]);
-  free(obj), free(names.table), free(table_names);
+  free(obj), free(names.table), free(table_names), free(fn), free(stub.sym);
   return ok;
 }
 

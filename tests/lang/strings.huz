@@ -24,6 +24,11 @@ say name.find("l") or -1
 say name.find("zz") or -1
 say name.find("") or -1
 say "abcabc".find("ca") or -1
+# A text that nearly fits at every place
+almost := "a".repeat(20000)
+say (almost + "b").find("a".repeat(900) + "b") or -1
+say almost.find("a".repeat(900) + "b") or -1
+say almost.find("b" + "a".repeat(900)) or -1
 say "a,b,,c".split(",")
 say "a--b--".split("--")
 say "abc".split(",")

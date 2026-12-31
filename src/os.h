@@ -24,5 +24,30 @@ void *os_pages(size_t n);
 void *os_code_pages(size_t n);
 void os_code_ready(void *p, size_t n);
 
+// ---------------------------------------------------------------- files
+bool os_read_at(int fd, void *p, size_t n, uint64_t at); // all of it, or false
+bool os_write_at(int fd, const void *p, size_t n, uint64_t at);
+bool os_replace(const char *from, const char *to); // rename, also if `to` exists, in one step
+bool os_make_executable(int fd);
+void os_touch(int fd); // it was used now
+void os_lock(int fd);  // wait until no other process has it, until close
+bool os_is_mine(int fd); // nobody but this user can have written it
+void os_each_file(const char *folder, void (*f)(void *to, const char *name, uint64_t size, int64_t used), void *to);
+
+const char *os_temp_folder(void);
+uint32_t os_user(void);
+bool os_cache_folder(char *path, size_t cap); // where it should be, from the environment. False if nowhere
+bool os_private_folder(char *path); // create it if necessary. False if somebody else could write into it
+
+// ---------------------------------------------------------------- processes
+typedef struct {
+  uint8_t *p;
+  size_t n, cap;
+} Bytes;
+
+// Run a program with this input, append what it prints. False if it could not be started or did not succeed.
+bool os_run(char *const argv[], const void *in, size_t nin, Bytes *out, Bytes *err);
+
+// ---------------------------------------------------------------- this program
 // Something that no other build of this compiler has. False if it cannot be told.
 bool os_own_id(uint8_t id[16]);

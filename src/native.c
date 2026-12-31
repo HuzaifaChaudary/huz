@@ -148,12 +148,10 @@ static bool write_file(const char *path, const uint8_t *p, size_t n, char *err, 
     p += k;
     n -= (size_t)k;
   }
-  mode_t mask = umask(0);
-  umask(mask);
-  ok = ok && fchmod(fd, 0777 & ~mask) == 0;
+  ok = ok && os_make_executable(fd);
   ok = close(fd) == 0 && ok;
   // A running program keeps its old file: overwriting a signed file in place would kill it.
-  ok = ok && rename(tmp, path) == 0;
+  ok = ok && os_replace(tmp, path);
   if (!ok) {
     fail(err, errcap, "write", path);
     unlink(tmp);
@@ -163,6 +161,6 @@ static bool write_file(const char *path, const uint8_t *p, size_t n, char *err, 
 
 #ifdef __APPLE__
 #include "exe_macho.h"
-#elif defined __linux__
-#include "exe_elf.h"
+#else
+#include "exe.h"
 #endif

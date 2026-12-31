@@ -6,7 +6,7 @@ STUB_FLAGS = -DHUZ_NO_LIBC -nostartfiles -static -fno-stack-protector -O3 -ffunc
   -Wl,-u,exp2 -Wl,-u,exp10 -Wl,-u,sincos -Wl,-u,log2 -Wl,-u,log10 -Wl,-u,cbrt -Wl,-u,ldexp -Wl,-u,fmodf -lm
 endif
 
-$(B)/stub: src/stub.c src/rt.c src/rt_num.h src/rt_text.h src/pow10.h src/rt.h src/ir.h src/simd.h src/rt_mem.h src/rt_os.h | $(B)
+$(B)/stub: src/stub.c src/rt.c src/rt_num.h src/rt_text.h src/pow10.h src/rt.h src/ir.h src/simd.h src/rt_mem.h src/rt_os.h src/rt_win.h | $(B)
 	$(CC) -std=gnu17 -O2 $(TARGET) $(CHECK_FLAGS) -fno-math-errno -Wno-initializer-overrides -o $@ src/stub.c src/rt.c $(STUB_FLAGS)
 
 $(B)/native.o: $(B)/stub

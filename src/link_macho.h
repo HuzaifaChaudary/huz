@@ -494,7 +494,7 @@ static bool link_with_ld(const Pool *p, const char *path, char *err, size_t errc
   if (*t->sdk) argv[n++] = "-syslibroot", argv[n++] = (char *)t->sdk;
   argv[n++] = "-lSystem", argv[n] = NULL;
   double t0 = now_ms();
-  if (ok && !(ok = run(argv, NULL, 0, &exe, &msg)))
+  if (ok && !(ok = os_run(argv, NULL, 0, &exe, &msg)))
     snprintf(err, errcap, "linking failed: %.*s", (int)msg.n, (char *)msg.p);
   if (p->opt->verbose) print_command(argv, now_ms() - t0);
   exe.n = 0;

@@ -3,18 +3,33 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static void no_memory(void) {
+  fputs("huz: out of memory\n", stderr);
+  exit(1);
+}
+
+static void make_room(Bytes *b) { // to read into
+  const size_t need = 1 << 16;
+  if (b->cap - b->n >= need) return;
+  b->cap = b->cap * 2 > b->n + need ? b->cap * 2 : b->n + need;
+  if (!(b->p = realloc(b->p, b->cap))) no_memory();
+}
+
+#ifdef _WIN32
+#include "os_win.h"
+#else
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
+#include "os_unix.h"
 
 void *os_pages(size_t n) {
   void *p = mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-  if (p == MAP_FAILED) {
-    fputs("huz: out of memory\n", stderr);
-    exit(1);
-  }
+  if (p == MAP_FAILED) no_memory();
   return p;
 }
+#endif
 
 #ifdef __APPLE__
 #include <libkern/OSCacheControl.h>
@@ -64,7 +79,6 @@ bool os_own_id(uint8_t id[16]) { // the UUID that the linker gave us
 #elif defined __linux__
 #include "sha256.h"
 #include <elf.h>
-#include <fcntl.h>
 #include <sched.h>
 
 double now_ms(void) {

@@ -39,24 +39,16 @@ __asm__(".section __HUZ,__text,regular,pure_instructions\n"
 #include "os.h"
 #include "rt.h"
 #include "sha256.h"
-#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
-#include <poll.h>
 #include <pthread.h>
-#include <signal.h>
-#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/file.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
-
-extern char **environ;
 
 #define LIKELY(x) __builtin_expect(!!(x), 1)
 #define UNLIKELY(x) __builtin_expect(!!(x), 0)
@@ -2292,12 +2284,7 @@ static void em_free(Em *e) {
   free(e->data.base), free(e->item);
 }
 
-// ================================================================ processes
-typedef struct {
-  uint8_t *p;
-  size_t n, cap;
-} Bytes;
-
+// ================================================================ bytes
 static void bytes_room(Bytes *b, size_t need) {
   if (b->cap - b->n >= need) return;
   b->cap = b->cap * 2 > b->n + need ? b->cap * 2 : b->n + need;
@@ -2308,88 +2295,6 @@ static void bytes_add(Bytes *b, const void *p, size_t n) {
   bytes_room(b, n);
   if (n) memcpy(b->p + b->n, p, n);
   b->n += n;
-}
-
-typedef struct {
-  pid_t pid;
-  int in, out, err; // our ends of its three standard streams
-} Proc;
-
-static bool proc_start(Proc *p, char *const argv[]) {
-  int fd[6] = {-1, -1, -1, -1, -1, -1};
-  // Other threads start processes too: a child must not inherit their pipes, or nobody sees the end.
-#ifdef __APPLE__
-  bool ok = pipe(fd) == 0 && pipe(fd + 2) == 0 && pipe(fd + 4) == 0;
-#else
-  bool ok = pipe2(fd, O_CLOEXEC) == 0 && pipe2(fd + 2, O_CLOEXEC) == 0 && pipe2(fd + 4, O_CLOEXEC) == 0;
-#endif
-  if (ok) {
-    posix_spawn_file_actions_t fa;
-    posix_spawnattr_t at;
-    posix_spawn_file_actions_init(&fa);
-    posix_spawnattr_init(&at);
-#ifdef __APPLE__
-    posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT);
-#endif
-    posix_spawn_file_actions_adddup2(&fa, fd[0], 0);
-    posix_spawn_file_actions_adddup2(&fa, fd[3], 1);
-    posix_spawn_file_actions_adddup2(&fa, fd[5], 2);
-    ok = posix_spawn(&p->pid, argv[0], &fa, &at, argv, environ) == 0;
-    posix_spawn_file_actions_destroy(&fa);
-    posix_spawnattr_destroy(&at);
-  }
-  static const uint8_t THEIRS[3] = {0, 3, 5}, OURS[3] = {1, 2, 4};
-  for (int i = 0; i < 3; i++) {
-    if (fd[THEIRS[i]] >= 0) close(fd[THEIRS[i]]);
-    if (!ok && fd[OURS[i]] >= 0) close(fd[OURS[i]]);
-  }
-  p->in = fd[1], p->out = fd[2], p->err = fd[4];
-  return ok;
-}
-
-// Feed the process its input, collect what it prints, and wait for it. True if it succeeded.
-static bool proc_finish(Proc *p, const void *in, size_t nin, Bytes *out, Bytes *err) {
-  // It may stop reading early, for example at an error.
-#ifdef __APPLE__
-  fcntl(p->in, F_SETNOSIGPIPE, 1);
-#else
-  signal(SIGPIPE, SIG_IGN);
-#endif
-  fcntl(p->in, F_SETFL, O_NONBLOCK);
-  size_t done = 0;
-  if (!nin) close(p->in), p->in = -1;
-  while (p->in >= 0 || p->out >= 0 || p->err >= 0) {
-    struct pollfd f[3] = {{p->in, POLLOUT, 0}, {p->out, POLLIN, 0}, {p->err, POLLIN, 0}};
-    if (poll(f, 3, -1) < 0) {
-      if (errno == EINTR) continue;
-      break;
-    }
-    if (p->in >= 0 && f[0].revents) {
-      ssize_t k = write(p->in, (const char *)in + done, nin - done);
-      if (k > 0) done += (size_t)k;
-      if (done == nin || (k < 0 && errno != EAGAIN && errno != EINTR)) close(p->in), p->in = -1;
-    }
-    for (int i = 1; i < 3; i++) {
-      int *fd = i == 1 ? &p->out : &p->err;
-      Bytes *b = i == 1 ? out : err;
-      if (*fd < 0 || !f[i].revents) continue;
-      bytes_room(b, 1 << 16);
-      ssize_t k = read(*fd, b->p + b->n, b->cap - b->n);
-      if (k > 0)
-        b->n += (size_t)k;
-      else if (k == 0 || errno != EINTR)
-        close(*fd), *fd = -1;
-    }
-  }
-  int status;
-  while (waitpid(p->pid, &status, 0) < 0)
-    if (errno != EINTR) return false;
-  return WIFEXITED(status) && WEXITSTATUS(status) == 0;
-}
-
-static bool run(char *const argv[], const void *in, size_t nin, Bytes *out, Bytes *err) {
-  Proc p;
-  return proc_start(&p, argv) && proc_finish(&p, in, nin, out, err);
 }
 
 // ================================================================ tools
@@ -2481,7 +2386,7 @@ static bool find_clang(char *path, size_t cap) {
 #ifdef __APPLE__
 static bool ask(char *const argv[], char *to, size_t cap) {
   Bytes out = {0}, err = {0};
-  bool ok = run(argv, NULL, 0, &out, &err);
+  bool ok = os_run(argv, NULL, 0, &out, &err);
   const char *s = trim(&out);
   if (ok) ok = *s && (size_t)snprintf(to, cap, "%s", s) < cap;
   free(out.p), free(err.p);
@@ -2510,7 +2415,7 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
   char mcpu[128];
   snprintf(mcpu, sizeof mcpu, "-mcpu=%s", cpu ? cpu : "native");
   Bytes out = {0}, msg = {0};
-  bool ok = run((char *[]){t->clang, "-###", "-O3", mcpu, "-x", "ir", "-c", "/dev/null", "-o", "/dev/null", NULL}, NULL,
+  bool ok = os_run((char *[]){t->clang, "-###", "-O3", mcpu, "-x", "ir", "-c", "/dev/null", "-o", "/dev/null", NULL}, NULL,
                 0, &out, &msg);
   trim(&msg);
   ok = ok && parse_driver_line((char *)msg.p, t);
@@ -2518,7 +2423,7 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
   out.n = msg.n = 0;
   size_t n = strlen(t->flags);
   if (ok && n + sizeof WHOLE + 1 < sizeof t->flags &&
-      run((char *[]){t->clang, "-cc1", "-triple", t->triple, (char *)WHOLE, "-emit-obj", "-x", "ir", "/dev/null", "-o",
+      os_run((char *[]){t->clang, "-cc1", "-triple", t->triple, (char *)WHOLE, "-emit-obj", "-x", "ir", "/dev/null", "-o",
                      "/dev/null", NULL},
           NULL, 0, &out, &msg))
     snprintf(t->flags + n, sizeof t->flags - n, "%s\n", WHOLE);
@@ -2526,15 +2431,15 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
   static const char NEW[] = "define i8 @f(i64 range(i64 0, 9) %0) {\n  %2 = trunc nuw i64 %0 to i8\n  ret i8 %2\n}\n",
                     OLD[] = "define i64 @f(ptr nocapture %0) {\n  ret i64 0\n}\n";
   char *const probe[] = {t->clang, "-cc1", "-triple", t->triple, "-emit-obj", "-x", "ir", "-", "-o", "-", NULL};
-  strcpy(t->old, ok && run(probe, NEW, sizeof NEW - 1, &out, &msg) ? "new" : "old");
+  strcpy(t->old, ok && os_run(probe, NEW, sizeof NEW - 1, &out, &msg) ? "new" : "old");
   out.n = msg.n = 0;
-  if (ok && *t->old == 'o' && !run(probe, OLD, sizeof OLD - 1, &out, &msg)) {
+  if (ok && *t->old == 'o' && !os_run(probe, OLD, sizeof OLD - 1, &out, &msg)) {
     snprintf(err, errcap, "%s is too old for huz build -O, which needs clang 16 or newer", t->clang);
     ok = false;
   }
   out.n = msg.n = 0;
   t->layout[0] = 0; // optional: without it clang fills in its own
-  if (ok && run((char *[]){t->clang, "-target", t->triple, "-S", "-emit-llvm", "-x", "c", "/dev/null", "-o", "-", NULL},
+  if (ok && os_run((char *[]){t->clang, "-target", t->triple, "-S", "-emit-llvm", "-x", "c", "/dev/null", "-o", "-", NULL},
                 NULL, 0, &out, &msg)) {
     const char *a = strstr(trim(&out), "target datalayout = \"");
     if (a) sscanf(a, "target datalayout = \"%255[^\"]\"", t->layout);
@@ -2553,17 +2458,15 @@ uint64_t llvm_clang_id(void) {
 
 static bool load_tools(Tools *t, const char *cpu, char *err, size_t errcap) {
   memset(t, 0, sizeof *t);
-  const char *tmp = getenv("TMPDIR");
   struct stat st = {0};
   char path[PATH_MAX], text[sizeof *t + 64];
   if (find_clang(path, sizeof path)) stat(path, &st);
-  snprintf(path, sizeof path, "%s/huz-clang-4-%u-%llx-%llx-%s", tmp ? tmp : "/tmp", getuid(),
+  snprintf(path, sizeof path, "%s/huz-clang-4-%u-%llx-%llx-%s", os_temp_folder(), os_user(),
            (unsigned long long)mtime_ns(&st), (unsigned long long)st.st_ino, cpu ? cpu : "native");
   int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
   if (fd >= 0) {
     // Only trust a file that nobody else can have written: it names a program that we will run.
-    ssize_t n =
-        fstat(fd, &st) == 0 && st.st_uid == getuid() && !(st.st_mode & 022) ? read(fd, text, sizeof text - 1) : 0;
+    ssize_t n = os_is_mine(fd) ? read(fd, text, sizeof text - 1) : 0;
     close(fd);
     if (n > 0) {
       text[n] = 0;
@@ -2591,7 +2494,7 @@ static bool load_tools(Tools *t, const char *cpu, char *err, size_t errcap) {
   if (fd >= 0) {
     bool ok = write(fd, text, (size_t)n) == n;
     close(fd);
-    if (!ok || rename(fresh, path)) unlink(fresh);
+    if (!ok || !os_replace(fresh, path)) unlink(fresh);
   }
   return true;
 }
@@ -2607,28 +2510,8 @@ typedef struct {
 } Cache;
 
 bool cache_folder(char *path, size_t cap) {
-  const char *dir = getenv("HUZ_CACHE"), *home = getenv("HOME");
-  int n = dir ? snprintf(path, cap, "%s", dir) : 0;
-#ifdef __APPLE__
-  if (!dir && home && *home) n = snprintf(path, cap, "%s/Library/Caches/huz", home);
-#else
-  const char *xdg = getenv("XDG_CACHE_HOME");
-  if (!dir && xdg && *xdg == '/')
-    n = snprintf(path, cap, "%s/huz", xdg);
-  else if (!dir && home && *home)
-    n = snprintf(path, cap, "%s/.cache/huz", home);
-#endif
-  struct stat st;
-  if (n <= 0 || (size_t)n >= cap) return false;
-  if (stat(path, &st) == 0) n = 0;
-  for (char *s = path + 1; n > 0; s++) { // create it, with the folders around it
-    char was = *s;
-    if (was && was != '/') continue;
-    *s = 0, mkdir(path, 0700), *s = was;
-    if (!was) n = 0;
-  }
   // The content will be run, so nobody else may be able to put something in there.
-  return stat(path, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == getuid() && !(st.st_mode & 022);
+  return os_cache_folder(path, cap) && os_private_folder(path);
 }
 
 static void cache_open(Cache *c) {
@@ -2658,7 +2541,7 @@ static bool cache_get(const Cache *c, const uint8_t key[HASH], Bytes *obj) {
     if (ok) sha256(obj->p, obj->n, h), ok = !memcmp(h, obj->p + obj->n, HASH);
   }
   if (ok)
-    futimens(fd, NULL); // the entries that were not used for the longest time are deleted first
+    os_touch(fd); // the entries that were not used for the longest time are deleted first
   else
     obj->n = 0;
   close(fd);
@@ -2675,17 +2558,34 @@ static void cache_put(Cache *c, const uint8_t key[HASH], const Bytes *obj, uint3
   sha256(obj->p, obj->n, h);
   bool ok = write(fd, obj->p, obj->n) == (ssize_t)obj->n && write(fd, h, HASH) == HASH;
   ok = close(fd) == 0 && ok;
-  if (ok && rename(tmp, path) == 0)
+  if (ok && os_replace(tmp, path))
     c->added += obj->n + HASH;
   else
     unlink(tmp); // the disk may be full: go on without
 }
 
 typedef struct {
-  time_t used;
+  int64_t used;
   uint64_t size;
   char name[112];
 } Entry;
+
+typedef struct {
+  Entry *list;
+  size_t n, cap;
+  uint64_t total;
+} Entries;
+
+static void cache_count(void *to, const char *name, uint64_t size, int64_t used) {
+  Entries *e = to;
+  const size_t len = strlen(name); // only files that this cache has made
+  if (strspn(name, "0123456789abcdef") != 2 * HASH || memcmp(name + 2 * HASH, ".o", 2) || len >= sizeof e->list->name)
+    return;
+  if (e->n == e->cap) e->list = xrealloc(e->list, (e->cap = e->cap * 2 + 256) * sizeof *e->list);
+  e->list[e->n].used = used, e->list[e->n].size = size;
+  memcpy(e->list[e->n++].name, name, len + 1);
+  e->total += size;
+}
 
 static int older(const void *a, const void *b) {
   const Entry *x = a, *y = b;
@@ -2700,36 +2600,26 @@ static void cache_trim(const Cache *c) {
   snprintf(path, sizeof path, "%s/total", c->dir);
   int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
   if (fd < 0) return;
-  flock(fd, LOCK_EX);
+  os_lock(fd);
   bool known = read(fd, &total, sizeof total) == sizeof total;
   total += c->added;
-  DIR *d = known && total <= CACHE_LIMIT ? NULL : opendir(c->dir);
-  if (d) {
-    Entry *e = NULL;
-    size_t n = 0, cap = 0;
-    total = 0;
-    for (struct dirent *f; (f = readdir(d));) { // only files that this cache has made
-      struct stat st;
-      size_t len = strlen(f->d_name);
-      if (strspn(f->d_name, "0123456789abcdef") != 2 * HASH || memcmp(f->d_name + 2 * HASH, ".o", 2) ||
-          len >= sizeof e->name)
-        continue;
-      if (fstatat(dirfd(d), f->d_name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode)) continue;
-      if (n == cap) e = xrealloc(e, (cap = cap * 2 + 256) * sizeof *e);
-      e[n].used = st.st_mtime, e[n].size = (uint64_t)st.st_size;
-      memcpy(e[n++].name, f->d_name, len + 1);
-      total += (uint64_t)st.st_size;
-    }
+  if (!known || total > CACHE_LIMIT) {
+    Entries e = {0};
+    os_each_file(c->dir, cache_count, &e);
+    total = e.total;
     if (total > CACHE_LIMIT) { // make room for a while
-      qsort(e, n, sizeof *e, older);
-      for (size_t i = 0; i < n && total > CACHE_LIMIT / 4 * 3; i++)
-        if (unlinkat(dirfd(d), e[i].name, 0) == 0) total -= e[i].size;
+      qsort(e.list, e.n, sizeof *e.list, older);
+      for (size_t i = 0; i < e.n && total > CACHE_LIMIT / 4 * 3; i++) {
+        snprintf(path, sizeof path, "%s/%s", c->dir, e.list[i].name);
+        if (unlink(path) == 0) total -= e.list[i].size;
+      }
     }
-    free(e);
-    closedir(d);
+    free(e.list);
+    snprintf(path, sizeof path, "%s/total", c->dir);
   }
-  if (pwrite(fd, &total, sizeof total, 0) != sizeof total) unlink(path);
+  bool written = os_write_at(fd, &total, sizeof total, 0);
   close(fd); // and unlock
+  if (!written) unlink(path);
 }
 
 // ================================================================ compiling
@@ -2811,7 +2701,7 @@ static void set_command(Pool *p) {
 }
 
 static bool compile_text(const Pool *p, const char *text, size_t n, Bytes *obj, Bytes *msg) {
-  if (run(p->argv, text, n, obj, msg) && obj->n) return true;
+  if (os_run(p->argv, text, n, obj, msg) && obj->n) return true;
   // Perhaps this clang wants other -cc1 flags: the driver's interface is the stable one.
   char mcpu[128];
   snprintf(mcpu, sizeof mcpu, "-mcpu=%s", p->opt->cpu ? p->opt->cpu : "native");
@@ -2820,7 +2710,7 @@ static bool compile_text(const Pool *p, const char *text, size_t n, Bytes *obj, 
                  whole ? "-Xclang" : NULL, (char *)WHOLE,    NULL};
   Bytes said = {0};
   obj->n = 0;
-  bool ok = run(drv, text, n, obj, &said) && obj->n;
+  bool ok = os_run(drv, text, n, obj, &said) && obj->n;
   if (said.n)
     free(msg->p), *msg = said;
   else

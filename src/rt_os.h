@@ -4,15 +4,18 @@
 //   sys_open, sys_create     a file to read, with its size (0 if that is not known), or to write; less than 0 for an error
 //   sys_close                false if what was written could not be stored
 //   sys_pages, sys_unpages   memory full of zeros that costs nothing until it is touched. NULL if there is none
+//   sys_commit               has to come before the first touch, or false: there is not enough. Only Windows cares
 //   sys_clock                nanoseconds since some moment in the past
 //   sys_exit
 //   sys_on_fault             calls the function after a stack overflow or an access to memory that is not there
 //
-// On Linux programs talk to the kernel directly and contain no C library (HUZ_NO_LIBC). The compiler itself, which runs
-// the same code for `huz run`, uses one.
-#ifdef HUZ_NO_LIBC
+// On Linux programs talk to the kernel directly, on Windows to kernel32.dll. Neither contains a C library
+// (HUZ_NO_LIBC). The compiler itself, which runs the same code for `huz run`, uses one.
+#ifdef _WIN32
+#include "rt_win.h"
+#elif defined HUZ_NO_LIBC
 #ifndef __linux__
-#error "only for Linux"
+#error "not for this system"
 #endif
 #include <asm/unistd.h>
 #include <fcntl.h>
@@ -73,6 +76,8 @@ __attribute__((unused)) static void *sys_pages(size_t n) {
   int64_t p = kernel(__NR_mmap, 0, (int64_t)n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
   return p < 0 && p > -4096 ? NULL : (void *)p;
 }
+
+__attribute__((unused)) static inline bool sys_commit(void *p, size_t n) { return (void)p, (void)n, true; }
 
 __attribute__((unused)) static void sys_unpages(void *p, size_t n) { kernel(__NR_munmap, (int64_t)p, (int64_t)n, 0, 0, 0, 0); }
 
@@ -155,6 +160,8 @@ __attribute__((unused)) static void *sys_pages(size_t n) {
   void *p = mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
   return p == MAP_FAILED ? NULL : p;
 }
+
+__attribute__((unused)) static inline bool sys_commit(void *p, size_t n) { return (void)p, (void)n, true; }
 
 __attribute__((unused)) static void sys_unpages(void *p, size_t n) { munmap(p, n); }
 
