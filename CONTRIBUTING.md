@@ -53,12 +53,26 @@ threads.
 | a mistake that the compiler reports | `tests/errors/NAME.huz`, which ends with `# error: LINE: the message` |
 | `huz test` | `tests/check/` |
 | an optimisation | a test in `tests/lang`, and a run of `make fuzz`, see below |
+| `a64.c`, `x64.c` or `native_regs.h` | a case in `tests/backend/ops.c` or `whole.c`, for every processor |
 
 `python3 tests/run.py NAME` runs the tests whose path contains NAME. A test for a bug should fail before the fix.
 
 `make fuzz` writes random programs, runs each of them in several ways and compares the results with a model in Python.
 Use another `SEED` than the last person: `make fuzz SEED=4711 COUNT=1000`. It shortens what it finds before printing it.
-Run it for changes in `src/ranges.c`, `choose.h`, `ahead.c`, `a64*`, `llvm*` and `rt*`.
+Run it for changes in `src/ranges.c`, `choose.h`, `ahead.c`, `a64.c`, `x64.c`, `native*`, `llvm*` and `rt*`.
+
+### Two processors
+
+A Mac with Apple silicon also runs programs for x86-64, so a change in the instant back end can be tested for both:
+
+```sh
+make -j4 CC="clang -arch x86_64" B=build/x86
+python3 tests/run.py --compiler build/x86/huz
+python3 tests/backend/run.py                                              # arm64
+python3 tests/backend/run.py --cc "clang -arch x86_64" --build build/x86  # x86-64
+```
+
+`tests/backend/run.py fuzz --count 50000 --seed 4711` tries more random functions.
 
 ## Rules for code
 

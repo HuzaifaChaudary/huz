@@ -3211,7 +3211,7 @@ IrFunc *lower_fn(Lower *L, u32 i, bool keep) {
   if (ON(ranges) && !g_check_only && !g_optimise) find_safe(f, false); // or else find_safe_all comes later
   if (!keep &&
       f->code !=
-          L->code.p) { // while a64.c compiles f, this thread may lower a callee, and find_safe needs its memory again
+          L->code.p) { // while f is compiled, this thread may lower a callee, and find_safe needs its memory again
     OWN(L->code, f->code, f->ncode);
     OWN(L->vty, f->vty, f->nvreg);
   }
