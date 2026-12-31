@@ -63,7 +63,7 @@ bench: all
 	python3 benchmarks/run.py
 
 format:
-	xcrun clang-format -i $$(find src tests benchmarks -name '*.c' -o -name '*.h')
+	xcrun clang-format -i $$(find src tests benchmarks examples -name '*.c' -o -name '*.h')
 
 install: all
 	mkdir -p $(PREFIX)/bin

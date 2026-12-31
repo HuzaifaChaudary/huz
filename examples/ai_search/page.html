@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask your documents</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d9dce3, #3a3e48); --soft: light-dark(#5b6270, #a3a9b5); --accent: light-dark(#0a6b52, #5fd3b0) }
+  * { box-sizing: border-box }
+  body { font: 17px/1.55 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 3rem 1.25rem }
+  h1 { font-size: 1.7rem; margin: 0 0 1.25rem }
+  form { display: flex; gap: .5rem }
+  input, button { font: inherit; padding: .6rem .85rem; border-radius: 8px; border: 1px solid var(--line) }
+  input { flex: 1; min-width: 0 }
+  button { background: var(--accent); border-color: var(--accent); color: light-dark(#fff, #06251c); font-weight: 600; cursor: pointer }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+  #note { color: var(--soft); margin: 1rem 0; min-height: 1.55em }
+  #answer { white-space: pre-wrap; border-left: 4px solid var(--accent); padding-left: 1rem; margin-bottom: 1.5rem }
+  #answer:empty { display: none }
+  details { border-top: 1px solid var(--line); padding: .7rem 0 }
+  summary { cursor: pointer; font-weight: 600 }
+  summary span { color: var(--soft); font-weight: 400 }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.5 ui-monospace, monospace; margin: .7rem 0 0 }
+</style>
+<h1>Ask your documents</h1>
+<form>
+  <input name="question" aria-label="Your question" placeholder="When does a program stop?" maxlength="1000" required autofocus>
+  <button>Ask</button>
+</form>
+<p id="note" role="status"></p>
+<div id="answer" aria-live="polite"></div>
+<div id="sections"></div>
+<script>
+  const [form, note, answer, list] = ["form", "#note", "#answer", "#sections"].map(s => document.querySelector(s))
+
+  // Text from the documents only ever becomes text, never HTML.
+  function section(s, i) {
+    const box = document.createElement("details"), head = document.createElement("summary"), file = document.createElement("span")
+    const [first, ...rest] = s.text.split("\n"), body = document.createElement("pre")
+    head.append(first.replace(/^#+ /, "") + " ")
+    file.textContent = s.file.split("/").pop()
+    body.textContent = rest.join("\n").trim()
+    head.append(file)
+    box.append(head, body)
+    box.open = i === 0
+    return box
+  }
+
+  function show(value) {
+    if (value.text) answer.append(value.text)
+    if (!value.sections) return
+    const n = value.sections.length
+    note.textContent = n ? `${n} sections found in ${value.ms} ms` : "Nothing in the documents fits this question."
+    list.replaceChildren(...value.sections.map(section))
+  }
+
+  form.onsubmit = async event => {
+    event.preventDefault()
+    note.textContent = "Searching…"
+    answer.replaceChildren()
+    list.replaceChildren()
+    try {
+      const reply = await fetch("/ask", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: form.question.value }),
+      })
+      if (!reply.ok) throw new Error(reply.status)
+      let rest = ""
+      for (const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader(); ;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        const lines = (rest + value).split("\n")
+        rest = lines.pop()
+        lines.forEach(line => show(JSON.parse(line)))
+      }
+    } catch {
+      note.textContent = "That did not work. Is the server still running?"
+    }
+  }
+</script>
+</html>

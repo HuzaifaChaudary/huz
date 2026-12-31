@@ -9,3 +9,4 @@ The first version.
 - The language: records, kinds, optionals, generics, lists, maps, ownership without a garbage collector, tests
 - `huz run`, `check`, `test` and `build` with an own back end for arm64, `huz build -O` with LLVM
 - macOS on Apple silicon
+- A skill that teaches huz to AI agents

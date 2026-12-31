@@ -119,7 +119,8 @@ Precedence, strongest first: calls, `.`, `[]`; unary `- ~`; `* / %`; `+ -`; `<< 
 `"{x}"` puts any value into text. `{x:.2}` shows a float with two digits after the point. Without it a
 float gets exactly the digits it needs to be read back as the same number, from 1e16 on and below
 0.0001 with an exponent. Lists, maps, tuples, records and kinds have a text form too. `say` prints a
-line, `put` prints without ending the line; both take any value.
+line, `put` prints without ending the line; both take any value and write to standard output. Any expression can stand
+between the braces, also one with quotes: `"{names.join(", ")}"`.
 
 ```huz
 name := "ada"
@@ -174,8 +175,10 @@ A map may not change while a loop walks over it, and neither may a list.
 | `s.len`, `s[i]`, `s[a..b]` | bytes |
 | `push(byte)`, `pop()`, `clear()`, `truncate(n)`, `reserve(n)` | |
 | `find(t)`, `t in s`, `starts(t)`, `ends(t)` | `find` gives `int?` |
-| `split(sep)`, `lines()`, `trim()`, `upper()`, `lower()`, `repeat(n)` | |
-| `to_int()`, `to_u64()`, `to_f64()` | `int?`, `u64?`, `f64?` |
+| `split(sep)`, `upper()`, `lower()`, `repeat(n)` | |
+| `lines()` | cuts at `\n`; a `\r` before it stays, and a `\n` at the end starts no further line |
+| `trim()` | without the bytes 0 to 32 at both ends: spaces, tabs, line ends, but also control characters |
+| `to_int()`, `to_u64()`, `to_f64()` | `int?`, `u64?`, `f64?`; `none` unless the whole text is a number that fits. `+9` and `007` are numbers, `" 9"` and `0x10` are not |
 | `bytes()` | the same memory as a `[u8]` |
 | `valid()` | whether the bytes are UTF-8 |
 | `hex()`, `unhex()` | two digits for each byte, and back; `unhex` gives `[u8]?` |
@@ -234,7 +237,8 @@ scale(1.0, 2.0, times: 3.0)
 A parameter is one of three things:
 
 - `xs: [int]` borrows: the function can read it, the caller keeps it. This never copies.
-- `xs!: [int]` changes the caller's variable. The call says so too: `sort_twice(xs!)`. In a method
+- `xs!: [int]` changes the caller's variable. The call says so too: `sort_twice(xs!)`,
+  or `sort_twice(all[i]!)` for an element. In a method
   call `xs.sort_twice()` the `!` is left out.
 - `own xs: [int]` takes the value over. The caller passes a value it owns, `copy xs`, or a variable
   that it does not use afterwards.

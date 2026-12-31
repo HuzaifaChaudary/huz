@@ -22,8 +22,9 @@ make test       # everything, about a minute: run this before a pull request
 | `src/prelude.huz` | the part of the library that is written in huz itself |
 | `tests/` | the tests, see below |
 | `examples/` | small programs, each with its own tests |
-| `benchmarks/` | programs in huz and C that print the same, and a script that times them |
+| `benchmarks/` | programs in huz, C and Python that print the same, and a script that times them |
 | `docs/` | the language and the compiler |
+| `skills/huz/` | what an AI agent needs to know to write huz |
 
 ## Good first contributions
 

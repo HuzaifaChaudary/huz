@@ -7,65 +7,96 @@ Every program is a folder in programs/ with one source file per language and the
 binary once in a new random order, so a busy moment of the machine does not hit one language alone. The first round is
 not counted. The table shows medians; --write puts it into benchmarks/README.md.
 
-To add a language, add its build command to LANGUAGES and NAME.<ending> to the programs.
+Python takes seconds, not milliseconds. It gets three runs at the end, three programs at a time.
+
+To add a language, add it to LANGUAGES and NAME.<ending> to the programs. Not every program needs every language.
 """
-import argparse, datetime, pathlib, platform, random, statistics, subprocess, sys, tempfile, time
+import argparse, concurrent.futures, datetime, pathlib, platform, random, statistics, subprocess, sys, tempfile, time
 
 HERE = pathlib.Path(__file__).resolve().parent
-LANGUAGES = {  # name: ending of the source file, build command
-    "huz": (".huz", [HERE.parent / "build" / "huz", "build", "-O", "{source}", "-o", "{out}"]),
-    "C": (".c", ["clang", "-O3", "-mcpu=native", "{source}", "-o", "{out}", "-lm"]),
+LANGUAGES = {  # name: ending of the source file, build command or None, run command
+    "huz": (".huz", [HERE.parent / "build" / "huz", "build", "-O", "{source}", "-o", "{out}"], ["{out}"]),
+    "C": (".c", ["clang", "-O3", "-mcpu=native", "{source}", "-o", "{out}", "-lm"], ["{out}"]),
+    "Python": (".py", None, [sys.executable, "{source}"]),
 }
+SLOW = ["Python"]
 
 
 def build(name, language, folder):
-    ending, command = LANGUAGES[language]
+    """The command that runs the program, or None if there is no version in this language."""
+    ending, command, run = LANGUAGES[language]
     source, out = HERE / "programs" / name / (name + ending), folder / f"{name}{ending}.out"
-    p = subprocess.run([str(part).format(source=source, out=out) for part in command], capture_output=True, text=True)
-    if p.returncode:
-        sys.exit(f"cannot build {source}\n{p.stdout}{p.stderr}")
-    return out
+    if not source.exists():
+        return None
+    if command:
+        p = subprocess.run([str(part).format(source=source, out=out) for part in command], capture_output=True, text=True)
+        if p.returncode:
+            sys.exit(f"cannot build {source}\n{p.stdout}{p.stderr}")
+    return [str(part).format(source=source, out=out) for part in run]
 
 
-def measure(binary, expected):
+def measure(command, expected):
     start = time.perf_counter()
-    p = subprocess.run([binary], capture_output=True)
+    p = subprocess.run(command, capture_output=True)
     ms = (time.perf_counter() - start) * 1000
     if p.returncode or p.stdout != expected:
-        sys.exit(f"{binary.name}: wrong output or exit code {p.returncode}")
+        sys.exit(f"{command[-1]}: wrong output or exit code {p.returncode}")
     return ms
 
 
 def system():
     cpu = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
     clang = subprocess.run(["clang", "--version"], capture_output=True, text=True).stdout.splitlines()[0]
-    return f"{cpu}, macOS {platform.mac_ver()[0]}, {clang}, {datetime.date.today()}"
+    return f"{cpu}, macOS {platform.mac_ver()[0]}, {clang}, Python {platform.python_version()}, {datetime.date.today()}"
+
+
+def compared(huz, other):
+    """Differences of up to 5% are noise."""
+    if other is None:
+        return ""
+    if 1 / 1.05 <= other / huz <= 1.05:
+        return "level"
+    return f"{other / huz:.3g}× faster" if other > huz else f"{huz / other:.3g}× slower"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("names", nargs="*", metavar="NAME", help="only these programs")
-    parser.add_argument("--rounds", type=int, default=10)
+    parser.add_argument("--rounds", type=int, default=8)
     parser.add_argument("--write", action="store_true")
     o = parser.parse_args()
     names = o.names or sorted(p.name for p in (HERE / "programs").iterdir() if p.is_dir())
+    expected = {name: (HERE / "programs" / name / "expected.txt").read_bytes() for name in names}
     with tempfile.TemporaryDirectory() as tmp:
-        runs = {(name, language): (build(name, language, pathlib.Path(tmp)), []) for name in names for language in LANGUAGES}
-        expected = {name: (HERE / "programs" / name / "expected.txt").read_bytes() for name in names}
+        commands = {(name, language): build(name, language, pathlib.Path(tmp)) for name in names for language in LANGUAGES}
+        commands = {key: command for key, command in commands.items() if command}
+        times = {key: [] for key in commands}
+        fast = [key for key in commands if key[1] not in SLOW]
         for round_number in range(o.rounds + 1):
-            for (name, language), (binary, times) in random.sample(list(runs.items()), len(runs)):
-                ms = measure(binary, expected[name])
+            for key in random.sample(fast, len(fast)):
+                ms = measure(commands[key], expected[key[0]])
                 if round_number:
-                    times.append(ms)
-    median = {key: statistics.median(times) for key, (_, times) in runs.items()}
+                    times[key].append(ms)
+        with concurrent.futures.ThreadPoolExecutor(3) as pool:
+            slow = [key for key in commands if key[1] in SLOW]
+            for key, runs in zip(slow, pool.map(lambda key: [measure(commands[key], expected[key[0]]) for _ in range(3)], slow)):
+                times[key] = runs
+    median = {key: statistics.median(runs) for key, runs in times.items()}
     others = [language for language in LANGUAGES if language != "huz"]
-    lines = [f"| program | huz | {' | '.join(others)} | {' | '.join(f'huz / {x}' for x in others)} |",
+
+    def show(ms):
+        return "" if ms is None else f"{ms:.0f} ms" if ms < 1000 else f"{ms / 1000:.1f} s"
+
+    lines = [f"| program | huz | {' | '.join(others)} | {' | '.join(f'huz against {x}' for x in others)} |",
              "|---|" + "---:|" * (1 + 2 * len(others))]
     for name in names:
-        huz = median[name, "huz"]
-        lines.append(f"| [{name}](programs/{name}) | {huz:.1f} ms | " + " | ".join(f"{median[name, x]:.1f} ms" for x in others) + " | "
-                     + " | ".join(f"{huz / median[name, x]:.2f}" for x in others) + " |")
-    lines += ["", f"Medians of {o.rounds} runs. {system()}."]
+        huz, rest = median[name, "huz"], [median.get((name, x)) for x in others]
+        lines.append(f"| [{name}](programs/{name}) | {' | '.join([show(huz), *map(show, rest), *(compared(huz, x) for x in rest)])} |")
+    lines += ["", f"Medians of {o.rounds} runs, for Python of 3. {system()}."]
+    for x in others:
+        results = [compared(median[name, "huz"], median.get((name, x))) for name in names]
+        counts = [sum(word in r for r in results) for word in ("faster", "level", "slower")]
+        lines.append(f"Against {x}: faster in {counts[0]}, level in {counts[1]}, slower in {counts[2]} of {sum(counts)} programs.")
     print("\n".join(lines))
     if o.write:
         file = HERE / "README.md"

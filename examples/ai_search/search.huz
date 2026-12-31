@@ -1,0 +1,128 @@
+# Finds the sections of Markdown files that answer a question best: search QUESTION COUNT FILE...
+# Prints them as JSON, one per line. It reads the files anew for each question, so there is no index to build and no
+# answer is out of date. The ranking is BM25: rare words count more than common ones, short sections more than long ones.
+rec Section(file, start, stop, words: int)
+rec Hit(score: f64, section: int)
+
+const NO_WORD: u64 = 14695981039346656037
+# Words of a question that say nothing about its subject
+const COMMON = "a an and are as at be by can did do does for from how i in is it my of on or the to what when where which who why you"
+
+fun is_heading(line: str) bool = line.starts("# ") or line.starts("## ") or line.starts("### ")
+
+# Cuts a text at its headings. A # inside a block of code is no heading.
+fun cut(text: str, file: int, sections!: [Section])
+  start, at := 0, 0
+  code := false
+  for line in text.lines()
+    if line.starts("```"): code = not code
+    if at > start and not code and is_heading(line)
+      sections.push(Section(file, start, at, 0))
+      start = at
+    at = min(at + line.len + 1, text.len)
+  if start < text.len: sections.push(Section(file, start, text.len, 0))
+
+# The words of a text as numbers: their FNV-1a hash in lower case, so that comparing two of them is one step. A plural
+# counts as the same word: from four letters on, an s at the end is left out.
+fun words_of(text: str) [u64]
+  words: [u64] = []
+  h, before := NO_WORD, NO_WORD   # the hash of the word so far, with and without its last letter
+  len := 0
+  last: u8 = 0
+  for i in 0..=text.len
+    c := if i < text.len then text[i] else ' '
+    small := if c in 'A'..='Z' then c + 32 else c
+    if small in 'a'..='z' or small in '0'..='9'
+      before = h
+      h = (h ^ u64(small)) *% 1099511628211
+      last = small
+      len += 1
+    elif len > 0
+      words.push(if last == 's' and len > 3 then before else h)
+      h = NO_WORD
+      len = 0
+  ret words
+
+fun search(texts: [str], sections!: [Section], question: str, wanted: int) [Hit]
+  terms: [u64] = []
+  common := words_of(COMMON)
+  for word in words_of(question)
+    if not (word in terms or word in common): terms.push(word)
+  times := [0: sections.len * terms.len]   # how often each term is in each section
+  holding := [0: terms.len]                # how many sections hold it
+  words := 0
+  for s, section! in sections
+    found := words_of(texts[section.file][section.start..section.stop])
+    section.words = found.len
+    words += found.len
+    for word in found
+      for t, term in terms
+        if word == term
+          if times[s * terms.len + t] == 0: holding[t] += 1
+          times[s * terms.len + t] += 1
+
+  average := f64(max(words, 1)) / f64(max(sections.len, 1))
+  best: [Hit] = []
+  for s, section in sections
+    score := 0.0
+    for t in 0..terms.len
+      n := f64(times[s * terms.len + t])
+      if n > 0.0
+        rare := log(1.0 + (f64(sections.len - holding[t]) + 0.5) / (f64(holding[t]) + 0.5))
+        score += rare * n * 2.2 / (n + 1.2 * (0.25 + 0.75 * f64(section.words) / average))
+    if score > 0.0
+      i := best.len
+      while i > 0 and best[i - 1].score < score: i -= 1
+      if i < wanted: best.insert(i, Hit(score, s))
+      if best.len > wanted: _ := best.pop()
+  ret best
+
+fun json(text: str) str
+  out := "\""
+  for c in text
+    if c == '"' or c == '\\'
+      out.push('\\')
+      out.push(c)
+    elif c == '\n': out += "\\n"
+    elif c < 32: out += "\\u00{[c].hex()}"
+    else: out.push(c)
+  out.push('"')
+  ret out
+
+fun fail(message: str) int
+  say message
+  ret 1
+
+fun main() int
+  a := args()
+  if a.len < 3: ret fail("usage: search QUESTION COUNT FILE...")
+  wanted := a[1].to_int() else ret fail("{a[1]} is no number")
+  texts: [str] = []
+  sections: [Section] = []
+  for file, path in a[2..]
+    text := read(path) else ret fail("cannot read {path}")
+    texts.push(text)
+    cut(texts[file], file, sections!)
+  for hit in search(texts, sections!, a[0], wanted)
+    s := sections[hit.section]
+    say "\{\"file\": {json(a[2 + s.file])}, \"score\": {hit.score:.3}, \"text\": {json(texts[s.file][s.start..s.stop])}\}"
+  ret 0
+
+fun best_of(texts: [str], question: str) str?
+  sections: [Section] = []
+  for file, text in texts: cut(text, file, sections!)
+  best := search(texts, sections!, question, 1).first() else ret none
+  s := sections[best.section]
+  ret copy texts[s.file][s.start..s.stop]
+
+test "the section with the rare word wins"
+  text := "# Pets\nThe cat and the dog.\n# Birds\nThe parrot and the dog.\n"
+  check best_of([copy text], "The PARROTS?") == "# Birds\nThe parrot and the dog.\n"
+  check best_of([copy text, "a cat, a cat"], "cat") == "a cat, a cat"
+  check best_of([text], "fish") == none
+test "a # in a block of code is no heading"
+  sections: [Section] = []
+  cut("# A\n```\n# no\n```\n## B\nb", 0, sections!)
+  check [(s.start, s.stop) for s in sections] == [(0, 17), (17, 23)]
+test "special characters in JSON"
+  check json("a\"\\\n\t") == "\"a\\\"\\\\\\n\\u0009\""

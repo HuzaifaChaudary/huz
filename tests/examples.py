@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Checks the examples: runs their own tests, builds each of them both ways, and tries a few from the command line.
+The programs in README.md and in the skill for AI agents have to work, too.
 
   python3 tests/examples.py [--compiler PATH]     default build/huz
 """
-import argparse, os, subprocess, sys, tempfile
+import argparse, os, re, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(ROOT, "examples")
@@ -15,6 +16,7 @@ RUNS = [  # arguments, standard input, a text that the output must contain
     (["json.huz"], '{"a":[1,true]}', '{\n  "a": [\n    1,\n    true\n  ]\n}\n'),
     (["markdown.huz"], "# Hi\n", "<h1>Hi</h1>\n"),
     (["with_python/primes.huz"], "10\n1000\n", "4\n168\n"),
+    (["ai_search/search.huz", "Xcode command line tools", "1", "../README.md"], "", '"text": "## Getting started'),
 ]
 
 
@@ -38,6 +40,13 @@ def main():
             huz_(["test", f])
             for flags in [], ["-O"]:
                 huz_(["build", *flags, f, "-o", os.path.join(tmp, "example")])
+        for page in "README.md", "skills/huz/SKILL.md":
+            with open(os.path.join(ROOT, page)) as text:
+                for i, program in enumerate(re.findall(r"```huz\n(.*?)```", text.read(), re.S)):
+                    file = os.path.join(tmp, f"{page.split('/')[-1]}-{i}.huz")
+                    with open(file, "w") as out:
+                        out.write(program)
+                    huz_(["test", file])
     for args, stdin, wanted in RUNS:
         huz_(["run", *args], stdin, wanted)
     print(f"{done - bad} of {done} checks of {len(files)} examples passed")
