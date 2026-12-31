@@ -5,6 +5,7 @@
            evaluator (ref.h), in one program that is cut into many parts
   random   random programs with loops, branches, calls, lists and blocks, against the same evaluator
   nests    random loops around loops, most of which run eight rounds in step (src/llvm_lanes.h)
+  nests16  the same loops with sixteen rounds in step
   jams     random loops around loops, many of which run four rounds at once (src/llvm_jam.h)
   vectors  random loops over lists, most of which run on vectors (src/llvm_vectors.h)
   signs    random programs whose float sums often cancel: the sign of zero
@@ -143,6 +144,7 @@ def main():
         "ops": lambda: operations(out, "ops", 100, jobs),
         "random": lambda: operations(out, "random", 60, {**jobs, "HUZ_TEST_RANDOM": f"{o.seed} {o.random}"}),
         "nests": lambda: operations(out, "nests", 20, {**loops, "HUZ_TEST_NESTS": f"{o.seed} {o.random // 2}"}),
+        "nests16": lambda: operations(out, "nests16", 20, {**loops, "HUZ_LLVM_NESTS": "16", "HUZ_TEST_NESTS": f"{o.seed} {o.random // 2}"}),
         "signs": lambda: operations(out, "signs", 100, {**jobs, "HUZ_TEST_SIGNS": f"{o.seed} {2 * o.random}"}),
         "jams": lambda: operations(out, "jams", 20, {**loops, "HUZ_TEST_JAMS": f"{o.seed} {o.random // 2}"}),
         "vectors": lambda: operations(out, "vectors", 20, {**jobs, "HUZ_LLVM_VERIFY": "1", "HUZ_TEST_VECTORS": f"{o.seed} {o.random}"}),
@@ -152,7 +154,7 @@ def main():
     unknown = [s for s in o.steps if s not in steps]
     if unknown:
         sys.exit(f"no such step: {' '.join(unknown)}; there are {', '.join(steps)}")
-    wanted = o.steps or ["e2e", "random", "nests", "jams", "vectors", "ops", "signs", "builds"]
+    wanted = o.steps or ["e2e", "random", "nests", "nests16", "jams", "vectors", "ops", "signs", "builds"]
     if set(wanted) != {"builds"}:
         build(out, o.j, os.path.dirname(os.path.abspath(o.compiler)))
     def one(name):

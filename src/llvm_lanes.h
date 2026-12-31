@@ -17,7 +17,7 @@
 // the same value in all active lanes stays a scalar; the others live in vector slots. The same walk
 // over the code first finds out which are which, until nothing changes, and then prints.
 
-enum { LANES = 8, MAX_NUMBERS = 192, MAX_PLACES = 60, MAX_DEPTH = 4 };
+enum { LANES = 8, MORE_LANES = 16, MAX_NUMBERS = 192, MAX_PLACES = 60, MAX_DEPTH = 4 };
 #ifndef HUZ_FUSE // after so many steps the old loop takes over: perhaps it stops before the round that never ends
 #define HUZ_FUSE (1 << 30)
 #endif
@@ -127,6 +127,7 @@ typedef struct Nest {
   State now;
   uint32_t at;                  // the current instruction
   uint8_t mask;                 // type of the elements of masks, see mask_width
+  uint8_t lanes;                // rounds at a time: LANES, or MORE_LANES (see more_pays)
   bool word;                    // masks are whole numbers in ordinary registers
   bool early;                   // so it is cheap to ask at once whether lanes that leave a loop were the last
   Set words;                    // so are these counters
@@ -154,11 +155,12 @@ static void put_vector(Em *e, Val a) { // a register, or a constant for all lane
     P("%", a.v);
     return;
   }
-  for (int i = 0; i < LANES; i++) P(i ? ", " : "<", TV(a));
+  for (int i = 0; i < e->lanes; i++) P(i ? ", " : "<", TV(a));
   P(">");
 }
 
-#define VT(ty) "<8 x ", TY(ty), ">"
+#define VT(ty) ((VtArg){(uint8_t)(ty)})         // <8 x double>, or <16 x double>
+#define LANE_BIT(e) ((e)->lanes == LANES ? 1 : 2) // in the lists of what has to be declared
 
 static Val vec2(Em *e, const char *op, Val a, Val b) {
   room(&e->t, 4096);
@@ -183,7 +185,7 @@ static Val vec_conv(Em *e, const char *op, Val a, int ty) {
 static Val vec_call(Em *e, const char *name, const char *type, const char *flags, Val a, const Val *b, const Val *c) {
   room(&e->t, 4096);
   uint32_t r = ssa(e);
-  P("call", flags, VT(a.ty), " @llvm.", name, ".v8", type, "(", VT(a.ty), " ");
+  P("call", flags, VT(a.ty), " @llvm.", name, ".v", (uint32_t)e->lanes, type, "(", VT(a.ty), " ");
   put_vector(e, a);
   if (b) P(", ", VT(b->ty), " "), put_vector(e, *b);
   if (c) P(", ", VT(c->ty), " "), put_vector(e, *c);
@@ -197,7 +199,7 @@ static Val splat(Em *e, Val a) {
   uint32_t r = ssa(e), q;
   P("insertelement ", VT(a.ty), " poison, ", TV(a), ", i64 0\n");
   q = ssa(e);
-  P("shufflevector ", VT(a.ty), " %", r, ", ", VT(a.ty), " poison, <8 x i32> zeroinitializer\n");
+  P("shufflevector ", VT(a.ty), " %", r, ", ", VT(a.ty), " poison, ", VT(T_I32), " zeroinitializer\n");
   return v_ssa(q, a.ty);
 }
 
@@ -210,13 +212,16 @@ static Val vec_fit(Em *e, Val a, int ty) {
 
 // Masks: -1 in the lanes that are meant, 0 in the others. Either vectors, or one whole number of 64 or 128
 // bits (e->word) that holds the eight elements side by side. Constants are the same for all lanes.
-static const char *word_type(int ty) { return BITS[ty] == 8 ? "i64" : "i128"; }
+static const char *word_type(const Em *e, int ty) {
+  const int bits = BITS[ty] * e->lanes;
+  return bits == 64 ? "i64" : bits == 128 ? "i128" : "i256";
+}
 
 static Val to_word(Em *e, Val a) { // the vector a in ordinary registers
   if (a.k == V_INT) return a;
   room(&e->t, 4096);
   uint32_t r = ssa(e);
-  P("bitcast ", VT(a.ty), " %", a.v, " to ", word_type(a.ty), "\n");
+  P("bitcast ", VT(a.ty), " %", a.v, " to ", word_type(e, a.ty), "\n");
   return v_ssa(r, a.ty);
 }
 
@@ -224,7 +229,7 @@ static Val from_word(Em *e, Val a) {
   if (a.k == V_INT) return a;
   room(&e->t, 4096);
   uint32_t r = ssa(e);
-  P("bitcast ", word_type(a.ty), " %", a.v, " to ", VT(a.ty), "\n");
+  P("bitcast ", word_type(e, a.ty), " %", a.v, " to ", VT(a.ty), "\n");
   return v_ssa(r, a.ty);
 }
 
@@ -234,7 +239,7 @@ static Val mask_op(Em *e, const char *op, Val a, Val b) {
   if (!e->word) return vec2(e, op, a, b);
   room(&e->t, 4096);
   uint32_t r = ssa(e);
-  P(op, " ", word_type(e->mask), " ");
+  P(op, " ", word_type(e, e->mask), " ");
   if (a.k == V_INT)
     P(a.v ? "-1" : "0");
   else
@@ -257,7 +262,7 @@ static Val mask_splat(Em *e, Val bit) { // the same bit for all lanes
   if (!e->word) return splat(e, conv(e, "sext", bit, e->mask));
   room(&e->t, 4096);
   uint32_t r = ssa(e);
-  P("sext ", TV(bit), " to ", word_type(e->mask), "\n");
+  P("sext ", TV(bit), " to ", word_type(e, e->mask), "\n");
   return v_ssa(r, e->mask);
 }
 
@@ -296,13 +301,13 @@ static Val vec_any(Em *e, Val mask) {
     room(&e->t, 4096);
     if (!e->word) mask = to_word(e, vec_conv(e, "trunc", mask, T_I8));
     uint32_t r = ssa(e);
-    P("icmp ne ", word_type(mask.ty), " %", mask.v, ", 0\n");
+    P("icmp ne ", word_type(e, mask.ty), " %", mask.v, ", 0\n");
     return v_ssa(r, T_BOOL);
   }
   room(&e->t, 4096);
-  e->used.lanes_any = true;
+  e->used.lanes_any |= LANE_BIT(e);
   uint32_t r = ssa(e);
-  P("call i64 @llvm.vector.reduce.or.v8i64(<8 x i64> ");
+  P("call i64 @llvm.vector.reduce.or.v", (uint32_t)e->lanes, "i64(", VT(T_I64), " ");
   put_vector(e, mask);
   P(")\n");
   return icmp(e, "ne", v_ssa(r, T_I64), v_int(0, T_I64));
@@ -339,7 +344,7 @@ static Val word_load(const Nest *N, const char *what, uint32_t k, int ty) {
   Em *e = N->e;
   room(&e->t, 4096);
   uint32_t r = ssa(e);
-  P("load ", word_type(ty), ", ptr ");
+  P("load ", word_type(e, ty), ", ptr ");
   put_slot(N, what, k);
   P("\n");
   return v_ssa(r, ty);
@@ -348,7 +353,7 @@ static Val word_load(const Nest *N, const char *what, uint32_t k, int ty) {
 static void word_store(const Nest *N, const char *what, uint32_t k, Val a, int ty) {
   Em *e = N->e;
   room(&e->t, 4096);
-  P("  store ", word_type(ty), " ");
+  P("  store ", word_type(e, ty), " ");
   if (a.k == V_INT)
     P(a.v ? "-1" : "0");
   else
@@ -1084,13 +1089,13 @@ static Val vec_ins(Nest *N, const Ins *n, bool *check) {
       if (!say) return bad_lanes(N, none), none;
       a = lanes_of(N, n->a, ty), b = right_lanes(N, n, ty);
       int k = op + (ty_is_signed(ty) ? OV_SADD : OV_UADD);
-      e->used.lanes_ovf[k][width_ix(ty)] = true;
+      e->used.lanes_ovf[k][width_ix(ty)] |= LANE_BIT(e);
       uint32_t r = ssa(e);
       e->next += 2;
-      P("call { ", VT(ty), ", <8 x i1> } @llvm.", OVF[k], ".with.overflow.v8", TY(ty), "(", VT(ty), " ");
+      P("call { ", VT(ty), ", ", VT(T_BOOL), " } @llvm.", OVF[k], ".with.overflow.v", (uint32_t)e->lanes, TY(ty), "(", VT(ty), " ");
       put_vector(e, a), P(", ", VT(ty), " "), put_vector(e, b), P(")\n");
-      P("  %", r + 1, " = extractvalue { ", VT(ty), ", <8 x i1> } %", r, ", 0\n");
-      P("  %", r + 2, " = extractvalue { ", VT(ty), ", <8 x i1> } %", r, ", 1\n");
+      P("  %", r + 1, " = extractvalue { ", VT(ty), ", ", VT(T_BOOL), " } %", r, ", 0\n");
+      P("  %", r + 2, " = extractvalue { ", VT(ty), ", ", VT(T_BOOL), " } %", r, ", 1\n");
       bad_lanes(N, vec_mask(e, v_ssa(r + 2, T_BOOL)));
       return v_ssa(r + 1, ty);
     }
@@ -1149,7 +1154,7 @@ static Val vec_ins(Nest *N, const Ins *n, bool *check) {
       a = v_ssa(r, ty);
     }
     bool rx = n->fl & F_RELAX;
-    e->used.lanes_fuse[rx][ty == T_F32] = true;
+    e->used.lanes_fuse[rx][ty == T_F32] |= LANE_BIT(e);
     return vec_call(e, FUSE[rx], float_name(ty), relax(n), a, &b, &c);
   }
   case IR_FNEG: {
@@ -1165,7 +1170,7 @@ static Val vec_ins(Nest *N, const Ins *n, bool *check) {
   case IR_FCEIL:
   case IR_FTRUNC:
     if (!say) return none;
-    e->used.lanes_fun1[n->op - IR_FABS][ty == T_F32] = true;
+    e->used.lanes_fun1[n->op - IR_FABS][ty == T_F32] |= LANE_BIT(e);
     return vec_call(e, FUN1[n->op - IR_FABS], float_name(ty), relax(n), lanes_of(N, n->a, ty), NULL, NULL);
   case IR_CMP:
     if (ty == T_BOOL) return obstacle(N), none;
@@ -1269,7 +1274,7 @@ static void step_ins(Nest *N, const Ins *n) {
         if (m.k != V_INT) m = mask_op(e, "and", m, v_ssa(ones, ty)), ones = m.v;
         room(&e->t, 4096);
         uint32_t r = ssa(e);
-        P("add nuw ", word_type(ty), " %", was.v, ", %", ones, "\n");
+        P("add nuw ", word_type(e, ty), " %", was.v, ", %", ones, "\n");
         word_store(N, "v", k, v_ssa(r, ty), ty);
       } else {
         Val m = vec_fit(e, mask_lanes(e, active(N)), ty), was = vec_load(N, "v", k, ty);
@@ -1573,6 +1578,58 @@ static bool pays(Nest *N) {
   return hard;
 }
 
+#ifdef __x86_64__
+// The longest way, in cycles, from a value that the loop changes to the same value one step later: no step can be
+// faster than that, however many units compute. Ways over two values that change each other are not looked for.
+static int recurrence(const Nest *N, const Inner *l) {
+  const IrFunc *f = N->f;
+  int16_t *late = xrealloc(NULL, f->nvreg * sizeof *late);
+  int most = 0;
+  for (uint32_t k = 0; k < N->nnumber; k++) {
+    const uint32_t v = N->vreg[k];
+    bool written = false;
+    memset(late, 0xff, f->nvreg * sizeof *late); // -1: it does not depend on v
+    late[v] = 0;
+    for (uint32_t i = l->start; i < l->end; i++) {
+      const Ins *n = &f->code[i];
+      const uint32_t o = OPND[n->op];
+      int at = -1;
+      if (o & UA && late[n->a] > at) at = late[n->a];
+      if (o & UB && !(n->fl & F_IMM) && late[n->b] > at) at = late[n->b];
+      if (o & UC && late[n->c] > at) at = late[n->c];
+      if (!(o & DD)) continue;
+      written |= n->dst == v;
+      late[n->dst] = (int16_t)(at < 0 ? -1 : at + cost_of(N, n).late);
+    }
+    if (written && late[v] > most) most = late[v];
+  }
+  free(late);
+  return most;
+}
+#endif
+
+// Sixteen rounds at a time? In mandelbrot's z = z * z + c a step waits ten cycles for the one before, and eight
+// rounds of it are work for six: half of the vector units stand still. A second eight rounds fill them, and as many
+// steps do twice the work. That needs registers of 32 bytes; where 16 bytes are all there is (arm64), eight rounds
+// keep the units busy already, and sixteen bring nothing (measured on an Apple M5: 39.4 and 39.9 ms).
+// It does not pay if the divider is what a step waits for, or if the units are busy: then twice the rounds take
+// twice as long, and the lanes that have left their loop wait longer for the last one.
+static bool more_pays(const Nest *N) {
+#ifdef __x86_64__
+  if (!enabled(N->e->mod, OPT_sixteen)) return false;
+  bool any = false;
+  for (uint32_t k = 0; k < N->ninner; k++) {
+    const Inner *l = &N->inner[k];
+    if (N->f->code[l->start].a == 1 || l->alone_units == 0) continue;
+    if (l->slow > 0 || recurrence(N, l) * 8 < l->units * 1.25) return false; // units / 8: cycles for eight rounds
+    any = true;
+  }
+  return any;
+#else
+  return (void)N, false;
+#endif
+}
+
 static void free_nest(Nest *N) {
   free(N->number), free(N->place_of), free(N->live), free(N->range), free(N->late), free(N);
 }
@@ -1580,7 +1637,7 @@ static void free_nest(Nest *N) {
 static Nest *plan_nest(Em *e, uint32_t loop, uint32_t end, uint32_t id) {
   const IrFunc *f = e->f;
   Nest *N = xzalloc(sizeof *N);
-  N->e = e, N->f = f, N->id = id, N->loop = loop, N->end = end, N->mask = T_I8, N->word = true, N->ok = true;
+  N->e = e, N->f = f, N->id = id, N->loop = loop, N->end = end, N->mask = T_I8, N->word = true, N->ok = true, N->lanes = LANES;
   N->number = xzalloc(f->nvreg), N->place_of = xzalloc(f->nlabels + 1ull);
   N->range = xrealloc(NULL, f->nvreg * sizeof *N->range), N->late = xzalloc(f->nvreg * sizeof *N->late);
   const Ins *test = &f->code[end - 1];
@@ -1624,7 +1681,10 @@ static Nest *plan_nest(Em *e, uint32_t loop, uint32_t end, uint32_t id) {
     if (N->ok && N->word && N->masks) N->early = true, start_again(N), settle(N);
     for (uint32_t p = 0; p < N->nplace; p++) N->slots = set_or(N->slots, set_or(N->place[p].vary, N->place[p].differ));
   }
-  if (N->ok && N->commit && N->latch - N->commit <= 48 && separate(N) && (e->mod->any_nest || pays(N))) return N;
+  if (N->ok && N->commit && N->latch - N->commit <= 48 && separate(N) && (e->mod->any_nest || pays(N))) {
+    if (e->mod->more_lanes || more_pays(N)) N->lanes = MORE_LANES;
+    return N;
+  }
   free_nest(N);
   return NULL;
 }
@@ -1662,7 +1722,7 @@ static void find_nests(Em *e) {
 static void put_mask_type(const Nest *N) {
   Em *e = N->e;
   if (N->word)
-    P(word_type(N->mask));
+    P(word_type(e, N->mask));
   else
     P(VT(N->mask));
 }
@@ -1670,6 +1730,7 @@ static void put_mask_type(const Nest *N) {
 static void put_nest_slots(Em *e) { // at the start of the function
   for (uint32_t q = 0; q < e->nnest; q++) {
     const Nest *N = e->nest[q];
+    e->lanes = N->lanes;
     room(&e->t, 256);
     P("  %Q", q, ".active = alloca "), put_mask_type(N), P("\n  %Q", q, ".bad = alloca "), put_mask_type(N),
         P("\n  %Q", q, ".fuse = alloca i64\n");
@@ -1680,7 +1741,7 @@ static void put_nest_slots(Em *e) { // at the start of the function
         if (N->cell[k] == T_BOOL)
           put_mask_type(N);
         else if (set_has(&N->words, k))
-          P(word_type(N->cell[k]));
+          P(word_type(e, N->cell[k]));
         else
           P(VT(N->cell[k]));
         P("\n");
@@ -1705,10 +1766,10 @@ static void put_nest(Em *e, Nest *N) {
   Val end = test->fl & F_IMM ? imm(test, ty) : use_as(e, test->b, ty), at = use_as(e, N->iv, ty),
       left = bin(e, "sub", end, at);
   Val enough =
-      bin(e, "and", icmp(e, ty_is_signed(ty) ? "slt" : "ult", at, end), icmp(e, "uge", left, v_int(LANES, ty)));
+      bin(e, "and", icmp(e, ty_is_signed(ty) ? "slt" : "ult", at, end), icmp(e, "uge", left, v_int(N->lanes, ty)));
   P("  br i1 ", enough, ", label %Q", q, ".go, label %L", N->head, "\nQ", q, ".go:\n");
   e->epoch++;
-  e->mask = N->mask, e->word = N->word;
+  e->mask = N->mask, e->word = N->word, e->lanes = N->lanes;
   Val first = use(e, N->iv);
   uint32_t k = N->number[N->iv] - 1u;
   int cell = N->cell[k];
@@ -1716,7 +1777,7 @@ static void put_nest(Em *e, Nest *N) {
   uint32_t r = ssa(e);
   P("add ", VT(cell), " ");
   put_vector(e, v);
-  for (int i = 0; i < LANES; i++) P(i ? ", " : ", <", TY(cell), " ", (uint32_t)i);
+  for (int i = 0; i < N->lanes; i++) P(i ? ", " : ", <", TY(cell), " ", (uint32_t)i);
   P(">\n");
   cell_store(N, k, v_ssa(r, cell));
   mask_store(N, "active", NONE, v_int(-1, N->mask));
@@ -1747,7 +1808,7 @@ static void put_nest(Em *e, Nest *N) {
     else if (set_has(&N->restore, i))
       set_add(&same, i), whole[i] = use(e, N->vreg[i]);
   }
-  for (uint32_t lane = 0; lane < LANES; lane++) {
+  for (uint32_t lane = 0; lane < N->lanes; lane++) {
     room(&e->t, 1024);
     def(e, N->iv, lane ? bin(e, "add", first, v_int(lane, first.ty)) : first);
     for (uint32_t i = 0; i < N->nnumber; i++) {
@@ -1756,9 +1817,9 @@ static void put_nest(Em *e, Nest *N) {
       if (!set_has(&need, i)) continue;
       uint32_t x = ssa(e), to = f->vty[N->vreg[i]];
       if (set_has(&N->words, i) || (N->cell[i] == T_BOOL && N->word)) {
-        P("lshr ", word_type(whole[i].ty), " %", whole[i].v, ", ", lane * (uint32_t)BITS[whole[i].ty], "\n");
+        P("lshr ", word_type(e, whole[i].ty), " %", whole[i].v, ", ", lane * (uint32_t)BITS[whole[i].ty], "\n");
         x = ssa(e);
-        P("trunc ", word_type(whole[i].ty), " %", x - 1, " to ", TY(whole[i].ty), "\n");
+        P("trunc ", word_type(e, whole[i].ty), " %", x - 1, " to ", TY(whole[i].ty), "\n");
       } else {
         P("extractelement ", VT(whole[i].ty), " ");
         put_vector(e, whole[i]);
@@ -1776,10 +1837,10 @@ static void put_nest(Em *e, Nest *N) {
   }
   strcpy(e->prefix, "L");
   room(&e->t, 4096);
-  Val next = bin(e, "add", first, v_int(LANES, first.ty));
+  Val next = bin(e, "add", first, v_int(N->lanes, first.ty));
   def(e, N->iv, next);
   left = bin(e, "sub", test->fl & F_IMM ? imm(test, ty) : use_as(e, test->b, ty), as(e, next, ty));
-  enough = icmp(e, "uge", left, v_int(LANES, ty));
+  enough = icmp(e, "uge", left, v_int(N->lanes, ty));
   uint32_t few = e->next++;
   P("  br i1 ", enough, ", label %Q", q, ".go, label %", few, "\n", few, ":\n");
   Val done = icmp(e, "eq", left, v_int(0, ty));
