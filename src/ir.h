@@ -118,7 +118,7 @@ enum {
   X(NEW)      /* dst:PTR = block of c bytes, 1 <= c <= HUZ_SMALL_MAX, contents undefined           */   \
   X(DEL)      /* free block a of c bytes that came from NEW (or alloc of the same size)            */   \
   X(CALL)     /* call function a. extra[b..]: args vregs, then result vregs.                        \
-                c = nargs | nresults << 16                                                       */   \
+                c = nargs | nresults << 16, x = CALL_*                                           */   \
   X(RT)       /* call runtime function a (RtId in rt.h), same layout as CALL                       */   \
   X(LABEL)    /* label a                                                                           */   \
   X(JMP)      /* goto label a                                                                      */   \
@@ -166,6 +166,8 @@ typedef enum {
 
 // ---------------------------------------------------------------- functions and modules
 enum { FN_INLINE = 1, FN_NOINLINE = 2, FN_COLD = 4 };
+
+enum { CALL_INLINE = 1, CALL_QUIET = 2 }; // Ins.x of a CALL: the function is an FN_INLINE; it writes no memory
 
 typedef struct IrFunc {
   const char *name; // unique, may hold any printable character

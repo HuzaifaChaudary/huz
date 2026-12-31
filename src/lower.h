@@ -138,6 +138,7 @@ struct Lower {
   bool reach; // can control get here?
   bool fast;  // inside the fast copy of a loop
   bool noretarget;
+  bool constant;  // the value of a constant is being computed
   bool homes;     // some variable has a home, see Var
   bool sized;     // some buffer has a size that is a number, see known_sizes
   u32 dead_loops; // loops that were left out because nothing gets there, so that their ends are too
@@ -235,6 +236,10 @@ Val default_value(Lower *L, Type *t, Node *n); // 0, "", [], {}, none
 void say(Lower *L, Node *n);
 void str_append(Lower *L, Val *dst, Node *n); // dst is a str place in registers
 Decl *const_ready(Lower *L, Decl *d, Node *n);
+
+// ---- math.c
+Decl *math_fun(int builtin);
+double math_now(Decl *d, u32 fn, const double *x, u32 n);
 Val none_of(Lower *L, Type *opt);
 u32 is_some(Lower *L, Val *opt); // BOOL register
 Val payload(Lower *L, Val *opt); // the value inside, as part of the same place

@@ -70,7 +70,7 @@ static inline bool noreturn(const Ins *in) {
 }
 
 static inline bool writes(const Ins *in) { // may it change memory that LD can see?
-  if (in->op == IR_ST || in->op == IR_STX || in->op == IR_CALL) return true;
+  if (in->op == IR_ST || in->op == IR_STX || (in->op == IR_CALL && !(in->x & CALL_QUIET))) return true;
   if (in->op != IR_RT) return false;
   switch (in->a) {
   case RT_alloc:
@@ -99,15 +99,7 @@ static inline bool writes(const Ins *in) { // may it change memory that LD can s
   case RT_parse_uint:
   case RT_parse_f64:
   case RT_arg_count:
-  case RT_clock_ns:
-  case RT_sin:
-  case RT_cos:
-  case RT_tan:
-  case RT_atan2:
-  case RT_exp:
-  case RT_log:
-  case RT_pow:
-  case RT_fmod: return false;
+  case RT_clock_ns: return false;
   default: return true;
   }
 }

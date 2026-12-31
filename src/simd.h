@@ -215,8 +215,8 @@ SIMD uint8x16_t vqtbl2q_u8(uint8x16x2_t t, uint8x16_t idx) {
 }
 
 SIMD uint8x16_t vqtbl4q_u8(uint8x16x4_t t, uint8x16_t idx) {
-  return vqtbl1q_u8(t.val[0], idx) | vqtbl1q_u8(t.val[1], idx - (uint8_t)16) |
-         vqtbl1q_u8(t.val[2], idx - (uint8_t)32) | vqtbl1q_u8(t.val[3], idx - (uint8_t)48);
+  return vqtbl1q_u8(t.val[0], idx) | vqtbl1q_u8(t.val[1], idx - (uint8_t)16) | vqtbl1q_u8(t.val[2], idx - (uint8_t)32) |
+         vqtbl1q_u8(t.val[3], idx - (uint8_t)48);
 }
 
 SIMD uint8x8_t vqtbl2_u8(uint8x16x2_t t, uint8x8_t idx) {

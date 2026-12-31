@@ -14,8 +14,8 @@ PREFIX = /usr/local
 OPT = -O3 -mcpu=native
 CHECK_FLAGS = $(if $(CHECK),-DHUZ_IR_CHECK $(if $(CHECK:ir=),-DHUZ_SMALL_MAX=0 -DHUZ_RT_DEBUG))
 CFLAGS = -std=gnu17 $(OPT) $(CHECK_FLAGS) -Wall -Wextra -Wno-initializer-overrides -fno-math-errno
-SRC = main decl lex parse types lower expr glue ahead ranges ir ir_check a64 native llvm rt
-OBJ = $(SRC:%=$(B)/%.o) $(B)/prelude.o
+SRC = main decl lex parse types lower expr math glue ahead ranges ir ir_check a64 native llvm rt
+OBJ = $(SRC:%=$(B)/%.o) $(B)/library.o
 SEED = 1
 COUNT = 400
 
@@ -29,9 +29,11 @@ $(B)/huz: $(OBJ)
 $(B)/%.o: src/%.c | $(B)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-$(B)/prelude.o: src/prelude.huz | $(B)
-	cd src && xxd -i prelude.huz > $(abspath $(B))/prelude.c
-	$(CC) -c $(B)/prelude.c -o $@
+# The library files that are written in huz become part of the compiler.
+LIBRARY = prelude.huz math_trig.huz math_exp.huz math_atan.huz
+$(B)/library.o: $(LIBRARY:%=src/%) | $(B)
+	cd src && for f in $(LIBRARY); do xxd -i $$f; done > $(abspath $(B))/library.c
+	$(CC) -c $(B)/library.c -o $@
 
 $(B):
 	mkdir -p $(B)

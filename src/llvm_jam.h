@@ -442,7 +442,8 @@ static bool check_memory(Jam *J) {
       late[n->x] = written[n->x] = true;
     else if (n->op == IR_RT && (n->a == RT_out_str || n->a == RT_check_fail))
       late[0] = true; // reads a text
-    else if (n->op == IR_CALL || (n->op == IR_RT && !RT_MATH[n->a] && (n->a < RT_out_str || n->a > RT_out_bool)))
+    else if ((n->op == IR_CALL && !(n->x & CALL_QUIET)) ||
+             (n->op == IR_RT && (n->a < RT_out_str || n->a > RT_out_bool)))
       wild = true;
     // GROW, NEW and DEL touch only blocks that the other parts do not know, or do not know any more: the
     // address of a list that grows here is written here, so the first two parts may not read it.

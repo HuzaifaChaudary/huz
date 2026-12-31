@@ -520,18 +520,8 @@ static void call_op(G *g) {
     for (u32 i = 0; i < f->nrets; i++) result(g, f->rets[i], r[i]);
     observe(g, T_I64, r[0]);
   } else {
-    int which = (int)below(3);
-    if (which == 0) {
-      a[0] = get(g, T_F64);
-      r[0] = target(g, T_F64);
-      call(b, IR_RT, RT_sin, a, 1, r, 1);
-      result(g, T_F64, r[0]);
-    } else if (which == 1) {
-      a[0] = get(g, T_F64);
-      a[1] = get(g, T_F64);
-      r[0] = target(g, T_F64);
-      call(b, IR_RT, RT_fmod, a, 2, r, 1);
-      result(g, T_F64, r[0]);
+    if (chance(50)) {
+      result(g, T_F64, text_len(b, get(g, T_F64)));
     } else {
       a[0] = a[2] = g->memp;
       a[1] = int_(b, T_I64, 16 + below(100));
@@ -995,8 +985,8 @@ static void one(u64 seed, bool dump) {
         good = good && !strcmp(text, huz_test_message);
       }
       CHECK(good, "seed %llu conf %u regs %x %x mode %d off %x inline %d: want %s, got %s", seed, conf,
-            native_test_regs[0], native_test_regs[1], native_test_mode, g_off, native_callee != NULL, ok ? "values" : text,
-            got ? "values" : huz_test_message);
+            native_test_regs[0], native_test_regs[1], native_test_mode, g_off, native_callee != NULL,
+            ok ? "values" : text, got ? "values" : huz_test_message);
       if (!good) break;
     }
     nat_free(&nat);

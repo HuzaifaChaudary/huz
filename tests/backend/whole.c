@@ -83,8 +83,7 @@ static void pressure(u32 ni, u32 nf, bool calls, u32 depth) {
   if (calls) {
     u32 args[2] = {v[3], f[2]}, res[2] = {v[4], f[5]};
     call(p, IR_CALL, 0, args, 2, res, 2);
-    u32 d1 = f[7];
-    call(p, IR_RT, RT_cos, &d1, 1, &d1, 1);
+    put(p, IR_MOV, T_F64, f[7], text_len(p, f[7]), 0, 0);
   }
   for (u32 i = 0; i < nf; i++) put(p, i % 2 ? IR_FADD : IR_FSUB, T_F64, f[i], f[i], f[(i * 3 + 1) % nf], 0);
   for (u32 i = 0; i < nf; i++) {
@@ -168,8 +167,8 @@ static void big_frame(u32 n) { // n values alive at once
     } else
       v[i] = op2i(&b, IR_ADDW, T_I64, a, (i32)(i * 3));
   }
-  u32 d = v[4], x[2];
-  call(&b, IR_RT, RT_sin, &d, 1, &d, 1);
+  u32 x[2];
+  put(&b, IR_MOV, T_F64, v[4], text_len(&b, v[4]), 0, 0);
   for (u32 i = 0; i < n; i++) {
     if (i % 5 == 4)
       put(&b, IR_FADD, T_F64, t, t, v[i], 0);
@@ -214,8 +213,7 @@ static void long_body(u32 n, u32 kind) {
     } else {
       u32 args[8] = {s, a, i, s, a, i, s, a}; // each call is a lot of code
       (void)args;
-      call(&b, IR_RT, RT_fmod, (u32[]){f, f}, 2, &f, 1);
-      put(&b, IR_FADD, T_F64, f, f, flt(&b, T_F64, 1.0 / (k + 3)), 0);
+      put(&b, IR_FADD, T_F64, f, text_len(&b, f), flt(&b, T_F64, 1.0 / (k + 3)), 0);
     }
   }
   here_(&b, next);
