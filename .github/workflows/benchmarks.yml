@@ -1,11 +1,8 @@
 name: Benchmarks
 
-# Times the programs in benchmarks/programs on every system. Started by hand (gh workflow run benchmarks.yml) or by a
-# push to the branch `measure`.
+# Times the programs in benchmarks/programs on every system. Started by hand: gh workflow run benchmarks.yml
 on:
   workflow_dispatch:
-  push:
-    branches: [measure]
 
 permissions:
   contents: read

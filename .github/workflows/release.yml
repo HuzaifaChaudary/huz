@@ -1,11 +1,9 @@
 name: Release
 
-# A tag like v0.2.0 makes the files that people download. Started by hand or by a push to the branch `measure`, it only
-# builds and tries them.
+# A tag like v0.2.0 makes the files that people download. Started by hand, it only builds and tries them.
 on:
   push:
     tags: ["v*"]
-    branches: [measure]
   workflow_dispatch:
 
 permissions:
