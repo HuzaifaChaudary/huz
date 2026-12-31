@@ -1,7 +1,9 @@
 # huz
 
-huz is a small compiled language that reads like a script. It builds in milliseconds, checks your program for
-mistakes that other languages find at run time, and runs in the speed range of C.
+**The world's fastest programming language? We raced it to find out.**
+
+huz reads like Python and beat C in 14 of 21 races. Eight programs that take Python 27 seconds take huz half a second.
+It also catches mistakes that C and Python let through, in 3 milliseconds, which makes it a good fit for AI agents.
 
 ![A short film: huz, C and Python race through eight programs. huz needs 0.5 seconds, C 0.8 and Python 26.7. In 21 races against C, huz wins 14, five are level and C wins two.](docs/images/huz.gif)
 
