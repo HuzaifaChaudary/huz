@@ -1,0 +1,23 @@
+# Mandelbrot: sum of the escape iterations of every point of a W x H grid over
+# [-2.0, 0.5] x [-1.25, 1.25], at most MAX_ITER per point, in f64.
+const W = 1500
+const H = 1500
+const MAX_ITER = 200
+
+fun escape(cr, ci: f64) int
+  zr, zi, n := 0.0, 0.0, 0
+  while n < MAX_ITER
+    zr2 := zr * zr
+    zi2 := zi * zi
+    if zr2 + zi2 > 4.0: break
+    zi = 2.0 * zr * zi + ci
+    zr = zr2 - zi2 + cr
+    n += 1
+  ret n
+
+total := 0
+for y in 0..H
+  ci := f64(y) * 2.5 / f64(H) - 1.25
+  for x in 0..W
+    total += escape(f64(x) * 2.5 / f64(W) - 2.0, ci)
+say "mandelbrot {W}x{H}: {total}"

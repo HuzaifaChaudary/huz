@@ -1,0 +1,63 @@
+# if x! := ... changes the value where it is: a variable, field or element, m[key], xs.first() and xs.last().
+rec User(name: str, tags: [str])
+rec Team(lead: User?, members: {str: [User]})
+user := User("a" + "b", ["x" + "y", "z" + "w"])
+if v! := user.tags.last(): v += "!"
+if v! := user.tags.first(): v = "new" + v
+say user
+t := Team(User("a", ["t"]), {})
+if u! := t.lead
+  u.name = "new" + "name"
+  u.tags.push("more" + "tags")
+t.members["k"] = [User("q", [])]
+if us! := t.members["k"]
+  us.push(User("r" + "s", ["1"]))
+  us[0].tags.push("deep")
+  us[1].name += "x"
+  if last! := us.last(): last.tags.push("2")
+if us! := t.members["none"]: us.push(User("never", []))
+say t
+xs := [1, 2, 3]
+for i in 0..3
+  if v! := xs.last(): v += i
+  if v! := xs.first(): v *= 2
+say xs
+empty: [str] = []
+if v! := empty.last(): v += "never"
+say empty
+m := {1: "a" + "b"}
+if v! := m[1]: v += "c"
+if v! := m[2]: v += "never"
+say m
+pick m[1]
+  none: say "none"
+  v! if v.len == 2: v += "never"
+  v!: v += "d"
+say m
+counts := {"a": 1}
+for w in ["a", "b", "a"]
+  if c! := counts[w]: c += 1
+  else: counts[w] = 10
+say counts["a"] or 0
+say counts["b"] or 0
+o: str? = "a" + "b"
+pick o
+  none: say "none"
+  v! if v.len == 2: v += "c"
+  v!: v = "other"
+say o
+while v! := o
+  v += "d"
+  if v.len == 6: break
+say o
+b := box [1, 2]
+if v! := b.last(): v = 9
+say b
+fun last_of(xs!: [int], to: int)
+  if v! := xs.last(): v = to
+last_of(xs!, 100)
+say xs
+nested: [int?] = [1, none, 3]
+for i in 0..nested.len
+  if v! := nested[i]: v += 10
+say nested

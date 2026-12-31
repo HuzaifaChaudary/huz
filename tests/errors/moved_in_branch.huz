@@ -1,0 +1,6 @@
+xs := [1]
+if args().len > 0
+  ys := xs
+  say ys
+say xs
+# error: 5: xs was moved away in line 3, so it has no value here

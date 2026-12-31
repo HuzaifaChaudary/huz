@@ -1,0 +1,65 @@
+# Lists of every size of element.
+a: [u8] = [1, 2, 255]
+a.push(7)
+a[0] += 9
+say a
+a.sort()
+say a
+say a[0..2].sum()
+b: [i8] = [-128, 127, 0]
+b.sort()
+say b
+c: [u16] = [65535, 1]
+c.insert(1, 300)
+say c
+d: [i16] = [-32768, 32767]
+d.reverse()
+say d
+e: [u32] = [4294967295]
+e.push(1)
+say e
+g: [i32] = [-2147483648, 2147483647]
+g.swap(0, 1)
+say g
+h: [u64] = [18446744073709551615, 0]
+h.sort()
+say h
+k: [f32] = [0.5, 0.25]
+k.sort()
+say k
+say k.sum()
+m: [bool] = [0 > 1: 3]
+m[1] = true
+say m
+t := [(1, 2.5, 'a'), (2, 0.5, 'b')]
+t.push((3, 1.5, 'c'))
+say t
+say t[1].1
+t[0].2 = 'z'
+say t[0]
+rec Small(a: u8, b: int, c: bool)
+r := [Small(1, 2, true)]
+r.push(Small(200, -5, false))
+r[0].b *= 10
+say r
+say r.remove(0)
+say r
+r.insert(0, Small(9, 9, true))
+r.insert(1, Small(8, 8, false))
+say r
+r.reverse()
+say r
+say r.index(Small(8, 8, false)) or -1
+say Small(8, 8, true) in r
+o: [int?] = [1, none, 3]
+o.push(none)
+o.push(5)
+say o
+for x in o: put "{x or 0} "
+say ""
+o[1] = 2
+o[0] = none
+say o
+say o[1] or 7
+say o[0] or 7
+if v := o[4]: say v

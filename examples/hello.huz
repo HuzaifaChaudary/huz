@@ -1,0 +1,4 @@
+# huz run hello.huz [NAME]
+name := "world"
+for a in args(): name = copy a
+say "hello, {name}"

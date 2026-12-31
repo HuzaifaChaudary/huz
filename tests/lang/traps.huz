@@ -1,0 +1,803 @@
+# Everything that stops a program, with its message and line.
+fun i8_add_()
+  x: i8 = 127
+  x += 0
+  x += 1
+  say x
+fun i8_add_negative_()
+  x: i8 = -128
+  x += 0
+  x += -1
+  say x
+fun i8_sub_()
+  x: i8 = -128
+  x += 0
+  x -= 1
+  say x
+fun i8_mul_()
+  x: i8 = 64
+  x += 0
+  x *= 2
+  say x
+fun i8_mul_negative_()
+  x: i8 = -128
+  x += 0
+  x *= -1
+  say x
+fun i8_div_()
+  x: i8 = -128
+  x += 0
+  x /= -1
+  say x
+fun i8_div_zero_()
+  x: i8 = 5
+  x += 0
+  x /= x - x
+  say x
+fun i8_rem_zero_()
+  x: i8 = 5
+  x += 0
+  x %= x - x
+  say x
+fun i8_negate_()
+  x: i8 = -128
+  x += 0
+  y := -x
+  say y
+fun i8_abs_()
+  x: i8 = -128
+  x += 0
+  y := abs(x)
+  say y
+fun i8_shift_()
+  x: i8 = 1
+  x += 0
+  x <<= i8(7) + x
+  say x
+fun i8_shift_negative_()
+  x: i8 = 1
+  x += 0
+  x <<= -x
+  say x
+fun i8_shift_right_()
+  x: i8 = 1
+  x += 0
+  x >>= i8(7) + x
+  say x
+fun i16_add_()
+  x: i16 = 32767
+  x += 0
+  x += 1
+  say x
+fun i16_add_negative_()
+  x: i16 = -32768
+  x += 0
+  x += -1
+  say x
+fun i16_sub_()
+  x: i16 = -32768
+  x += 0
+  x -= 1
+  say x
+fun i16_mul_()
+  x: i16 = 16384
+  x += 0
+  x *= 2
+  say x
+fun i16_mul_negative_()
+  x: i16 = -32768
+  x += 0
+  x *= -1
+  say x
+fun i16_div_()
+  x: i16 = -32768
+  x += 0
+  x /= -1
+  say x
+fun i16_div_zero_()
+  x: i16 = 5
+  x += 0
+  x /= x - x
+  say x
+fun i16_rem_zero_()
+  x: i16 = 5
+  x += 0
+  x %= x - x
+  say x
+fun i16_negate_()
+  x: i16 = -32768
+  x += 0
+  y := -x
+  say y
+fun i16_abs_()
+  x: i16 = -32768
+  x += 0
+  y := abs(x)
+  say y
+fun i16_shift_()
+  x: i16 = 1
+  x += 0
+  x <<= i16(15) + x
+  say x
+fun i16_shift_negative_()
+  x: i16 = 1
+  x += 0
+  x <<= -x
+  say x
+fun i16_shift_right_()
+  x: i16 = 1
+  x += 0
+  x >>= i16(15) + x
+  say x
+fun i32_add_()
+  x: i32 = 2147483647
+  x += 0
+  x += 1
+  say x
+fun i32_add_negative_()
+  x: i32 = -2147483648
+  x += 0
+  x += -1
+  say x
+fun i32_sub_()
+  x: i32 = -2147483648
+  x += 0
+  x -= 1
+  say x
+fun i32_mul_()
+  x: i32 = 1073741824
+  x += 0
+  x *= 2
+  say x
+fun i32_mul_negative_()
+  x: i32 = -2147483648
+  x += 0
+  x *= -1
+  say x
+fun i32_div_()
+  x: i32 = -2147483648
+  x += 0
+  x /= -1
+  say x
+fun i32_div_zero_()
+  x: i32 = 5
+  x += 0
+  x /= x - x
+  say x
+fun i32_rem_zero_()
+  x: i32 = 5
+  x += 0
+  x %= x - x
+  say x
+fun i32_negate_()
+  x: i32 = -2147483648
+  x += 0
+  y := -x
+  say y
+fun i32_abs_()
+  x: i32 = -2147483648
+  x += 0
+  y := abs(x)
+  say y
+fun i32_shift_()
+  x: i32 = 1
+  x += 0
+  x <<= i32(31) + x
+  say x
+fun i32_shift_negative_()
+  x: i32 = 1
+  x += 0
+  x <<= -x
+  say x
+fun i32_shift_right_()
+  x: i32 = 1
+  x += 0
+  x >>= i32(31) + x
+  say x
+fun int_add_()
+  x: int = 9223372036854775807
+  x += 0
+  x += 1
+  say x
+fun int_add_negative_()
+  x: int = -9223372036854775807 - 1
+  x += 0
+  x += -1
+  say x
+fun int_sub_()
+  x: int = -9223372036854775807 - 1
+  x += 0
+  x -= 1
+  say x
+fun int_mul_()
+  x: int = 4611686018427387904
+  x += 0
+  x *= 2
+  say x
+fun int_mul_negative_()
+  x: int = -9223372036854775807 - 1
+  x += 0
+  x *= -1
+  say x
+fun int_div_()
+  x: int = -9223372036854775807 - 1
+  x += 0
+  x /= -1
+  say x
+fun int_div_zero_()
+  x: int = 5
+  x += 0
+  x /= x - x
+  say x
+fun int_rem_zero_()
+  x: int = 5
+  x += 0
+  x %= x - x
+  say x
+fun int_negate_()
+  x: int = -9223372036854775807 - 1
+  x += 0
+  y := -x
+  say y
+fun int_abs_()
+  x: int = -9223372036854775807 - 1
+  x += 0
+  y := abs(x)
+  say y
+fun int_shift_()
+  x: int = 1
+  x += 0
+  x <<= int(63) + x
+  say x
+fun int_shift_negative_()
+  x: int = 1
+  x += 0
+  x <<= -x
+  say x
+fun int_shift_right_()
+  x: int = 1
+  x += 0
+  x >>= int(63) + x
+  say x
+fun u8_add_()
+  x: u8 = 255
+  x += 0
+  x += 1
+  say x
+fun u8_sub_()
+  x: u8 = 0
+  x += 0
+  x -= 1
+  say x
+fun u8_mul_()
+  x: u8 = 128
+  x += 0
+  x *= 2
+  say x
+fun u8_div_zero_()
+  x: u8 = 5
+  x += 0
+  x /= x - x
+  say x
+fun u8_shift_()
+  x: u8 = 1
+  x += 0
+  x <<= 7 + x
+  say x
+fun u16_add_()
+  x: u16 = 65535
+  x += 0
+  x += 1
+  say x
+fun u16_sub_()
+  x: u16 = 0
+  x += 0
+  x -= 1
+  say x
+fun u16_mul_()
+  x: u16 = 32768
+  x += 0
+  x *= 2
+  say x
+fun u16_div_zero_()
+  x: u16 = 5
+  x += 0
+  x /= x - x
+  say x
+fun u16_shift_()
+  x: u16 = 1
+  x += 0
+  x <<= 15 + x
+  say x
+fun u32_add_()
+  x: u32 = 4294967295
+  x += 0
+  x += 1
+  say x
+fun u32_sub_()
+  x: u32 = 0
+  x += 0
+  x -= 1
+  say x
+fun u32_mul_()
+  x: u32 = 2147483648
+  x += 0
+  x *= 2
+  say x
+fun u32_div_zero_()
+  x: u32 = 5
+  x += 0
+  x /= x - x
+  say x
+fun u32_shift_()
+  x: u32 = 1
+  x += 0
+  x <<= 31 + x
+  say x
+fun u64_add_()
+  x: u64 = 18446744073709551615
+  x += 0
+  x += 1
+  say x
+fun u64_sub_()
+  x: u64 = 0
+  x += 0
+  x -= 1
+  say x
+fun u64_mul_()
+  x: u64 = 9223372036854775808
+  x += 0
+  x *= 2
+  say x
+fun u64_div_zero_()
+  x: u64 = 5
+  x += 0
+  x /= x - x
+  say x
+fun u64_shift_()
+  x: u64 = 1
+  x += 0
+  x <<= 63 + x
+  say x
+fun big_product_()
+  x := 3037000500
+  x += 0
+  say x * x
+fun product_of_u64_()
+  x: u64 = 4294967296
+  x += 0
+  say x * x
+fun int_to_u8_()
+  x: int = 256
+  x += 0
+  y := u8(x)
+  say y
+fun int_to_u8_negative_()
+  x: int = -1
+  x += 0
+  y := u8(x)
+  say y
+fun int_to_i8_()
+  x: int = -129
+  x += 0
+  y := i8(x)
+  say y
+fun int_to_u64_()
+  x: int = -1
+  x += 0
+  y := u64(x)
+  say y
+fun u64_to_int_()
+  x: u64 = 9223372036854775808
+  x += 0
+  y := int(x)
+  say y
+fun u8_to_i8_()
+  x: u8 = 128
+  x += 0
+  y := i8(x)
+  say y
+fun i8_to_u8_()
+  x: i8 = -1
+  x += 0
+  y := u8(x)
+  say y
+fun i8_to_u64_()
+  x: i8 = -1
+  x += 0
+  y := u64(x)
+  say y
+fun u32_to_i32_()
+  x: u32 = 2147483648
+  x += 0
+  y := i32(x)
+  say y
+fun int_to_u32_()
+  x: int = 4294967296
+  x += 0
+  y := u32(x)
+  say y
+fun f64_to_int_()
+  x: f64 = 1e19
+  x += 0
+  y := int(x)
+  say y
+fun f64_to_int_exact_()
+  x: f64 = 9223372036854775808.0
+  x += 0
+  y := int(x)
+  say y
+fun f64_to_int_negative_()
+  x: f64 = -9223372036854777856.0
+  x += 0
+  y := int(x)
+  say y
+fun f64_to_u8_()
+  x: f64 = 256.0
+  x += 0
+  y := u8(x)
+  say y
+fun f64_to_u8_negative_()
+  x: f64 = -1.0
+  x += 0
+  y := u8(x)
+  say y
+fun f64_to_u64_()
+  x: f64 = 18446744073709551616.0
+  x += 0
+  y := u64(x)
+  say y
+fun f64_to_i32_()
+  x: f64 = 2147483648.0
+  x += 0
+  y := i32(x)
+  say y
+fun nan_to_int_()
+  x := 0.0
+  x += 0.0
+  y := int(x / x)
+  say y
+fun infinity_to_int_()
+  x := 0.0
+  x += 0.0
+  y := int(1.0 / x)
+  say y
+fun list_index_()
+  xs := [1, 2, 3]
+  i := 3
+  i += 0
+  say xs[i]
+fun list_index_negative_()
+  xs := [1, 2, 3]
+  i := -1
+  i += 0
+  say xs[i]
+fun list_index_known_()
+  xs := [1, 2, 3]
+  xs.pop()
+  say xs[2]
+fun list_index_empty_()
+  xs: [int] = []
+  say xs[0]
+fun list_set_()
+  xs := [1, 2, 3]
+  i := 5
+  i += 0
+  xs[i] = 1
+fun list_add_()
+  xs := [1, 2, 3]
+  i := 5
+  i += 0
+  xs[i] += 1
+fun list_of_text_()
+  xs := ["a"]
+  i := 1
+  i += 0
+  say xs[i]
+fun nested_outer_()
+  xs := [[1], [2]]
+  i := 2
+  i += 0
+  say xs[i][0]
+fun nested_inner_()
+  xs := [[1], [2]]
+  i := 1
+  i += 0
+  say xs[0][i]
+fun text_index_()
+  s := "abc"
+  i := 3
+  i += 0
+  say s[i]
+fun u64_index_()
+  xs := [1, 2, 3]
+  i: u64 = 18446744073709551615
+  i += 0
+  say xs[i]
+fun i8_index_()
+  xs := [1, 2, 3]
+  i: i8 = -1
+  i += 0
+  say xs[i]
+fun slice_end_()
+  xs := [1, 2, 3]
+  n := 4
+  n += 0
+  say xs[..n]
+fun slice_start_()
+  xs := [1, 2, 3]
+  n := 4
+  n += 0
+  say xs[n..]
+fun slice_order_()
+  xs := [1, 2, 3]
+  n := 2
+  n += 0
+  say xs[n..1]
+fun slice_negative_()
+  xs := [1, 2, 3]
+  n := -1
+  n += 0
+  say xs[n..]
+fun text_slice_()
+  s := "abc"
+  n := 4
+  n += 0
+  say s[1..n]
+fun insert_()
+  xs := [1, 2, 3]
+  xs.insert(4, 1)
+fun insert_negative_()
+  xs := [1, 2, 3]
+  xs.insert(-1, 1)
+fun remove_()
+  xs := [1, 2, 3]
+  xs.remove(3)
+fun remove_from_empty_()
+  xs: [str] = []
+  xs.remove(0)
+fun swap_()
+  xs := [1, 2, 3]
+  xs.swap(0, 3)
+fun swap_negative_()
+  xs := [1, 2, 3]
+  xs.swap(-1, 0)
+fun fill_negative_()
+  n := -1
+  n += 0
+  xs := [0: n]
+  say xs
+fun must_()
+  xs: [int] = []
+  say must(xs.pop())
+fun must_text_()
+  m: {str: str} = {}
+  say must(m["a"])
+fun must_box_()
+  b: ^int? = none
+  say must(b)
+fun check_()
+  n := 1
+  check 1 + n == 3
+fun check_with_text_()
+  n := 1
+  check n == 2, "n is {n}"
+fun check_short_()
+  n := 1
+  if n == 1: check n == 2
+fun panic_()
+  panic("out of cheese")
+fun panic_with_value_()
+  n := 3
+  panic("{n} cheeses")
+fun step_()
+  n := 0
+  n += 0
+  for i in 0..10 by n: say i
+fun step_negative_()
+  n := -2
+  n += 0
+  for i in rev 0..10 by n: say i
+fun in_condition_()
+  n := 0
+  n += 0
+  if n == 0 and 1 / n == 1: say "no"
+fun in_argument_()
+  n := 0
+  n += 0
+  say max(1, 2 / n)
+fun in_text_()
+  n := 0
+  n += 0
+  say "a {1 / n} b"
+fun in_comprehension_()
+  xs := [1 / i for i in 0..3]
+  say xs
+fun in_while_()
+  n := 2
+  while 10 / n > 0
+    n -= 1
+fun zero() int
+  n := 1
+  n -= 1
+  ret n
+fun f(a: int, b: int = 1 / zero()) int = b
+fun in_default_()
+  say f(0)
+fun list_truncate_negative_()
+  xs := [1, 2, 3]
+  n := -1
+  n += 0
+  xs.truncate(n)
+fun text_truncate_negative_()
+  s := "abc"
+  n := -3
+  n += 0
+  s.truncate(n)
+# Products of matrices, in which -O makes two rows at once. A list is too short for the last rows.
+fun rows(a, b: [f64], c!: [f64], n: int)
+  for i in 0..n
+    for k in 0..n
+      x := a[i * n + k]
+      for j in 0..n
+        c[i * n + j] += x * b[k * n + j]
+fun rows_(a, b, c: int, n: int = 10)
+  out := [0.0: c]
+  rows([1.5: a], [2.5: b], out!, n)
+  say out[0]
+# Calls that -O may put into another order if nobody can tell: here the first one decides which error it is.
+fun two_ways(n: int) int
+  if n < 1: ret 1
+  if n == 2: ret 9223372036854775807 + n
+  if n == 1: ret 9223372036854775806 + n + n
+  ret two_ways(n - 2) + two_ways(n - 1)
+fun two_errors(n: int) int
+  if n < 0: ret 1
+  ret two_errors(n - 2) + two_errors(n - 1) + 6 / n * int(u8(n - 1))
+say "written before"
+pick args()[0]
+  "i8_add": i8_add_()
+  "i8_add_negative": i8_add_negative_()
+  "i8_sub": i8_sub_()
+  "i8_mul": i8_mul_()
+  "i8_mul_negative": i8_mul_negative_()
+  "i8_div": i8_div_()
+  "i8_div_zero": i8_div_zero_()
+  "i8_rem_zero": i8_rem_zero_()
+  "i8_negate": i8_negate_()
+  "i8_abs": i8_abs_()
+  "i8_shift": i8_shift_()
+  "i8_shift_negative": i8_shift_negative_()
+  "i8_shift_right": i8_shift_right_()
+  "i16_add": i16_add_()
+  "i16_add_negative": i16_add_negative_()
+  "i16_sub": i16_sub_()
+  "i16_mul": i16_mul_()
+  "i16_mul_negative": i16_mul_negative_()
+  "i16_div": i16_div_()
+  "i16_div_zero": i16_div_zero_()
+  "i16_rem_zero": i16_rem_zero_()
+  "i16_negate": i16_negate_()
+  "i16_abs": i16_abs_()
+  "i16_shift": i16_shift_()
+  "i16_shift_negative": i16_shift_negative_()
+  "i16_shift_right": i16_shift_right_()
+  "i32_add": i32_add_()
+  "i32_add_negative": i32_add_negative_()
+  "i32_sub": i32_sub_()
+  "i32_mul": i32_mul_()
+  "i32_mul_negative": i32_mul_negative_()
+  "i32_div": i32_div_()
+  "i32_div_zero": i32_div_zero_()
+  "i32_rem_zero": i32_rem_zero_()
+  "i32_negate": i32_negate_()
+  "i32_abs": i32_abs_()
+  "i32_shift": i32_shift_()
+  "i32_shift_negative": i32_shift_negative_()
+  "i32_shift_right": i32_shift_right_()
+  "int_add": int_add_()
+  "int_add_negative": int_add_negative_()
+  "int_sub": int_sub_()
+  "int_mul": int_mul_()
+  "int_mul_negative": int_mul_negative_()
+  "int_div": int_div_()
+  "int_div_zero": int_div_zero_()
+  "int_rem_zero": int_rem_zero_()
+  "int_negate": int_negate_()
+  "int_abs": int_abs_()
+  "int_shift": int_shift_()
+  "int_shift_negative": int_shift_negative_()
+  "int_shift_right": int_shift_right_()
+  "u8_add": u8_add_()
+  "u8_sub": u8_sub_()
+  "u8_mul": u8_mul_()
+  "u8_div_zero": u8_div_zero_()
+  "u8_shift": u8_shift_()
+  "u16_add": u16_add_()
+  "u16_sub": u16_sub_()
+  "u16_mul": u16_mul_()
+  "u16_div_zero": u16_div_zero_()
+  "u16_shift": u16_shift_()
+  "u32_add": u32_add_()
+  "u32_sub": u32_sub_()
+  "u32_mul": u32_mul_()
+  "u32_div_zero": u32_div_zero_()
+  "u32_shift": u32_shift_()
+  "u64_add": u64_add_()
+  "u64_sub": u64_sub_()
+  "u64_mul": u64_mul_()
+  "u64_div_zero": u64_div_zero_()
+  "u64_shift": u64_shift_()
+  "big_product": big_product_()
+  "product_of_u64": product_of_u64_()
+  "int_to_u8": int_to_u8_()
+  "int_to_u8_negative": int_to_u8_negative_()
+  "int_to_i8": int_to_i8_()
+  "int_to_u64": int_to_u64_()
+  "u64_to_int": u64_to_int_()
+  "u8_to_i8": u8_to_i8_()
+  "i8_to_u8": i8_to_u8_()
+  "i8_to_u64": i8_to_u64_()
+  "u32_to_i32": u32_to_i32_()
+  "int_to_u32": int_to_u32_()
+  "f64_to_int": f64_to_int_()
+  "f64_to_int_exact": f64_to_int_exact_()
+  "f64_to_int_negative": f64_to_int_negative_()
+  "f64_to_u8": f64_to_u8_()
+  "f64_to_u8_negative": f64_to_u8_negative_()
+  "f64_to_u64": f64_to_u64_()
+  "f64_to_i32": f64_to_i32_()
+  "nan_to_int": nan_to_int_()
+  "infinity_to_int": infinity_to_int_()
+  "list_index": list_index_()
+  "list_index_negative": list_index_negative_()
+  "list_index_known": list_index_known_()
+  "list_index_empty": list_index_empty_()
+  "list_set": list_set_()
+  "list_add": list_add_()
+  "list_of_text": list_of_text_()
+  "nested_outer": nested_outer_()
+  "nested_inner": nested_inner_()
+  "text_index": text_index_()
+  "u64_index": u64_index_()
+  "i8_index": i8_index_()
+  "slice_end": slice_end_()
+  "slice_start": slice_start_()
+  "slice_order": slice_order_()
+  "slice_negative": slice_negative_()
+  "text_slice": text_slice_()
+  "insert": insert_()
+  "insert_negative": insert_negative_()
+  "remove": remove_()
+  "remove_from_empty": remove_from_empty_()
+  "swap": swap_()
+  "swap_negative": swap_negative_()
+  "fill_negative": fill_negative_()
+  "must": must_()
+  "must_text": must_text_()
+  "must_box": must_box_()
+  "check": check_()
+  "check_with_text": check_with_text_()
+  "check_short": check_short_()
+  "panic": panic_()
+  "panic_with_value": panic_with_value_()
+  "step": step_()
+  "step_negative": step_negative_()
+  "in_condition": in_condition_()
+  "in_argument": in_argument_()
+  "in_text": in_text_()
+  "in_comprehension": in_comprehension_()
+  "in_while": in_while_()
+  "in_default": in_default_()
+  "list_truncate_negative": list_truncate_negative_()
+  "text_truncate_negative": text_truncate_negative_()
+  "rows_first": rows_(95, 100, 100)
+  "rows_first_4": rows_(60, 64, 64, 8)
+  "rows_second_4": rows_(64, 60, 64, 8)
+  "rows_result_4": rows_(64, 64, 60, 8)
+  "rows_second": rows_(100, 95, 100)
+  "rows_result": rows_(100, 100, 95)
+  "two_ways_odd": say two_ways(7)
+  "two_ways_even": say two_ways(8)
+  "two_errors": say two_errors(9)
+  _: say "unknown case"

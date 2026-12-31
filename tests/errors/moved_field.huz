@@ -1,0 +1,7 @@
+rec P
+  name: str
+p := P("a")
+q := p
+say p.name
+say q.name
+# error: 5: p was moved away in line 4, so it has no value here

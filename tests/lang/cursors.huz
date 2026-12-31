@@ -1,0 +1,102 @@
+# A borrowing name can be set again to another part of what it borrowed from.
+rec Node
+  value: int
+  next: ^Node? = none
+rec Tree
+  key: int
+  name: str
+  left: ^Tree? = none
+  right: ^Tree? = none
+fun build(n: int) ^Node?
+  head: ^Node? = none
+  for i in 0..n: head = box Node(i, head)
+  ret head
+fun total(list: ^Node?) int
+  t := 0
+  at := list
+  while n := at
+    t += n.value
+    at = n.next
+    t += n.value - n.value # n is still the same node
+  ret t
+fun total2(list: ^Node?) int
+  t := 0
+  while n := list
+    list = n.next
+    t += n.value
+  ret t
+fun nth(list: ^Node?, i: int) int?
+  while n := list
+    if i == 0: ret n.value
+    i := i - 1
+    list = if i >= 0 then n.next else none
+    if i == 0
+      if m := list: ret m.value
+      ret none
+    if m := list: list = m.next
+    i := i - 1
+    if i == 0
+      if m := list: ret m.value
+  ret none
+fun find(t: ^Tree?, key: int) str?
+  while n := t
+    if n.key == key: ret copy n.name
+    t = if key < n.key then n.left else n.right
+  ret none
+fun smallest(t: Tree) str
+  at := t.left
+  best := t.name
+  while n := at
+    best = n.name
+    at = n.left
+  ret copy best
+fun words(s: str) [str]
+  out: [str] = []
+  while s.len > 0
+    at := s.find(" ") or s.len
+    if at > 0: out.push(copy s[..at])
+    s = s[min(at + 1, s.len)..]
+  ret out
+fun longest(xs: [str]) str
+  best := xs[0]
+  for x in xs
+    if x.len > best.len: best = x
+  ret copy best
+fun last_part(rows: [[int]]) [int]
+  row := rows[0]
+  for i in 0..rows.len
+    row = rows[i]
+    row = row[1..]
+  ret copy row
+list := build(100000)
+say total(list)
+say total2(list)
+say nth(list, 1)
+say nth(list, 200000)
+t := box Tree(5, "five", box Tree(3, "three", box Tree(1, "one")), box Tree(8, "eight", box Tree(7, "seven")))
+for k in 0..10: put "{find(t, k) or "-"} "
+say ""
+say smallest(t.it)
+say words("one two  three four")
+say longest(["a", "bcd", "ef", "ghi"])
+say last_part([[1, 2], [3, 4, 5]])
+# in the main program too, along a part of a variable
+rec Pair(a, b: ^Node?)
+p := Pair(build(3), build(4))
+at := p.a
+sum := 0
+while n := at
+  sum += n.value
+  at = n.next
+at = p.b
+while n := at
+  sum += n.value
+  at = n.next
+at = none
+say sum
+text := "a-b-c"
+rest := text[..]
+while i := rest.find("-")
+  put "{rest[..i]}."
+  rest = rest[i + 1..]
+say rest

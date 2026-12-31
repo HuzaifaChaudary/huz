@@ -1,0 +1,107 @@
+# Maps whose keys are texts. Keys of up to 16 bytes are stored in the entries, longer ones have a block.
+const LONG = "a constant that is longer than sixteen bytes"
+
+fun key(i: int, n: int) str # a text of n bytes that differs for every i below 10000
+  t := "{i}"
+  while t.len < 4: t = "0" + t
+  s := ""
+  for j in 0..n: s.push(if j < 4 then t[j] else 'a' + u8(j % 26))
+  ret s
+
+fun listed(m: {str: int}) str
+  ks := m.keys()
+  ks.sort()
+  ret "{["{k}={m[k] or -1}" for k in ks]}"
+
+# every length around the limits, found again through copies, slices and pieces of a larger text
+m: {str: int} = {}
+all := ""
+for n in 0..40
+  k := key(n, n)
+  m[copy k] = n
+  all += k
+say m.len
+bad := 0
+at := 0
+for n in 0..40
+  if (m[key(n, n)] or -1) != (if n < 4 then m[key(0, n)] or -2 else n): bad += 1
+  if n >= 4 and (m[all[at..at + n]] or -1) != n: bad += 1
+  at += n
+say bad
+
+# growing, removing, going through
+big: {str: int} = {}
+for i in 0..3000: big[key(i, 4 + i % 30)] = i
+say big.len
+for i in 0..3000 by 3: big.remove(key(i, 4 + i % 30))
+say big.len
+sum := 0
+long := 0
+for k, v in big
+  sum += v
+  if k.len > 16: long += 1
+  if big[k] != v: say "wrong {k}"
+say "{sum} {long}"
+missing := 0
+for i in 0..3000
+  k := key(i, 4 + i % 30)
+  if not (k in big): missing += 1
+  if (big[k + "!"] or -1) >= 0: say "there should be no {k}!"
+say missing
+
+# owned, borrowed, constant and built keys; values that own memory
+v: {str: str} = {}
+own_key := key(1, 20)
+own_key.reserve(100)
+v[own_key] = "own"
+short_key := key(2, 9)
+v[short_key] = "short"
+v["x"] = "const"
+v[LONG] = "long const"
+v[LONG] = (v[LONG] or "") + " again"
+v["{1 + 2} built"] = "b"
+v["{1 + 2} built, and quite a bit longer than that"] = "c"
+v[""] = "empty"
+v["x"] += "!"
+say v.len
+say "{v[key(1, 20)] or "-"} {v[key(2, 9)] or "-"} {v["x"] or "-"} {v[LONG] or "-"} {v["3 built"] or "-"} {v[""] or "-"}"
+
+# copies are independent, and equality looks at the content only
+w := copy v
+say w == v
+w[LONG] = "changed"
+w.remove("x")
+w[key(7, 30)] = "new"
+say w == v
+say "{v.len} {w.len} {v[LONG] or "-"} {w[LONG] or "-"} {v["x"] or "-"} {w["x"] or "-"}"
+c := copy big
+say c == big
+c.remove(key(1, 5))
+say c == big
+c[key(1, 5)] = 1
+say c == big
+
+# zeros inside of keys are part of them
+z: {str: int} = {}
+z["a"] = 1
+z["a\0"] = 2
+z["a\0\0"] = 3
+z["\0"] = 4
+z[""] = 5
+say "{z.len} {z["a"] or 0} {z["a\0"] or 0} {z["a\0\0"] or 0} {z["\0"] or 0} {z[""] or 0}"
+
+# counting, and a map in a record
+rec Words
+  n: {str: int}
+  first: str
+t := Words({}, "")
+for x in "the quick brown fox jumps over the lazy dog, internationalization of the internationalization".split(" ")
+  if x in t.n: t.n[x] += 1
+  else: t.n[copy x] = 1
+say listed(t.n)
+u := copy t
+u.n["the"] = 0
+u.n.remove("internationalization")
+say "{listed(u.n)} {t.n["the"] or 0} {t.n["internationalization"] or 0}"
+say {"one": 1}
+say {"one key that needs a block of its own": [1, 2]}

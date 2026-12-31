@@ -1,0 +1,4 @@
+fun f(x: int) int
+  if x > 0: ret 1
+say f(1)
+# error: 1: f can reach its end without giving back int

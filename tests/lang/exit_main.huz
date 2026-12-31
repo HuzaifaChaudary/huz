@@ -1,0 +1,4 @@
+# The result of main is the exit code; output written before is not lost.
+fun main() int
+  say "from main"
+  ret 7

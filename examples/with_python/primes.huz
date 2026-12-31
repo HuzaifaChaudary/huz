@@ -1,0 +1,15 @@
+# The slow part of report.py. Reads numbers, one per line, and prints how many primes are not above each of them.
+limits: [int] = []
+for line in input().lines()
+  if n := line.trim().to_int(): limits.push(n)
+
+most := 1
+for n in limits: most = max(most, n)
+composite := [false: most + 1]
+count := [0: most + 1]
+for n in 2..=most
+  count[n] = count[n - 1]
+  if not composite[n]
+    count[n] += 1
+    for k in n * n..=most by n: composite[k] = true
+for n in limits: say count[max(n, 0)]

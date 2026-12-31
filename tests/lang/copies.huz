@@ -1,0 +1,85 @@
+# A copy shares nothing with the original: neither can see what happens to the other later.
+rec P(x: int, y: f64)
+rec R(xs: [int], n: int)
+rec Deep(r: R, p: P, name: str, t: (int, str), o: int?, best: str?)
+kind K
+  One(n: int, s: str)
+  Two(p: P)
+  Nothing
+
+a := R([], 1)
+b := copy a
+b.n += 1
+b.xs.push(7)
+say "{a} {b}"
+a.n = 50
+say "{a} {b}"
+
+t := ("x", 5)
+u := copy t
+t = ("y", 6)
+say "{t} {u}"
+
+d := Deep(R([1], 2), P(3, 4.5), "five", (6, "seven"), 8, "nine")
+e := copy d
+d.r.n = 20
+d.p.x = 30
+d.p.y = 45.25
+d.name += "!"
+d.t = (60, "70")
+d.o = none
+d.best = none
+say d
+say e
+e.r.xs.push(2)
+e.p = P(0, 0.5)
+f := copy e
+e.o = 1
+f.o = 2
+say "{d.r.xs} {e.r.xs} {e.p} {f.p} {e.o or 0} {f.o or 0}"
+
+p := P(1, 2.0)
+q := copy p
+p.x = 9
+say "{p} {q}"
+
+k := K.One(1, "a")
+l := copy k
+k = K.Two(P(1, 1.0))
+say "{k} {l}"
+
+o: R? = R([1, 2], 3)
+c := copy o
+if v! := o
+  v.n = 4
+  v.xs.push(9)
+say "{o or R([], 0)} {c or R([], 0)}"
+
+w := [R([1], 1), R([2], 2)]
+z := copy w[1]
+w[1].n = 22
+z.xs.push(3)
+say "{w} {z}"
+
+fun change(r: R) R
+  s := copy r
+  s.n += r.n
+  s.xs.push(s.n)
+  ret s
+g := R([], 8)
+h := change(g)
+say "{g} {h} {change(h)}"
+
+s := "abc"
+m := copy s
+s += "d"
+n := copy m[0..]
+m += "e"
+say "{s} {m} {n}"
+say copy "a"[0..] + (box "b").it
+x := copy s[1..3]
+x += "zzz"
+y := copy [1, 2, 3][0..2]
+y.push(4)
+y.push(5)
+say "{x} {x.len} {y} {y.len}"

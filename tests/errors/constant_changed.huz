@@ -1,0 +1,3 @@
+const N = 1
+N = 2
+# error: 2: N is a constant

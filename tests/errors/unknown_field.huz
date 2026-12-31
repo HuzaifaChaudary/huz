@@ -1,0 +1,4 @@
+rec P(x: int)
+p := P(1)
+say p.y
+# error: 3: P has no field y

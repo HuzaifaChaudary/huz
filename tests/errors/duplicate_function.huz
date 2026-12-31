@@ -1,0 +1,4 @@
+fun f() int = 1
+fun f() int = 2
+say f()
+# error: 2: f is already defined in line 1

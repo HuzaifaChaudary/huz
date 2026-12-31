@@ -1,0 +1,5 @@
+fun eat(own xs: [int]): say xs.len
+xs := [1]
+eat(xs)
+say xs
+# error: 4: xs was moved away in line 3, so it has no value here

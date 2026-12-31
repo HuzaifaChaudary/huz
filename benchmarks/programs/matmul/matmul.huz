@@ -1,0 +1,24 @@
+# c = a * b for N x N f64 matrices in flat row-major lists, i-k-j loops.
+const N = 1000
+
+a := [0.0: N * N]
+b := [0.0: N * N]
+c := [0.0: N * N]
+for i in 0..N
+  for j in 0..N
+    a[i * N + j] = f64((i * 3 + j) % 10)
+    b[i * N + j] = f64((i + j * 7) % 10)
+
+for i in 0..N
+  for k in 0..N
+    x := a[i * N + k]
+    for j in 0..N
+      c[i * N + j] = c[i * N + j] + x * b[k * N + j] # one rounding, like the C program
+
+trace := 0.0
+sum := 0.0
+for i in 0..N
+  trace += c[i * N + i]
+  for j in 0..N
+    sum += c[i * N + j] * f64(j % 3 + 1)
+say "matmul {N}: trace {trace:.1} sum {sum:.1}"

@@ -1,0 +1,3 @@
+xs := []
+say xs.len
+# error: 1: the type of this empty list is not clear here; write a type, for example xs: [int] = []

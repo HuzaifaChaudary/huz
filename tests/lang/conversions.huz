@@ -1,0 +1,65 @@
+# T(x) converts and keeps the value, T%(x) keeps the low bits or goes to the nearest value.
+say int(3.9)
+say int(-3.9)
+say i32(2147483647.5)
+say u8(255.9)
+say u8(-0.5)
+f := 1.0
+f = 2.75
+say int(f)
+say int(-f)
+say u8(f * 100.0 - 20.0)
+say int(9.2e18)
+say u64(1.8e19)
+n := 300
+n += 0
+say u8%(n)
+say i8%(n)
+say u8%(-1)
+say i8%(200)
+say u16%(n * 1000)
+say i32%(5000000000)
+say u64%(-1)
+say int%(18446744073709551615)
+g := 300.7
+g += 0.0
+say u8%(g)
+say u8%(-g)
+say i8%(-g)
+say int%(g * 1e30)
+say int%(-g * 1e30)
+say i32%(1e10)
+nan := 0.0
+nan = nan / nan
+say int%(nan)
+say u8%(nan)
+say f64(n) / 8.0
+say f64(7)
+say f32(16777217)
+say f32(0.1)
+say f64(f32(0.1))
+say f64(18446744073709551615)
+m := 9007199254740993
+m += 0
+say f64(m)
+say int(true)
+say u8(false)
+say f64(true)
+b := n > 5
+say int(b) + int(not b) * 10
+c := 'x'
+say int(c) + 1
+s: i16 = -5
+say int(s)
+say i8(s)
+say i32(s) * 100000
+u: u32 = 4000000000
+say int(u)
+say u64(u) << 8
+say i32%(u)
+say f64(u)
+say u8(int(u8(200)))
+say u8(n - 45)
+say i8(n - 428)
+say u32(n) - 300
+say u64(n)

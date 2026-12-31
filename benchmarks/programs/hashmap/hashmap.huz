@@ -1,0 +1,30 @@
+# A u64 -> u64 hash map: insert N keys, then ROUNDS times add to the value of every key and look
+# up every key, in scrambled order, together with a key that is absent. The keys are mix(0..N).
+const N: u64 = 1048576
+const ROUNDS = 4
+
+# The splitmix64 finalizer: a one-to-one scramble of u64.
+fun mix(k: u64) u64
+  x := (k ^ (k >> 30)) *% 0xBF58476D1CE4E5B9
+  x = (x ^ (x >> 27)) *% 0x94D049BB133111EB
+  ret x ^ (x >> 31)
+
+m: {u64: u64} = {}
+m.reserve(int(N))
+for i in 0..N
+  m[mix(i + 1)] = i
+
+hits, sum: u64 = 0, 0
+for _ in 0..ROUNDS
+  for i in 0..N
+    j := i * 611953 % N
+    m[mix(j + 1)] += i & 7
+  for i in 0..N
+    j := i * 350377 % N
+    if v := m[mix(j + 1)]
+      hits += 1
+      sum += v
+    if v := m[mix(j + 1 + N)]
+      hits += 1
+      sum += v
+say "hashmap {N}: len {m.len} hits {hits} sum {sum}"

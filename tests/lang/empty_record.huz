@@ -1,0 +1,26 @@
+# A record without fields is a value like any other.
+rec Nothing
+xs: [Nothing] = []
+xs.push(Nothing())
+xs.push(Nothing())
+say xs.len
+say xs
+ys := copy xs
+say ys == xs
+say [Nothing(): 3].len
+b := box Nothing()
+say b
+say Nothing() == Nothing()
+o: Nothing? = none
+say o == none
+o = Nothing()
+say o
+m: {int: Nothing} = {}
+m[4] = Nothing()
+say 4 in m
+say 5 in m
+rec Pair(a: Nothing, b: u8, c: Nothing)
+p := Pair(Nothing(), 7, Nothing())
+say p
+say xs.pop()
+say xs.len

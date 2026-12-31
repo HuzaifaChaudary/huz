@@ -1,0 +1,70 @@
+# Adds up a table of sales by any column: huz run csv_report.huz data/sales.csv region
+rec Total
+  name: str
+  units: int
+  cents: int
+
+# Splits one line at its commas. A field in double quotes may hold commas itself.
+fun fields(line: str) [str]
+  out: [str] = [""]
+  quoted := false
+  for c in line
+    if c == '"': quoted = not quoted
+    elif c == ',' and not quoted: out.push("")
+    else: out[out.len - 1].push(c)
+  ret out
+
+fun cents(price: str) int?
+  x := price.to_f64() else ret none
+  ret int(floor(x * 100.0 + 0.5))
+
+fun report(text, column: str) [Total]?
+  lines := [copy l for l in text.lines() if l.trim().len > 0]
+  if lines.len == 0: ret none
+  head := fields(lines[0])
+  by := head.index(column) else ret none
+  units := head.index("units") else ret none
+  price := head.index("price") else ret none
+  place: {str: int} = {}
+  totals: [Total] = []
+  for line in lines[1..]
+    f := fields(line)
+    if f.len != head.len: ret none
+    n := f[units].to_int() else ret none
+    each := cents(f[price]) else ret none
+    if not (f[by] in place)
+      place[f[by]] = totals.len
+      totals.push(Total(copy f[by], 0, 0))
+    at := place[f[by]] or 0
+    totals[at].units += n
+    totals[at].cents += n * each
+  ret totals
+
+fun pad(s: str, width: int) str = "{s}{" ".repeat(max(width - s.len, 0))}"
+fun pad_left(s: str, width: int) str = "{" ".repeat(max(width - s.len, 0))}{s}"
+
+fun fail(message: str) int
+  say message
+  ret 1
+
+fun main() int
+  a := args()
+  if a.len != 2: ret fail("usage: csv_report FILE COLUMN")
+  text := read(a[0]) else ret fail("cannot read {a[0]}")
+  totals := report(text, a[1]) else ret fail("{a[0]} is no table with the columns units, price and {a[1]}")
+  order := [(-t.cents, i) for i, t in totals]
+  order.sort()
+  say "{pad(a[1], 14)}{pad_left("units", 8)}{pad_left("revenue", 12)}"
+  for o in order
+    t := totals[o.1]
+    say "{pad(t.name, 14)}{pad_left("{t.units}", 8)}{pad_left("{f64(t.cents) / 100.0:.2}", 12)}"
+  ret 0
+
+test "commas in quotes do not split a field"
+  check fields("a,\"b, c\",d") == ["a", "b, c", "d"]
+test "rows are added up by the chosen column"
+  totals := must(report("region,units,price\nN,2,1.50\nS,1,3\nN,1,0.10\n", "region"))
+  check totals == [Total("N", 3, 310), Total("S", 1, 300)]
+test "a missing column or a bad number gives nothing"
+  check report("region,units,price\nN,2,1\n", "country") == none
+  check report("region,units,price\nN,two,1\n", "region") == none

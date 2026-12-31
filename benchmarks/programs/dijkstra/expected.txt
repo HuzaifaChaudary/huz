@@ -1,0 +1,1 @@
+dijkstra 1000: taken 1000000 corner 51449 sum 27727610057

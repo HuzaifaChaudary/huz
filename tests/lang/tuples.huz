@@ -1,0 +1,73 @@
+# Tuples and parallel assignment.
+t := (1, "x", 2.5)
+say t
+say t.0
+say t.1
+say t.2
+fun swap2(a: int, b: str) (str, int)
+  ret (copy b, a)
+u := swap2(3, "q" + "r")
+say u
+say u.0
+name, n := swap2(4, "s")
+say name
+say n
+name += "t"
+n += 1
+say "{name} {n}"
+a, b := 1, 2
+a, b = b, a
+say a
+say b
+a, b = a + b, a * b
+say "{a} {b}"
+x, y, z := 1, 2, 3
+x, y, z = y, z, x
+say "{x}{y}{z}"
+s1, s2 := "one" + "", "two" + ""
+s1, s2 = s2, s1
+say s1 + s2
+lo, hi: u64 = 0, 9
+hi -= 10 - 1
+say lo == hi
+xs := [1, 2, 3]
+xs[0], xs[2] = xs[2], xs[0]
+say xs
+i := 0
+i, xs[i] = 2, 50
+say i
+say xs
+ts := [(1, "a"), (2, "b" + "c")]
+ts[1].1 += "d"
+ts[0].0 = 9
+ts.push((3, "e"))
+say ts
+for p in ts: put "{p.0}{p.1} "
+say ""
+say (1, 2) == (1, 2)
+say (1, 2) == (1, 3)
+say ("a", [1]) == ("a", [1])
+nested := ((1, 2), (3, (4, "z")))
+say nested.1.1.1
+say nested.0.1
+say nested
+nested.1.1.0 = 40
+say nested
+one := (5,)
+say one
+say one.0
+w := t
+w.0 = 7
+say w
+first, second := (1, "x")
+say second
+fib, prev := 1, 0
+for _ in 0..10: fib, prev = fib + prev, fib
+say fib
+pair: (int, u8) = (1, 200)
+say pair
+fun two() (int?, str?)
+  ret (none, "k")
+o1, o2 := two()
+say o1
+say o2

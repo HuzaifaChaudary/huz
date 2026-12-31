@@ -1,0 +1,112 @@
+# Every form of for and while.
+for i in 0..5: put "{i} "
+say ""
+for i in 0..=5: put "{i} "
+say ""
+for i in rev 0..5: put "{i} "
+say ""
+for i in rev 0..=5: put "{i} "
+say ""
+for i in 0..10 by 3: put "{i} "
+say ""
+for i in 0..=9 by 3: put "{i} "
+say ""
+for i in rev 0..10 by 3: put "{i} "
+say ""
+for i in rev 0..=9 by 4: put "{i} "
+say ""
+for i in -3..3: put "{i} "
+say ""
+n := 4
+for i in n..n + 3: put "{i} "
+say ""
+for i in 3..3: say "never"
+for i in 5..3: say "never"
+for i in 3..=2: say "never"
+for i in 2..=2: say "once {i}"
+for i in rev 3..3: say "never"
+for i in n..n: say "never"
+for i in n..n - 2: say "never"
+for i in rev n..n - 2: say "never"
+for _ in 0..3: put "x"
+say ""
+# the bounds are evaluated once
+m := 3
+for i in 0..m
+  m += 1
+  put "{i} "
+say m
+# breaks and continues
+for i in 0..10
+  if i == 3: continue
+  if i == 7: break
+  put "{i} "
+say ""
+for i in 0..3
+  for j in 0..3
+    if j == i: continue
+    if j == 2: break
+    put "{i}{j} "
+say ""
+k := 0
+while k < 100: k = k * 2 + 1
+say k
+while true
+  k -= 10
+  if k < 50: break
+say k
+while k > 0
+  k -= 7
+  if k % 2 == 0: continue
+  put "{k} "
+say ""
+found := -1
+for i in 0..100
+  if i * i > 50
+    found = i
+    break
+say found
+# loops over lists, text, maps
+xs := [10, 20, 30]
+for x in xs: put "{x} "
+for i, x in xs: put "{i}={x} "
+say ""
+for x! in xs: x += 1
+for i, x! in xs: x *= i
+say xs
+for c in "abc": put "{c} "
+for i, c in "abc": put "{i}{c} "
+say ""
+for x in xs[1..]: put "{x} "
+say ""
+e: [int] = []
+for x in e: say "never"
+for c in "": say "never"
+for i in 0..xs.len: put "{xs[i]} "
+say ""
+for i in rev 0..xs.len: put "{xs[i]} "
+say ""
+total := 0
+for i in 0..1000
+  for j in 0..10: total += i * j
+say total
+# a loop variable hides an outer name
+i := 99
+for i in 0..2: put "{i} "
+say i
+step := 3
+for q in 0..10 by step: put "{q} "
+say ""
+grid := [[0: 3]: 3]
+for y in 0..3
+  for x in 0..3: grid[y][x] = y * 3 + x
+say grid
+sum := 0
+for row in grid
+  for v in row
+    if v % 2 == 1: continue
+    sum += v
+say sum
+for row! in grid
+  for v! in row: v = 8 - v
+say grid

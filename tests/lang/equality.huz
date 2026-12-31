@@ -1,0 +1,116 @@
+# == and != on every kind of value, < on numbers and text.
+rec P(x: int, y: f64, name: str)
+rec Q(p: P, tags: [str], next: ^Q? = none)
+kind S
+  Dot
+  Line(int, int)
+  Text(str)
+  Many([int])
+  Deep(^S)
+fun yes(b: bool): check b
+fun no(b: bool): check not b
+yes([1, 2] == [1, 2])
+no([1, 2] == [1, 3])
+no([1, 2] == [1, 2, 3])
+yes([1, 2] != [1])
+a := [1, 2, 3]
+yes(a[1..] == [2, 3])
+yes(a[..0] == [])
+yes(a == copy a)
+yes(P(1, 2.0, "a") == P(1, 2.0, "a"))
+no(P(1, 2.0, "a") == P(1, 2.0, "b"))
+no(P(1, 2.0, "a") == P(1, 2.5, "a"))
+q := Q(P(1, 2.0, "a"), ["t", "u"], box Q(P(2, 0.0, ""), []))
+r := copy q
+yes(q == r)
+r.tags[1] = "v"
+no(q == r)
+r.tags[1] = "u"
+yes(q == r)
+if n! := r.next: n.p.x = 3
+yes(q != r)
+yes(Dot == Dot)
+no(Dot == Line(0, 0))
+yes(Line(1, 2) == Line(1, 2))
+no(Line(1, 2) == Line(2, 1))
+yes(Text("ab" + "c") == Text("abc"))
+no(Text("abc") == Text("abd"))
+yes(Many([1]) == Many([1]))
+no(Many([1]) == Many([]))
+yes(Deep(box Deep(box Text("x"))) == Deep(box Deep(box Text("x"))))
+no(Deep(box Dot) == Deep(box Line(1, 1)))
+yes((1, "a", 2.5) == (1, "a", 2.5))
+no((1, "a") == (1, "b"))
+yes({"a": [1]} == {"a": [1]})
+no({"a": [1]} == {"a": [2]})
+no({"a": [1]} == {"b": [1]})
+yes({1: 2, 3: 4} == {3: 4, 1: 2})
+yes([(1, [S.Dot])] == [(1, [S.Dot])])
+o: int? = 5
+z: int? = none
+yes(o == 5)
+no(z == 5)
+yes(z != 5)
+yes(z == none)
+yes(o != none)
+no(o == z)
+t: str? = "x"
+yes(t == "x")
+no(t == "y")
+yes(t != none)
+os: [int?] = [1, none]
+yes(os == [1, none])
+no(os == [none, 1])
+yes(os[1] == none)
+bx := box 5
+yes(bx == box 5)
+yes(bx.it == 5)
+
+# floats: nan is not equal to itself, the two zeros are equal
+nan := 0.0 / 0.0
+w := nan
+no(w == nan)
+yes(w != nan)
+no(w < 1.0)
+no(w >= 1.0)
+yes(0.0 == -0.0)
+no([nan] == [nan])
+no(P(1, nan, "") == P(1, nan, ""))
+
+# text, byte by byte
+yes("" == "")
+yes("a" < "b")
+yes("a" < "ab")
+yes("" < "a")
+no("b" < "ab")
+yes("B" < "a")
+yes("a" <= "a")
+no("a" < "a")
+yes("abcdefghij" > "abcdefghi")
+yes("abcdefghi1" < "abcdefghi2")
+yes("a\0" > "a")
+yes("\xff" > "z")
+yes("é" > "z")
+words := ["pear", "apple", "fig", "", "apples", "Fig"]
+words.sort()
+say words
+long := "0123456789abcdef0123456789abcdef"
+other := long[..31] + "g"
+yes(long < other)
+yes(long[..31] == other[..31])
+yes(long[1..17] == long[17..] + "0" or true)
+for n in 0..40
+  x := "x".repeat(n)
+  y := "x".repeat(n)
+  yes(x == y)
+  yes(x + "a" < y + "b")
+  yes(x < y + "a")
+  no(x + "a" == y)
+yes(true == true)
+yes(true != false)
+yes('a' == 97)
+yes(1.5 == 3.0 / 2.0)
+xs: [f64] = [2.5, -1.0, 9.75, 0.0]
+xs.sort()
+say xs
+say "done"

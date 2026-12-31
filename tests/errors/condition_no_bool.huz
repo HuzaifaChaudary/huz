@@ -1,0 +1,3 @@
+x := 1
+if x: say x
+# error: 2: bool is needed here, but this is int

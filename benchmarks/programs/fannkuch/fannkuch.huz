@@ -1,0 +1,44 @@
+# Fannkuch-redux: over all permutations of 1..=N, the most prefix reversals needed to bring 1 to
+# the front, and the alternating-sign checksum of all of them.
+const N = 10
+
+fun main()
+  perm1: [u32] = [u32(i) for i in 0..N]
+  perm: [u32] = [0: N]
+  count: [u32] = [0: N]
+  max_flips, checksum, nperm, r := 0, 0, 0, N
+  while true
+    while r != 1
+      count[r - 1] = u32(r)
+      r -= 1
+    for i in 0..N
+      perm[i] = perm1[i]
+    # The first element is kept in a variable, so that no round has to wait for the list.
+    first := int(perm[0])
+    flips := 0
+    while first != 0
+      flips += 1
+      next := int(perm[first])
+      if next == 0: break
+      perm[first] = u32(first)
+      lo, hi := 1, first - 1
+      while lo < hi
+        perm[lo], perm[hi] = perm[hi], perm[lo]
+        lo += 1
+        hi -= 1
+      first = next
+    if flips > max_flips: max_flips = flips
+    checksum += if nperm % 2 == 0 then flips else -flips
+    # Next permutation in the standard order.
+    while true
+      if r == N
+        say "{checksum}\nPfannkuchen({N}) = {max_flips}"
+        ret
+      head := perm1[0]
+      for i in 0..r
+        perm1[i] = perm1[i + 1]
+      perm1[r] = head
+      count[r] -= 1
+      if count[r] > 0: break
+      r += 1
+    nperm += 1

@@ -1,0 +1,137 @@
+# New texts, copies and additions of every length: the short ones are moved without a call, always 16 bytes at
+# a time, so what lies behind a text must never show up in the result.
+fun slowly(s: str) str
+  out := ""
+  for i in 0..s.len: out.push(s[i])
+  ret out
+
+fun hash_of(s: str) u64
+  h: u64 = 7
+  for i in 0..s.len: h = h *% 31 +% u64(s[i])
+  ret h
+
+rec Tag
+  name: str
+  n: int
+
+big := ""
+for i in 0..40000: big.push('a' + u8(i * i % 26))
+bad := 0
+
+# Copies, wherever the text starts: some of these cross from one page of memory into the next.
+for n in 0..40
+  for at in 0..(if n < 20 then 33000 else 300)
+    if n < 20 and at > 300 and (at + 400) % 4096 > 460 and at % 16384 < 16300: continue
+    t := big[at..at + n]
+    c := copy t
+    if c != t or c.len != n: bad += 1
+    d := "{t}"
+    if d != t: bad += 1
+    e := "<{t}>"
+    if e.len != n + 2 or e[0] != '<' or e[n + 1] != '>' or e[1..n + 1] != t: bad += 1
+    f := t + t
+    if f.len != 2 * n or f[..n] != t or f[n..] != t: bad += 1
+say bad
+
+# Additions to a text that has more or less room.
+for n in 0..36
+  s := ""
+  want := ""
+  for k in 0..50
+    p := big[k * 7..k * 7 + (n + k) % 37]
+    s += p
+    for i in 0..p.len: want.push(p[i])
+    if k % 9 == 0
+      s.truncate(n)
+      want.truncate(n)
+    if s != want: bad += 1
+  if hash_of(s) != hash_of(slowly(s)): bad += 1
+say bad
+
+# Parts of all kinds in one text.
+x := 42
+y := -7
+u: u64 = 18446744073709551615
+b := true
+name := "ada"
+say "{x}{y}{u}{b}{name}"
+one := "{x}"
+say one.len
+two := "{x},{y}"
+say two
+three := "{name}{x}{name}{not b}{name}"
+say three
+four := "" + name + "" + name
+say four
+five := "{1.5} {name} {2.25:.1} {[1, 2]} {(copy name, x)} {u}"
+say five
+six := str(x) + str(u) + str(b) + str(2.5) + str(name)
+say six
+none_here := "" + ""
+say none_here.len
+none_here.push('z')
+say none_here
+seven := "{name}"
+seven += "!"
+seven += name
+say seven
+say name
+eight := "{big[..700]}{x}{big[..9]}"
+say eight.len
+say eight[695..]
+grown := "{x}"
+for i in 0..300: grown += "{i}"
+say grown.len
+say hash_of(grown)
+
+# A text inside other values is copied and given back with them.
+tags := [Tag("{name}{i}", i) for i in 0..5]
+more := copy tags
+more[2].name += "?"
+say tags
+say more
+names := {"": 0}
+for i in 0..200: names["{i % 50}k"] = (names["{i % 50}k"] or 0) + i
+say names.len
+say names["49k"] or -1
+
+# The same text variable, given a new value while the old one is read.
+z := "abc"
+z = "{z}{z}"
+z = "{z.len}{z}"
+z = z + z
+say z
+cut := "0123456789abcdefghij"
+cut = copy cut[3..9]
+say cut
+
+# join and repeat
+say ["a", "", "bcd", "0123456789abcdefg"].join("--")
+parts: [str] = []
+say parts.join(",").len
+say ["solo"].join(", ")
+say "xy".repeat(5)
+say "xy".repeat(-3).len
+
+# Whole numbers without a sign
+for s in ["0", "7", "00000000000000000000000000000000012", "18446744073709551615", "18446744073709551616", "99999999999999999999",
+          "184467440737095516150", "+5", "-5", "", "+", "12a", "a12", "1 ", " 1", "12345678", "123456789", "1234567812345678",
+          "12345678123456781", "9999999999999999999", "1234567/", "1234567:", "\xff\xff\xff"]
+  if n := s.to_u64()
+    say "{s} is {n}, half of it {n / 2}"
+  else
+    say "no number: {s.len}"
+for s in ["-9223372036854775808", "-9223372036854775809", "9223372036854775807", "9223372036854775808", "-0", "--1", "+-1",
+          "-00000000000000000000000000000000000000000012"]
+  say s.to_int() or 111
+bad = 0
+v: u64 = 1
+for i in 0..3000
+  v = v *% 6364136223846793005 +% 1442695040888963407
+  w := v >> (v >> 58)
+  t := "{w}"
+  if (t.to_u64() or 0) != w or t != slowly(t): bad += 1
+  j := int%(w)
+  if (str(j).to_int() or 0) != j: bad += 1
+  if ("0{t}"[1..].to_u64() or 1) != w: bad += 1
+say bad

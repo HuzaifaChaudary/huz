@@ -1,0 +1,24 @@
+# Sorts N random words of 3 to 14 letters and counts the different ones.
+const N = 600000
+
+fun lcg(x: u64) u64 = x *% 6364136223846793005 +% 1442695040888963407
+
+words: [str] = []
+words.reserve(N)
+x: u64 = 42
+for _ in 0..N
+  x = lcg(x)
+  word := ""
+  h := x >> 8
+  for _ in 0..3 + (x >> 40) % 12
+    word.push('a' + u8(h % 13))
+    h = h / 13 + 5
+  words.push(word)
+words.sort()
+
+different := 1
+hash: u64 = 14695981039346656037
+for i, w in words
+  if i > 0 and w != words[i - 1]: different += 1
+  hash = (hash ^ u64(w.len) ^ u64(w[w.len / 2])) *% 1099511628211
+say "sortwords {N}: first {words[0]} last {words[N - 1]} different {different} hash {hash}"

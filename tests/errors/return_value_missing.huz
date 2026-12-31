@@ -1,0 +1,4 @@
+fun f() int
+  ret
+say f()
+# error: 2: ret needs a value: this function gives back int

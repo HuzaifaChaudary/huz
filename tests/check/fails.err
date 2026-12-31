@@ -1,0 +1,7 @@
+FAIL three does not
+     check failed: test "three does not": check double(3) == 6 at fails.huz:4
+FAIL an overflow stops one test only
+     integer overflow at fails.huz:7
+FAIL a message
+     double must double at fails.huz:9
+1 passed, 3 failed (ms)

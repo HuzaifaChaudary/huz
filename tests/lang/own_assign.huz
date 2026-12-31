@@ -1,0 +1,110 @@
+# Overwriting: the old value goes away, the new one moves in. Every kind of place.
+rec User(name: str, tags: [str], more: {str: [int]})
+rec Holder(user: User, list: [User], opt: User?, bx: ^User)
+kind Msg
+  Text(str)
+  Two(str, [str])
+  Num(int)
+  Boxed(^Msg)
+  Nothing
+fun user(n: str) User = User(n + "!", [n + "1", n + "2"], {n: [1, 2], n + n: []})
+fun text(n: int) str = "text {n}"
+
+s := text(1)
+s = text(2)
+s = s + "x"
+s = "constant"
+s = s.upper()
+say s
+xs := [text(1), text(2)]
+xs = [text(3)]
+xs[0] = text(4)
+xs[0] = xs[0] + "y"
+xs[0] = "literal"
+xs[0] = text(5)
+say xs
+u := user("a")
+u = user("b")
+u.name = text(6)
+u.name += "z"
+u.tags = [text(7)]
+u.tags[0] = text(8)
+u.more["b"] = [5]
+u.more["new"] = [6]
+u.more["new"] = [7, 8]
+say u.name + u.tags[0] + "{u.more["new"]}{u.more["b"]}{u.more["bb"]}"
+h := Holder(user("c"), [user("d"), user("e")], none, box user("f"))
+h.user = user("g")
+h.user.name = text(9)
+h.list[1] = user("h")
+h.list[0].tags[1] = text(10)
+h.opt = user("i")
+h.opt = none
+h.opt = user("j")
+if o! := h.opt
+  o.name = text(11)
+  o = user("k")
+  o.tags.push(text(12))
+h.bx = box user("l")
+h.bx.name = text(13)
+h.bx.it = user("m")
+h.bx.tags[0] += "more"
+say "{h.user.name} {h.list[1].name} {h.list[0].tags} {h.bx.name} {h.bx.tags}"
+if o := h.opt: say "{o.name} {o.tags}"
+m := Text(text(14))
+m = Two(text(15), [text(16), text(17)])
+m = Num(3)
+m = Boxed(box Boxed(box Text(text(18))))
+say m
+m = Nothing
+m = Two("a", ["b" + "c"])
+pick m
+  Two(a!, b!)
+    a = text(19)
+    b.push(text(20))
+    b[0] = text(21)
+  _: say "no"
+say m
+o: str? = text(22)
+o = text(23)
+o = none
+o = "plain"
+o = text(24)
+say o
+b := box [text(25)]
+b = box [text(26), text(27)]
+b.it = [text(28)]
+b.it[0] = text(29)
+b.push(text(30))
+say b
+mm: {str: User} = {}
+mm["k"] = user("n")
+mm["k"] = user("o")
+mm["k"].name = text(31)
+mm["k"].tags = []
+mm["l"] = user("p")
+if v := mm["k"]: say "{v.name} {v.tags} {v.more.len}"
+t := (text(32), [text(33)])
+t = (text(34), [])
+t.0 = text(35)
+t.1.push(text(36))
+say t
+mo: {int: str?} = {}
+mo[1] = text(37)
+mo[1] = none
+mo[2] = none
+mo[2] = text(38)
+mo[2] = text(39)
+say "{mo[1]} {mo[2]}"
+# the new value is made from the old one
+p := user("q")
+p = User(p.name + "1", copy p.tags, {})
+p = User(copy p.name, [copy p.name], {})
+p.tags = [p.tags[0] + p.name, copy p.name]
+say p
+xs = [xs[0] + "a", copy xs[0]]
+xs[1] = xs[0] + xs[1]
+say xs
+l := [[1, 2], [3]]
+l[0] = copy l[1]
+say l

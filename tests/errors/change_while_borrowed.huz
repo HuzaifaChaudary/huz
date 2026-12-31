@@ -1,0 +1,5 @@
+xs := ["a", "b"]
+x := xs[0]
+xs.push("c")
+say x
+# error: 3: xs cannot change here: x still borrows from it

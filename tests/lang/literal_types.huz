@@ -1,0 +1,44 @@
+# A number literal takes the type its place needs, also inside an expression that depends on the
+# width of the type, and also where an optional is wanted.
+a: u8 = ~5
+b: u16 = ~0
+c: u64 = ~0
+d: i8 = ~5
+say "{a} {b} {c} {d} {~5}"
+e: u64 = 1 << 63
+f: u8 = 200 +% 100
+g: u8 = 3 -% 5
+h: i8 = 100 +% 100
+i: u8 = 0xf0 << 2
+j: u32 = 0xffffffff *% 3
+say "{e} {f} {g} {h} {i} {j}"
+x: u8 = 0b1111
+say "{x & ~1} {~1 & x} {x | ~0xf} {x ^ ~0} {x == ~0xf0} {~0xf0 == x}"
+n: u64 = 40
+y: u64 = 1 << n
+z: u64? = 1 << n
+say "{y} {z}"
+y += 1 << n
+y = y | 1 << (n - 1)
+say "{y} {(1 << n) + (1 << n) == 1 << (n + 1)}"
+fun take(a: u64?) u64? = a
+say "{take(1 << n)} {take(~0)} {take(min(u64(3), 4))} {take(1 + 2 * 3)}"
+m: {u64: u8?} = {3: 4, 1 << n: 5}
+say "{m[1 << n]} {m[1 << (n + 0)]} {m[3]}"
+xs: [u8?] = [1, none, 2 + 3, if n == 40 then 4 else 5, ~250]
+say xs
+o: f32? = -(1.5 + 2)
+p: i8? = -(5 % 3)
+say "{o} {p}"
+start: u64 = 0
+sum: u64 = 0
+for k in start..64: sum += 1 << k
+say sum
+say 300 - 200 == x
+q: u8 = 300 - 285 # only the result has to fit
+say q == x
+bits: u32 = 0
+for k in 0..32: bits |= 1 << k
+say bits
+small: i16 = 1
+say "{small << 15} {1 << 15 == int(small) << 15} {-1 >> 1} {small + (1 << 14)}"

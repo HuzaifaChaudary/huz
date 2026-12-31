@@ -1,0 +1,15 @@
+CONSTANT
+["text 5"]
+text 6ztext 8[7, 8][5][]
+text 9 h! ["d1", "text 10"] m! ["m1more", "m2"]
+k! ["k1", "k2", "text 12"]
+Boxed(Boxed(Text("text 18")))
+Two("text 19", ["text 21", "text 20"])
+text 24
+["text 29", "text 30"]
+text 31 [] 2
+("text 35", ["text 36"])
+none text 39
+User(name: "q!1", tags: ["q!1q!1", "q!1"], more: {})
+["text 5a", "text 5atext 5"]
+[[3], [3]]

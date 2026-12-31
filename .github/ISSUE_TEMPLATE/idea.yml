@@ -1,0 +1,19 @@
+name: An idea
+description: For the language, the library or the tools
+labels: [idea]
+body:
+  - type: textarea
+    id: today
+    attributes:
+      label: What is awkward or impossible today?
+      description: A short program says more than a description
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it look?
+  - type: textarea
+    id: others
+    attributes:
+      label: How do other languages do it?

@@ -1,0 +1,333 @@
+variable
+B0(0, 7, "ef")
+A1(255)
+B2(2, -21, "ef")
+A3(false)
+B4(4, 3.0, "ef")
+A5(0.75)
+B6(6, "abc", "ef")
+A6("newab")
+B6(8, "plain!?", "ef")
+A6("cu")
+B6(10, "z", "ef")
+A7([11, 2, 3])
+B7(12, [3, 2, 1], "ef")
+A7([9, 2, 1])
+B7(14, [3], "ef")
+A7([8, 10])
+B8(16, [1, 77, 255], "ef")
+A9(["abc", "de"])
+B9(18, ["xy"], "ef")
+A9(["clast", "ab"])
+B10(20, [[3], [4, 5]], "ef")
+A11({1: "abc"})
+B11(22, {2: "zy"}, "ef")
+A12({"k39": 39})
+B12(24, {"b": 2}, "ef")
+A13(5)
+B13(26, none, "ef")
+A14("stu")
+B15(28, 7, "ef")
+A16(["bxy", "cx"])
+B17(30, Pt(x: -4, name: "st!"), "ef")
+A17(Pt(x: 2, name: "nm"))
+B18(32, (2, "st."), "ef")
+A19(Word("inner"))
+B19(34, Numbers([1, 2]), "ef")
+A19(Word("set!"))
+element
+[Other, B0(0, 7, "ef"), Other]
+[Other, A1(255), Other]
+[Other, B2(2, -21, "ef"), Other]
+[Other, A3(false), Other]
+[Other, B4(4, 3.0, "ef"), Other]
+[Other, A5(0.75), Other]
+[Other, B6(6, "abc", "ef"), Other]
+[Other, A6("newab"), Other]
+[Other, B6(8, "plain!?", "ef"), Other]
+[Other, A6("cu"), Other]
+[Other, B6(10, "z", "ef"), Other]
+[Other, A7([11, 2, 3]), Other]
+[Other, B7(12, [3, 2, 1], "ef"), Other]
+[Other, A7([9, 2, 1]), Other]
+[Other, B7(14, [3], "ef"), Other]
+[Other, A7([8, 10]), Other]
+[Other, B8(16, [1, 77, 255], "ef"), Other]
+[Other, A9(["abc", "de"]), Other]
+[Other, B9(18, ["xy"], "ef"), Other]
+[Other, A9(["clast", "ab"]), Other]
+[Other, B10(20, [[3], [4, 5]], "ef"), Other]
+[Other, A11({1: "abc"}), Other]
+[Other, B11(22, {2: "zy"}, "ef"), Other]
+[Other, A12({"k39": 39}), Other]
+[Other, B12(24, {"b": 2}, "ef"), Other]
+[Other, A13(5), Other]
+[Other, B13(26, none, "ef"), Other]
+[Other, A14("stu"), Other]
+[Other, B15(28, 7, "ef"), Other]
+[Other, A16(["bxy", "cx"]), Other]
+[Other, B17(30, Pt(x: -4, name: "st!"), "ef"), Other]
+[Other, A17(Pt(x: 2, name: "nm")), Other]
+[Other, B18(32, (2, "st."), "ef"), Other]
+[Other, A19(Word("inner")), Other]
+[Other, B19(34, Numbers([1, 2]), "ef"), Other]
+[Other, A19(Word("set!")), Other]
+field
+Holder(name: "h", k: B0(0, 7, "ef"), after: 9)
+Holder(name: "h", k: A1(255), after: 9)
+Holder(name: "h", k: B2(2, -21, "ef"), after: 9)
+Holder(name: "h", k: A3(false), after: 9)
+Holder(name: "h", k: B4(4, 3.0, "ef"), after: 9)
+Holder(name: "h", k: A5(0.75), after: 9)
+Holder(name: "h", k: B6(6, "abc", "ef"), after: 9)
+Holder(name: "h", k: A6("newab"), after: 9)
+Holder(name: "h", k: B6(8, "plain!?", "ef"), after: 9)
+Holder(name: "h", k: A6("cu"), after: 9)
+Holder(name: "h", k: B6(10, "z", "ef"), after: 9)
+Holder(name: "h", k: A7([11, 2, 3]), after: 9)
+Holder(name: "h", k: B7(12, [3, 2, 1], "ef"), after: 9)
+Holder(name: "h", k: A7([9, 2, 1]), after: 9)
+Holder(name: "h", k: B7(14, [3], "ef"), after: 9)
+Holder(name: "h", k: A7([8, 10]), after: 9)
+Holder(name: "h", k: B8(16, [1, 77, 255], "ef"), after: 9)
+Holder(name: "h", k: A9(["abc", "de"]), after: 9)
+Holder(name: "h", k: B9(18, ["xy"], "ef"), after: 9)
+Holder(name: "h", k: A9(["clast", "ab"]), after: 9)
+Holder(name: "h", k: B10(20, [[3], [4, 5]], "ef"), after: 9)
+Holder(name: "h", k: A11({1: "abc"}), after: 9)
+Holder(name: "h", k: B11(22, {2: "zy"}, "ef"), after: 9)
+Holder(name: "h", k: A12({"k39": 39}), after: 9)
+Holder(name: "h", k: B12(24, {"b": 2}, "ef"), after: 9)
+Holder(name: "h", k: A13(5), after: 9)
+Holder(name: "h", k: B13(26, none, "ef"), after: 9)
+Holder(name: "h", k: A14("stu"), after: 9)
+Holder(name: "h", k: B15(28, 7, "ef"), after: 9)
+Holder(name: "h", k: A16(["bxy", "cx"]), after: 9)
+Holder(name: "h", k: B17(30, Pt(x: -4, name: "st!"), "ef"), after: 9)
+Holder(name: "h", k: A17(Pt(x: 2, name: "nm")), after: 9)
+Holder(name: "h", k: B18(32, (2, "st."), "ef"), after: 9)
+Holder(name: "h", k: A19(Word("inner")), after: 9)
+Holder(name: "h", k: B19(34, Numbers([1, 2]), "ef"), after: 9)
+Holder(name: "h", k: A19(Word("set!")), after: 9)
+field_of_element
+[Holder(name: "h", k: B0(0, 7, "ef"), after: 9)]
+[Holder(name: "h", k: A1(255), after: 9)]
+[Holder(name: "h", k: B2(2, -21, "ef"), after: 9)]
+[Holder(name: "h", k: A3(false), after: 9)]
+[Holder(name: "h", k: B4(4, 3.0, "ef"), after: 9)]
+[Holder(name: "h", k: A5(0.75), after: 9)]
+[Holder(name: "h", k: B6(6, "abc", "ef"), after: 9)]
+[Holder(name: "h", k: A6("newab"), after: 9)]
+[Holder(name: "h", k: B6(8, "plain!?", "ef"), after: 9)]
+[Holder(name: "h", k: A6("cu"), after: 9)]
+[Holder(name: "h", k: B6(10, "z", "ef"), after: 9)]
+[Holder(name: "h", k: A7([11, 2, 3]), after: 9)]
+[Holder(name: "h", k: B7(12, [3, 2, 1], "ef"), after: 9)]
+[Holder(name: "h", k: A7([9, 2, 1]), after: 9)]
+[Holder(name: "h", k: B7(14, [3], "ef"), after: 9)]
+[Holder(name: "h", k: A7([8, 10]), after: 9)]
+[Holder(name: "h", k: B8(16, [1, 77, 255], "ef"), after: 9)]
+[Holder(name: "h", k: A9(["abc", "de"]), after: 9)]
+[Holder(name: "h", k: B9(18, ["xy"], "ef"), after: 9)]
+[Holder(name: "h", k: A9(["clast", "ab"]), after: 9)]
+[Holder(name: "h", k: B10(20, [[3], [4, 5]], "ef"), after: 9)]
+[Holder(name: "h", k: A11({1: "abc"}), after: 9)]
+[Holder(name: "h", k: B11(22, {2: "zy"}, "ef"), after: 9)]
+[Holder(name: "h", k: A12({"k39": 39}), after: 9)]
+[Holder(name: "h", k: B12(24, {"b": 2}, "ef"), after: 9)]
+[Holder(name: "h", k: A13(5), after: 9)]
+[Holder(name: "h", k: B13(26, none, "ef"), after: 9)]
+[Holder(name: "h", k: A14("stu"), after: 9)]
+[Holder(name: "h", k: B15(28, 7, "ef"), after: 9)]
+[Holder(name: "h", k: A16(["bxy", "cx"]), after: 9)]
+[Holder(name: "h", k: B17(30, Pt(x: -4, name: "st!"), "ef"), after: 9)]
+[Holder(name: "h", k: A17(Pt(x: 2, name: "nm")), after: 9)]
+[Holder(name: "h", k: B18(32, (2, "st."), "ef"), after: 9)]
+[Holder(name: "h", k: A19(Word("inner")), after: 9)]
+[Holder(name: "h", k: B19(34, Numbers([1, 2]), "ef"), after: 9)]
+[Holder(name: "h", k: A19(Word("set!")), after: 9)]
+boxed
+B0(0, 7, "ef")
+A1(255)
+B2(2, -21, "ef")
+A3(false)
+B4(4, 3.0, "ef")
+A5(0.75)
+B6(6, "abc", "ef")
+A6("newab")
+B6(8, "plain!?", "ef")
+A6("cu")
+B6(10, "z", "ef")
+A7([11, 2, 3])
+B7(12, [3, 2, 1], "ef")
+A7([9, 2, 1])
+B7(14, [3], "ef")
+A7([8, 10])
+B8(16, [1, 77, 255], "ef")
+A9(["abc", "de"])
+B9(18, ["xy"], "ef")
+A9(["clast", "ab"])
+B10(20, [[3], [4, 5]], "ef")
+A11({1: "abc"})
+B11(22, {2: "zy"}, "ef")
+A12({"k39": 39})
+B12(24, {"b": 2}, "ef")
+A13(5)
+B13(26, none, "ef")
+A14("stu")
+B15(28, 7, "ef")
+A16(["bxy", "cx"])
+B17(30, Pt(x: -4, name: "st!"), "ef")
+A17(Pt(x: 2, name: "nm"))
+B18(32, (2, "st."), "ef")
+A19(Word("inner"))
+B19(34, Numbers([1, 2]), "ef")
+A19(Word("set!"))
+part
+("tu", B0(0, 7, "ef"))
+("tu", A1(255))
+("tu", B2(2, -21, "ef"))
+("tu", A3(false))
+("tu", B4(4, 3.0, "ef"))
+("tu", A5(0.75))
+("tu", B6(6, "abc", "ef"))
+("tu", A6("newab"))
+("tu", B6(8, "plain!?", "ef"))
+("tu", A6("cu"))
+("tu", B6(10, "z", "ef"))
+("tu", A7([11, 2, 3]))
+("tu", B7(12, [3, 2, 1], "ef"))
+("tu", A7([9, 2, 1]))
+("tu", B7(14, [3], "ef"))
+("tu", A7([8, 10]))
+("tu", B8(16, [1, 77, 255], "ef"))
+("tu", A9(["abc", "de"]))
+("tu", B9(18, ["xy"], "ef"))
+("tu", A9(["clast", "ab"]))
+("tu", B10(20, [[3], [4, 5]], "ef"))
+("tu", A11({1: "abc"}))
+("tu", B11(22, {2: "zy"}, "ef"))
+("tu", A12({"k39": 39}))
+("tu", B12(24, {"b": 2}, "ef"))
+("tu", A13(5))
+("tu", B13(26, none, "ef"))
+("tu", A14("stu"))
+("tu", B15(28, 7, "ef"))
+("tu", A16(["bxy", "cx"]))
+("tu", B17(30, Pt(x: -4, name: "st!"), "ef"))
+("tu", A17(Pt(x: 2, name: "nm")))
+("tu", B18(32, (2, "st."), "ef"))
+("tu", A19(Word("inner")))
+("tu", B19(34, Numbers([1, 2]), "ef"))
+("tu", A19(Word("set!")))
+optional
+B0(0, 7, "ef")
+A1(255)
+B2(2, -21, "ef")
+A3(false)
+B4(4, 3.0, "ef")
+A5(0.75)
+B6(6, "abc", "ef")
+A6("newab")
+B6(8, "plain!?", "ef")
+A6("cu")
+B6(10, "z", "ef")
+A7([11, 2, 3])
+B7(12, [3, 2, 1], "ef")
+A7([9, 2, 1])
+B7(14, [3], "ef")
+A7([8, 10])
+B8(16, [1, 77, 255], "ef")
+A9(["abc", "de"])
+B9(18, ["xy"], "ef")
+A9(["clast", "ab"])
+B10(20, [[3], [4, 5]], "ef")
+A11({1: "abc"})
+B11(22, {2: "zy"}, "ef")
+A12({"k39": 39})
+B12(24, {"b": 2}, "ef")
+A13(5)
+B13(26, none, "ef")
+A14("stu")
+B15(28, 7, "ef")
+A16(["bxy", "cx"])
+B17(30, Pt(x: -4, name: "st!"), "ef")
+A17(Pt(x: 2, name: "nm"))
+B18(32, (2, "st."), "ef")
+A19(Word("inner"))
+B19(34, Numbers([1, 2]), "ef")
+A19(Word("set!"))
+entry
+{"key": B0(0, 7, "ef")}
+{"key": A1(255)}
+{"key": B2(2, -21, "ef")}
+{"key": A3(false)}
+{"key": B4(4, 3.0, "ef")}
+{"key": A5(0.75)}
+{"key": B6(6, "abc", "ef")}
+{"key": A6("newab")}
+{"key": B6(8, "plain!?", "ef")}
+{"key": A6("cu")}
+{"key": B6(10, "z", "ef")}
+{"key": A7([11, 2, 3])}
+{"key": B7(12, [3, 2, 1], "ef")}
+{"key": A7([9, 2, 1])}
+{"key": B7(14, [3], "ef")}
+{"key": A7([8, 10])}
+{"key": B8(16, [1, 77, 255], "ef")}
+{"key": A9(["abc", "de"])}
+{"key": B9(18, ["xy"], "ef")}
+{"key": A9(["clast", "ab"])}
+{"key": B10(20, [[3], [4, 5]], "ef")}
+{"key": A11({1: "abc"})}
+{"key": B11(22, {2: "zy"}, "ef")}
+{"key": A12({"k39": 39})}
+{"key": B12(24, {"b": 2}, "ef")}
+{"key": A13(5)}
+{"key": B13(26, none, "ef")}
+{"key": A14("stu")}
+{"key": B15(28, 7, "ef")}
+{"key": A16(["bxy", "cx"])}
+{"key": B17(30, Pt(x: -4, name: "st!"), "ef")}
+{"key": A17(Pt(x: 2, name: "nm"))}
+{"key": B18(32, (2, "st."), "ef")}
+{"key": A19(Word("inner"))}
+{"key": B19(34, Numbers([1, 2]), "ef")}
+{"key": A19(Word("set!"))}
+parameter
+B0(0, 7, "ef")
+A1(255)
+B2(2, -21, "ef")
+A3(false)
+B4(4, 3.0, "ef")
+A5(0.75)
+B6(6, "abc", "ef")
+A6("newab")
+B6(8, "plain!?", "ef")
+A6("cu")
+B6(10, "z", "ef")
+A7([11, 2, 3])
+B7(12, [3, 2, 1], "ef")
+A7([9, 2, 1])
+B7(14, [3], "ef")
+A7([8, 10])
+B8(16, [1, 77, 255], "ef")
+A9(["abc", "de"])
+B9(18, ["xy"], "ef")
+A9(["clast", "ab"])
+B10(20, [[3], [4, 5]], "ef")
+A11({1: "abc"})
+B11(22, {2: "zy"}, "ef")
+A12({"k39": 39})
+B12(24, {"b": 2}, "ef")
+A13(5)
+B13(26, none, "ef")
+A14("stu")
+B15(28, 7, "ef")
+A16(["bxy", "cx"])
+B17(30, Pt(x: -4, name: "st!"), "ef")
+A17(Pt(x: 2, name: "nm"))
+B18(32, (2, "st."), "ef")
+A19(Word("inner"))
+B19(34, Numbers([1, 2]), "ef")
+A19(Word("set!"))

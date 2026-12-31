@@ -1,0 +1,16 @@
+# Used by the test `modules`.
+use lib_tools
+rec Square(side: f64)
+kind Shape
+  Round(f64)
+  Flat(Square)
+const CORNERS = 4
+fun area(s: Shape) f64
+  pick s
+    Round(r): ret 3.0 * r * r
+    Flat(q): ret square(q.side)
+fun describe(s: Shape) str = "area {area(s)}"
+fun grow(s!: Square, by: f64): s.side += by
+fun hidden() str = "from shapes"
+fun both[T](a, b: T) (T, T) = (copy a, copy b)
+say "the statements of a used file do not run"

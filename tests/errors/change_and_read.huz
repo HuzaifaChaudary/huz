@@ -1,0 +1,4 @@
+fun f(a!: [int], b: [int]): a.push(b.len)
+xs := [1]
+f(xs!, xs)
+# error: 3: xs is changed through one argument and used through another

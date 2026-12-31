@@ -1,0 +1,4 @@
+xs := [1]
+x := xs.pop()
+say x + 1
+# error: 3: one side of + may be none; unwrap it with 'or', 'if x := ...' or must(...)

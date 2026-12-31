@@ -1,0 +1,27 @@
+9
+2.5
+none
+("a", 1)
+true
+false
+true
+false
+[5]
+["xy"]
+[[1]]
+["a", "a", "b", "b"]
+b2
+Stack(items: ["a1", "b2"])
+b2
+a1
+?
+Stack(items: [1, 2, 3])
+Pair(first: 1, second: "one")
+Pair(first: "one", second: 1)
+one
+[1, 2, 5, 8, 9]
+["a", "c", "m", "x"]
+13
+not a number: zz
+4
+qrs

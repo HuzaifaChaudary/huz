@@ -1,0 +1,2 @@
+check 1
+# error: 1: bool is needed here, but this is int

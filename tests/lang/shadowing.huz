@@ -1,0 +1,52 @@
+# A new variable may reuse a name; it hides the outer one until its block ends.
+x := 1
+if true
+  x := "inner"
+  say x
+say x
+for x in 0..2: put "{x} "
+say x
+x := 2.5
+say x
+if x > 1.0
+  x := x + 1.0
+  x += 1.0
+  say x
+say x
+xs := [1, 2]
+for x in xs
+  x := x * 10
+  put "{x} "
+say ""
+while true
+  x := [x]
+  x.push(3.5)
+  say x
+  break
+say x
+s := "a" + "b"
+s := s.len
+say s
+t := "c" + "d"
+if t.len == 2
+  t := t + "e"
+  say t
+say t
+fun f(n: int) int
+  n := n + 1
+  n += 1
+  ret n
+say f(1)
+len := 3
+say len
+say "abc".len + len
+i := 10
+ys := [i * 2 for i in 0..3]
+say ys
+say i
+pick i
+  10
+    i := 7
+    say i
+  _: say "no"
+say i

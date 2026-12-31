@@ -1,0 +1,99 @@
+# T? holds a T or none. Every way to look inside.
+fun half(n: int) int?
+  if n % 2 != 0: ret none
+  ret n / 2
+fun name_of(n: int) str?
+  if n == 1: ret "one"
+  if n == 2: ret "t" + "wo"
+  ret none
+fun try_half(n: int) int
+  v := half(n) else ret -1
+  ret v * 100
+fun first_long(xs: [str]) str?
+  for x in xs
+    if x.len > 3: ret copy x
+  ret none
+fun count(src!: [int]) int?
+  if src.len == 0: ret none
+  ret src.pop()
+
+say half(4)
+say half(5)
+say half(4) or 0
+say half(5) or 0
+say name_of(1)
+say name_of(2)
+say name_of(3)
+say name_of(2) or "?"
+say name_of(3) or "?"
+say try_half(6)
+say try_half(7)
+if v := half(10): say v
+if v := half(11): say v
+else: say "odd"
+if v := half(11): say v
+elif w := half(12): say w
+else: say "odd"
+if s := name_of(2): say s + "!"
+xs := [1, 2, 3]
+while x := count(xs!): put "{x} "
+say xs.len
+say must(half(8))
+say half(4) == none
+say half(5) == none
+say half(4) != none
+say half(4) == 2
+say half(4) == half(4)
+say half(4) == half(6)
+say half(5) == half(7)
+say name_of(2) == "two"
+say name_of(3) == "two"
+a: int? = none
+say a
+a = 5
+say a
+a = none
+say a == none
+b: str? = "x"
+b = name_of(2)
+say b
+if t := b: say t.len
+b = none
+say b
+c: [int]? = none
+say c
+c = [1, 2]
+if l := c: say l.len
+if l! := c: l.push(3)
+say c
+say first_long(["ab", "abcd", "abcde"]) or "none"
+say first_long(["ab"]) or "none"
+d: (int, str)? = (1, "z")
+say d
+if p := d: say p.1
+e: f64? = 2.5
+say e or 0.0
+g: bool? = false
+say g
+say g or true
+say g == none
+h: u8? = 200
+say h
+rec Box(w: int, tag: str?, kids: [int]?)
+r := Box(1, none, none)
+say r
+r.tag = "q" + "r"
+r.kids = [4]
+say r
+if t := r.tag: say t
+if k! := r.kids: k.push(5)
+say r.kids
+r.tag = none
+say r
+say r.tag == none
+opts: [str?] = [none, "a"]
+opts.push("b" + "c")
+opts[0] = "new" + "er"
+opts[1] = none
+say opts
+for q in opts: say q or "-"

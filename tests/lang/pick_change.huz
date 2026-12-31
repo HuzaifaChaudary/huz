@@ -1,0 +1,49 @@
+# pick with x! changes the payload in place.
+kind Value
+  Int(int)
+  Text(str)
+  Items([int])
+  Map({str: int})
+  Pair(a: str, b: [str])
+  Deep(^Value)
+  Maybe(str?)
+fun grow(v!: Value)
+  pick v
+    Int(n!): n += 1
+    Text(s!)
+      s += "!"
+      s.push('?')
+    Items(xs!)
+      xs.push(xs.len)
+      xs[0] = 100
+    Map(m!)
+      m["k"] += 5
+      m["new"] = 1
+    Pair(a!, b!)
+      a = "changed" + a
+      b.push(copy a)
+    Deep(d!): grow(d.it!)
+    Maybe(o!): o = "some" + "thing"
+vs := [Int(1), Text("a" + "b"), Items([1, 2]), Map({"k": 1}), Pair("p" + "q", ["r"]), Deep(box Text("deep" + "er")), Maybe(none)]
+for v! in vs: grow(v!)
+say vs
+for v! in vs: grow(v!)
+say vs[0]
+say vs[1]
+say vs[2]
+say vs[4]
+say vs[5]
+say vs[6]
+v := Text("x" + "y")
+grow(v!)
+say v
+pick v
+  Text(s!): s = "new" + "er"
+  _: say "no"
+say v
+pick v
+  Text(s!)
+    s.clear()
+    s += "end"
+  _: say "no"
+say v

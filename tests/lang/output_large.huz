@@ -1,0 +1,14 @@
+# Much output, in small and in large pieces, all in the right order.
+n := 0
+for i in 0..20000
+  put i
+  put " "
+  n += 1
+say ""
+line := "x".repeat(70000)
+say line
+put "a"
+put line
+say "b"
+for i in 0..300: say "0123456789".repeat(i)
+say n

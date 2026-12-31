@@ -1,0 +1,51 @@
+# Ranges that touch the limits of their type.
+big := 9223372036854775807
+for i in big - 2..big: put "{i} "
+say ""
+for i in big - 2..=big: put "{i} "
+say ""
+for i in rev big - 2..=big: put "{i} "
+say ""
+low := -big - 1
+for i in low..low + 2: put "{i} "
+say ""
+for i in rev low..low + 2: put "{i} "
+say ""
+for i in rev low..=low + 2: put "{i} "
+say ""
+for i in big - 5..=big by 3: put "{i} "
+say ""
+for i in low..=big by big: put "{i} "
+say ""
+count := 0
+for i in u8(0)..=255: count += 1
+say count
+lo, hi: u8 = 250, 255
+for i in lo..=hi: put "{i} "
+say ""
+for i in rev lo..=hi: put "{i} "
+say ""
+for i in lo..=hi by 2: put "{i} "
+say ""
+zero: u8 = 0
+for i in zero..=hi by 100: put "{i} "
+say ""
+s1, s2: i8 = -128, 127
+n := 0
+for i in s1..=s2: n += int(i)
+say n
+for i in s1..s2 by 100: put "{i} "
+say ""
+u: u64 = 18446744073709551615
+for i in u - 2..=u: put "{i} "
+say ""
+for i in u - 2..u: put "{i} "
+say ""
+z: u64 = 0
+for i in z..=u by 9223372036854775808: put "{i} "
+say ""
+w: u32 = 4294967295
+for i in w - 1..=w: put "{i} "
+say ""
+for i in 18446744073709551613..18446744073709551615: put "{i} "
+say ""

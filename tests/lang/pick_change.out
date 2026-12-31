@@ -1,0 +1,10 @@
+[Int(2), Text("ab!?"), Items([100, 2, 2]), Map({"k": 6, "new": 1}), Pair(a: "changedpq", b: ["r", "changedpq"]), Deep(Text("deeper!?")), Maybe("something")]
+Int(3)
+Text("ab!?!?")
+Items([100, 2, 2, 3])
+Pair(a: "changedchangedpq", b: ["r", "changedpq", "changedchangedpq"])
+Deep(Text("deeper!?!?"))
+Maybe("something")
+Text("xy!?")
+Text("newer")
+Text("end")

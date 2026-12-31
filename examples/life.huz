@@ -1,0 +1,45 @@
+# Conway's Game of Life on a small torus: huz run life.huz [ROUNDS]
+const W = 24
+const H = 10
+
+rec World
+  cells: [bool]
+
+fun at(w: World, x, y: int) int = if w.cells[(y + H) % H * W + (x + W) % W] then 1 else 0
+
+fun step(w: World) World
+  next := [false: W * H]
+  for y in 0..H
+    for x in 0..W
+      n := 0
+      for dy in -1..=1
+        for dx in -1..=1
+          if dx != 0 or dy != 0: n += w.at(x + dx, y + dy)
+      next[y * W + x] = n == 3 or n == 2 and w.at(x, y) == 1
+  ret World(next)
+
+fun show(w: World)
+  for y in 0..H
+    line := ""
+    for x in 0..W: line += if w.at(x, y) == 1 then "#" else "."
+    say line
+
+fun glider() World
+  w := World([false: W * H])
+  for p in [(1, 0), (2, 1), (0, 2), (1, 2), (2, 2)]
+    x, y := p
+    w.cells[y * W + x] = true
+  ret w
+
+fun main()
+  rounds := 8
+  for a in args(): rounds = a.to_int() or rounds
+  w := glider()
+  for _ in 0..rounds: w = step(w)
+  show(w)
+
+test "a glider keeps its five cells and moves by one after four steps"
+  w := glider()
+  for _ in 0..4: w = step(w)
+  check [c for c in w.cells if c].len == 5
+  check w.at(2, 1) == 1 and w.at(3, 2) == 1

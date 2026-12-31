@@ -1,0 +1,33 @@
+# Binary trees: build perfect trees bottom up with one heap allocation per node, count their
+# nodes by walking them, and free them node by node.
+const DEPTH = 16
+const MIN_DEPTH = 4
+
+rec Node
+  left: ^Node?
+  right: ^Node?
+
+fun build(depth: int) ^Node
+  if depth == 0: ret box Node(none, none)
+  ret box Node(build(depth - 1), build(depth - 1))
+
+fun count(n: Node) int
+  c := 1
+  if l := n.left: c += count(l.it)
+  if r := n.right: c += count(r.it)
+  ret c
+
+fun stretch() int
+  t := build(DEPTH + 1)
+  ret count(t.it)
+
+say "stretch tree of depth {DEPTH + 1}: {stretch()}"
+long_lived := build(DEPTH)
+for depth in MIN_DEPTH..=DEPTH by 2
+  trees := 1 << (DEPTH - depth + MIN_DEPTH)
+  nodes := 0
+  for _ in 0..trees
+    t := build(depth)
+    nodes += count(t.it)
+  say "{trees} trees of depth {depth}: {nodes}"
+say "long lived tree of depth {DEPTH}: {count(long_lived.it)}"

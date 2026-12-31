@@ -1,0 +1,3 @@
+xs := [1]
+xs.psuh(2)
+# error: 2: [int] has no method psuh, and there is no function with that name

@@ -1,0 +1,83 @@
+# A calculator: huz run calc.huz "2 * (3 + 4) - 1". Shows recursive kinds, boxes and optionals.
+kind Expr
+  Num(f64)
+  Neg(^Expr)
+  Bin(op: u8, left: ^Expr, right: ^Expr)
+
+rec Reader
+  text: str
+  at: int = 0
+
+fun skip(r!: Reader)
+  while r.at < r.text.len and r.text[r.at] == ' ': r.at += 1
+
+fun peek(r!: Reader) u8
+  skip(r!)
+  ret if r.at < r.text.len then r.text[r.at] else 0
+
+fun strength(op: u8) int = pick op
+  '+' | '-': 1
+  '*' | '/': 2
+  _: 0
+
+fun atom(r!: Reader) Expr?
+  c := peek(r!)
+  if c == '-'
+    r.at += 1
+    e := atom(r!) else ret none
+    ret Neg(box e)
+  if c == '('
+    r.at += 1
+    e := expr(r!, 1) else ret none
+    if peek(r!) != ')': ret none
+    r.at += 1
+    ret e
+  from := r.at
+  while r.at < r.text.len and (r.text[r.at] in '0'..='9' or r.text[r.at] == '.'): r.at += 1
+  value := r.text[from..r.at].to_f64() else ret none
+  ret Num(value)
+
+# Reads operators at least as strong as `least`.
+fun expr(r!: Reader, least: int) Expr?
+  left := atom(r!) else ret none
+  while strength(peek(r!)) >= least
+    op := peek(r!)
+    r.at += 1
+    right := expr(r!, strength(op) + 1) else ret none
+    left = Bin(op, box left, box right)
+  ret left
+
+fun value(e: Expr) f64
+  pick e
+    Num(x): ret x
+    Neg(x): ret -value(x.it)
+    Bin(op, a, b)
+      x, y := value(a.it), value(b.it)
+      ret pick op
+        '+': x + y
+        '-': x - y
+        '*': x * y
+        _: x / y
+
+fun calc(text: str) f64?
+  r := Reader(copy text)
+  e := expr(r!, 1) else ret none
+  if peek(r!) != 0: ret none
+  ret value(e)
+
+fun main() int
+  for text in args()
+    if v := calc(text): say "{text} = {v}"
+    else
+      say "{text} makes no sense"
+      ret 1
+  ret 0
+
+test "strength and order"
+  check calc("2 * (3 + 4) - 1") == 13.0
+  check calc("10 - 4 - 3") == 3.0
+  check calc("-2 * -(1 + 1)") == 4.0
+test "nonsense"
+  check calc("2 +") == none
+  check calc("(1") == none
+  check calc("1 2") == none

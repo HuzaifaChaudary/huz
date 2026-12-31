@@ -1,0 +1,70 @@
+# Loops whose checks are made once, before the first round. The results are those of the plain loops.
+fun turned(n: int) [int]
+  xs := [i for i in 0..n]
+  lo, hi := 0, n - 1
+  while lo < hi
+    xs[lo], xs[hi] = xs[hi], xs[lo]
+    lo += 1
+    hi -= 1
+  say "{n}: {lo} {hi}"
+  ret xs
+for n in 0..13
+  say turned(n)
+say turned(100).sum()
+
+# With <=, by a method, on texts, on a part of the list.
+words := ["a", "b", "c", "d", "e", "f"]
+i, j := 1, 5
+while i <= j
+  words.swap(i, j)
+  j -= 1
+  i += 1
+say "{words} {i} {j}"
+
+# Unsigned ends that meet at 0 would pass below it.
+fun unsigned(n: u64) str
+  xs := [u64(k) for k in 0..int(n) + 1]
+  a, b := u64(0), n
+  while a <= b
+    xs[a], xs[b] = xs[b], xs[a]
+    a += 1
+    b -= 1
+  ret "{xs} {a} {b}"
+say unsigned(3)
+say unsigned(2)
+
+# Other steps, other conditions, leaving early.
+xs := [k * k for k in 0..20]
+k := 0
+out := ""
+while k < xs.len and xs[k] < 200
+  out += "{xs[k]} "
+  k += 3
+say "{out}{k}"
+k = 19
+while k >= 0
+  if xs[k] == 49: break
+  xs[k] = -1
+  k -= 1
+say "{xs} {k}"
+p, q := 0, 19
+while p < q
+  xs[p] = xs[q] + 1
+  p += 2
+  q -= 3
+say "{xs} {p} {q}"
+
+# The variables of the loop may be used in any way inside.
+s := 0
+k = 0
+while k <= 9
+  s += k * xs[k]
+  k += 1
+say "{s} {k}"
+
+# Short copies.
+a := [u8(k) for k in 0..40]
+b: [u8] = [0: 40]
+for k in 3..14: b[k] = a[k]
+for k in 20..21: b[k] = a[k]
+say b

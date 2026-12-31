@@ -1,0 +1,29 @@
+# Joins random pairs of N things into groups: union by size, with paths halved on the way.
+const N = 3000000
+
+fun lcg(x: u64) u64 = x *% 6364136223846793005 +% 1442695040888963407
+
+fun root(parent!: [u32], start: u32) u32
+  i := start
+  while parent[int(i)] != i
+    parent[int(i)] = parent[int(parent[int(i)])]
+    i = parent[int(i)]
+  ret i
+
+parent := [u32(i) for i in 0..N]
+size: [u32] = [1: N]
+groups := N
+x: u64 = 42
+for _ in 0..N
+  x = lcg(x)
+  a := root(parent!, u32((x >> 32) % 3000000))
+  x = lcg(x)
+  b := root(parent!, u32((x >> 32) % 3000000))
+  if a == b: continue
+  if size[int(a)] < size[int(b)]: a, b = b, a
+  parent[int(b)] = a
+  size[int(a)] += size[int(b)]
+  groups -= 1
+largest: u32 = 0
+for s in size: largest = max(largest, s)
+say "unionfind {N}: groups {groups} largest {largest}"

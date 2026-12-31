@@ -1,0 +1,63 @@
+# Every way to write a value down.
+say 42
+say 1_000_000
+say 0xff
+say 0xFF_ff
+say 0b1010
+say 0b1111_0000
+say 0o17
+say 0o777
+say -5
+say 9223372036854775807
+say -9223372036854775808
+say 18446744073709551615
+say 0xffff_ffff_ffff_ffff
+say 0x8000000000000000
+say 3.5
+say 1.0
+say 100.0
+say 1e3
+say 2.5e2
+say 25e-1
+say 1_000.5
+say 1E2
+say 'a'
+say 'a' + 1
+say ' '
+say '\n'
+say '\t'
+say '\r'
+say '\0'
+say '\\'
+say '\''
+say '"'
+say '{'
+say "text"
+say ""
+say true
+say false
+say [1, 2, 3]
+say {"a": 1}
+say (1, "x")
+say [1.5, 2]
+say [true, false]
+say ["a", "b",]
+say (1, 2.5, true, "s", 'c')
+x: u8 = 200
+y: f64 = 3
+z: f32 = 0.5
+w: u64 = 0xffffffffffffffff
+v: i8 = -128
+say "{x} {y} {z} {w} {v}"
+xs: [int] = []
+m: {str: int} = {}
+o: int? = none
+say "{xs} {m} {o}"
+long := [
+  1, 2,
+  3,
+]
+say long.len
+sum := (1 +
+  2)
+say sum

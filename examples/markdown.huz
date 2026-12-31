@@ -1,0 +1,99 @@
+# Turns Markdown into a web page: huz run markdown.huz notes.md > notes.html
+# It knows headings, lists, quotes, code blocks, paragraphs, **bold**, *italic*, `code` and [links](address).
+fun escape(s: str) str
+  out := ""
+  for c in s
+    pick c
+      '<': out += "&lt;"
+      '>': out += "&gt;"
+      '&': out += "&amp;"
+      '"': out += "&quot;"
+      _: out.push(c)
+  ret out
+
+# The text between `mark` at the start of s and the next `mark`. A mark before a space is only a character.
+fun between(s, mark: str) str?
+  if not s.starts(mark) or s[mark.len..].starts(" "): ret none
+  end := s[mark.len..].find(mark) or 0
+  ret if end == 0 then none else copy s[mark.len..mark.len + end]
+
+fun link(s: str) (str, str, int)? # name, address, length
+  if not s.starts("["): ret none
+  middle := s.find("](") else ret none
+  end := s[middle..].find(")") else ret none
+  ret (copy s[1..middle], copy s[middle + 2..middle + end], middle + end + 1)
+
+fun inline_(s: str) str
+  out := ""
+  at := 0
+  while at < s.len
+    rest := s[at..]
+    if t := between(rest, "`")
+      out += "<code>{escape(t)}</code>"
+      at += t.len + 2
+    elif t := between(rest, "**")
+      out += "<strong>{inline_(t)}</strong>"
+      at += t.len + 4
+    elif t := between(rest, "*")
+      out += "<em>{inline_(t)}</em>"
+      at += t.len + 2
+    elif l := link(rest)
+      out += "<a href=\"{escape(l.1)}\">{inline_(l.0)}</a>"
+      at += l.2
+    else
+      out += escape(rest[0..1])
+      at += 1
+  ret out
+
+rec Page
+  html: str = ""
+  open: str = "" # the block that the next line may continue: p, ul, blockquote or pre
+
+fun enter(p!: Page, name: str)
+  if p.open == name: ret
+  if p.open != "": p.html += "</{p.open}>\n"
+  if name != "": p.html += "<{name}>"
+  p.open = copy name
+
+fun line(p!: Page, s: str)
+  level := 0
+  while level < s.len and s[level] == '#': level += 1
+  if p.open == "pre"
+    if s.starts("```"): enter(p!, "")
+    else: p.html += "{escape(s)}\n"
+  elif s.starts("```"): enter(p!, "pre")
+  elif level in 1..=6 and s[level..].starts(" ")
+    enter(p!, "")
+    p.html += "<h{level}>{inline_(s[level + 1..])}</h{level}>\n"
+  elif s.starts("- ")
+    enter(p!, "ul")
+    p.html += "<li>{inline_(s[2..])}</li>"
+  elif s.starts("> ")
+    enter(p!, "blockquote")
+    p.html += "{inline_(s[2..])} "
+  elif s.trim() == "": enter(p!, "")
+  else
+    if p.open == "p": p.html.push('\n')
+    enter(p!, "p")
+    p.html += inline_(s)
+
+fun convert(text: str) str
+  p := Page()
+  for l in text.lines(): line(p!, l)
+  enter(p!, "")
+  ret copy p.html
+
+fun main() int
+  a := args()
+  text := if a.len > 0 then read(a[0]) or "" else input()
+  say "<!doctype html>\n<meta charset=\"utf-8\">\n<style>body \{ font: 17px/1.6 system-ui; max-width: 42em; margin: 3em auto \}</style>"
+  put convert(text)
+  ret 0
+
+test "blocks"
+  check convert("# Hi\n\none\ntwo\n\n- a\n- b\n") == "<h1>Hi</h1>\n<p>one\ntwo</p>\n<ul><li>a</li><li>b</li></ul>\n"
+  check convert("```\nif a < b\n```") == "<pre>if a &lt; b\n</pre>\n"
+test "inside a line"
+  check inline_("a **b `x`** *c* `<d>`") == "a <strong>b <code>x</code></strong> <em>c</em> <code>&lt;d&gt;</code>"
+  check inline_("see [huz](https://example.org/?a=1&b=2).") == "see <a href=\"https://example.org/?a=1&amp;b=2\">huz</a>."
+  check inline_("2 * 3 ** 4") == "2 * 3 ** 4"

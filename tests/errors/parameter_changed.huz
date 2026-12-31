@@ -1,0 +1,4 @@
+fun f(xs: [int]): xs.push(1)
+xs := [1]
+f(xs)
+# error: 1: xs is read-only here; declare the parameter as xs! to change it

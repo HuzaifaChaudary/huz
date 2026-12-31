@@ -1,0 +1,29 @@
+# args, input, read, write.
+say args()[..2]
+say args().len
+text := input()
+say text.len
+for i, line in text.lines(): put "{i}[{line}]"
+say ""
+sum := 0
+for line in text.lines()
+  if n := line.to_int(): sum += n
+say sum
+say input().len # everything was taken already
+path := args()[2]
+say write(path, "first\nsecond\0third\n")
+back := read(path) else panic("the file is there")
+say back == "first\nsecond\0third\n"
+say back.lines().len
+say write(path, "")
+say read(path)
+say (read(path) or "gone").len
+say read("no/such/file")
+say write("no/such/folder/file", "x")
+say read(path + ".missing") == none
+big := "0123456789".repeat(100000)
+say write(path, big)
+if b := read(path): say "{b.len} {b == big}"
+bytes := (read(path) or "").bytes()
+say bytes.len
+say write(path, "")

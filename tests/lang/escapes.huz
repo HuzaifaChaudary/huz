@@ -1,0 +1,19 @@
+# Escapes, braces and quotes in text.
+say "a\nb"
+say "tab\there"
+say "quote \" and \' and backslash \\"
+say "braces \{x\} and {1 + 1}"
+say "\x41\x42\x7a"
+say "nul:\0:".len
+say "\r".len
+say "{"nested"}"
+say "{"a" + "{1}{"b"}"}"
+say "{'}'} {'{'} {'"'}"
+x := 5
+say "{x}{x}{x + 1}"
+say "{if x > 3 then "big" else "small"}"
+say "{ {"k": 1} }"
+say "{[1, 2][0]}"
+say "# no comment"
+say "a # b" # a comment
+say "caf\xc3\xa9"

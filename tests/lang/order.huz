@@ -1,0 +1,53 @@
+# The order of compound values: the first difference decides.
+rec Point(x, y: int)
+rec Wide(a, b, c, d, e, f, g: int)
+rec Chain(v: int, next: ^Chain?)
+rec Named(name: str, at: Point, tags: [str], size: f64?)
+
+# Every pair of xs, which has to be given in order and without equal values.
+fun ascending[T](xs: [T]) bool
+  for i, a in xs
+    for j, b in xs
+      if (a < b) != (i < j) or (a <= b) != (i <= j): ret false
+      if (a > b) != (i > j) or (a >= b) != (i >= j): ret false
+      if (a == b) != (i == j): ret false
+  ret true
+
+check ascending([false, true])
+check ascending([(1, "b", false), (1, "b", true), (1, "ba", false), (2, "", false)])
+check ascending([Point(-1, 5), Point(0, -2), Point(0, 3), Point(4, 0)])
+check ascending([Wide(1, 2, 3, 4, 5, 6, 7), Wide(1, 2, 3, 4, 5, 6, 8), Wide(1, 2, 3, 4, 5, 7, 0), Wide(2, 0, 0, 0, 0, 0, 0)])
+none_int: int? = none
+check ascending([none_int, -5, 0, 9])
+none_text: str? = none
+check ascending([none_text, "", "a", "ab"])
+empty: [int] = []
+check ascending([empty, [0], [0, 0], [0, 1], [1], [1, -1]])
+check ascending([[(1, "x")], [(1, "x"), (0, "")], [(1, "y")], [(2, "")]])
+bytes: [[u8]] = [[], [0], [1, 200], [1, 201], [200]]
+check ascending(bytes)
+big: [(u64, int)] = [(0, 1), (9223372036854775808, 0), (18446744073709551615, 0)]
+check ascending(big)
+floats := [(-1.5, 0), (0.0, 1), (0.0, 2), (3.25, -1)]
+check ascending(floats)
+check (0.0, 1) < (-0.0, 2)
+end: ^Chain? = none
+one := Chain(1, copy end)
+two := Chain(1, box Chain(0, copy end))
+three := Chain(1, box Chain(2, box Chain(-7, copy end)))
+four := Chain(3, copy end)
+check ascending([copy one, copy two, copy three, copy four])
+names: [Named] = [Named("a", Point(1, 1), [], none), Named("a", Point(1, 1), [], 0.5), Named("a", Point(1, 1), ["t"], none), Named("a", Point(1, 2), [], none), Named("b", Point(0, 0), [], none)]
+check ascending(names)
+
+# sorting by a key: a list of (key, value)
+ages := {"ann": 31, "bob": 27, "cy": 31, "di": 5}
+order := [(-age, copy name) for name, age in ages]
+order.sort()
+for o in order
+  say "{o.1} {-o.0}"
+
+flags := [true, false, true, false]
+flags.sort()
+say flags
+if (1, 2) < (1, 3) and not ("b", 1) < ("a", 2): say "ok"

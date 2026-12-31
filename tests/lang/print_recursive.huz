@@ -1,0 +1,17 @@
+# Values of recursive types have a text form too.
+rec Node
+  value: int
+  next: ^Node? = none
+kind Expr
+  Num(int)
+  Add(^Expr, ^Expr)
+  Call(name: str, args: [Expr])
+n := Node(1, box Node(2, box Node(3)))
+say n
+s := "{n}!"
+say s
+e := Add(box Num(1), box Call("f", [Num(2), Add(box Num(3), box Num(4))]))
+say e
+long: ^Node? = none
+for i in 0..10: long = box Node(i, long)
+say long

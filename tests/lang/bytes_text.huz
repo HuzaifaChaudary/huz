@@ -1,0 +1,37 @@
+# valid, hex and unhex, on text and on lists of bytes
+fun shown(xs: [u8]?) str
+  got := xs else ret "none"
+  ret "{got}"
+
+for t in ["", "plain", "caf\xC3\xA9", "\xE2\x82\xAC", "\xF0\x9F\x98\x80", "\xC3", "\xC0\xAF", "\xED\xA0\x80", "\xF4\x90\x80\x80", "a\x80"]
+  say "{t.len} {t.valid()} {t.bytes().valid()} {t.hex()} {t.bytes().hex() == t.hex()}"
+
+for t in ["", "00", "ff10", "FfAa", "0", "0g", "g0", "123", " 1", "deadBEEF"]
+  say "{t} {shown(t.unhex())} {shown(t.bytes().unhex())}"
+
+# every length, and a wrong digit at every place
+data: [u8] = []
+wrong := 0
+for n in 0..100
+  h := data.hex()
+  back := h.unhex() or [1]
+  if back != data or h.len != 2 * n: say "bad {n}"
+  up := h.upper().unhex() or [1]
+  if up != data: say "bad upper {n}"
+  for i in 0..h.len
+    broken := copy h
+    broken = broken[..i] + "x" + broken[i + 1..]
+    if none == broken.unhex(): wrong += 1
+  data.push(u8(n * 37 % 256))
+say wrong
+
+long := "0123456789abcdef".repeat(20)
+for n in 0..long.len
+  if not long[..n].valid(): say "bad {n}"
+  if (long[..n] + "\xFF").valid(): say "bad {n}"
+  if (long[..n] + "\xC3").valid(): say "bad {n}"
+  if not (long[..n] + "\xC3\xA9").valid(): say "bad {n}"
+rec Box(t: str)
+b := Box("6869")
+say "{must(b.t.unhex()).valid()} {must(b.t.unhex())}"
+say (b.t + "0").unhex() == none

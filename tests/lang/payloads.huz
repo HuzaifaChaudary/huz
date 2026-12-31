@@ -1,0 +1,2416 @@
+# Values inside a kind changed in place, wherever the kind lives. (Written by a script.)
+rec Pt(x: int, name: str)
+kind Inner
+  Nothing
+  Word(str)
+  Numbers([int])
+kind K
+  Other
+  A0(int)
+  B0(int, int, str)
+  A1(u8)
+  B1(int, u8, str)
+  A2(i16)
+  B2(int, i16, str)
+  A3(bool)
+  B3(int, bool, str)
+  A4(f64)
+  B4(int, f64, str)
+  A5(f32)
+  B5(int, f32, str)
+  A6(str)
+  B6(int, str, str)
+  A7([int])
+  B7(int, [int], str)
+  A8([u8])
+  B8(int, [u8], str)
+  A9([str])
+  B9(int, [str], str)
+  A10([[int]])
+  B10(int, [[int]], str)
+  A11({int: str})
+  B11(int, {int: str}, str)
+  A12({str: int})
+  B12(int, {str: int}, str)
+  A13(int?)
+  B13(int, int?, str)
+  A14(str?)
+  B14(int, str?, str)
+  A15(^int)
+  B15(int, ^int, str)
+  A16(^[str])
+  B16(int, ^[str], str)
+  A17(Pt)
+  B17(int, Pt, str)
+  A18((int, str))
+  B18(int, (int, str), str)
+  A19(Inner)
+  B19(int, Inner, str)
+rec Holder(name: str, k: K, after: int)
+fun variable_()
+  say "variable"
+  p: K = B0(0, 5, "e" + "f")
+  pick p
+    B0(a, v!, c!)
+      v += 2
+    _: say "wrong"
+  say p
+  p = A1(250)
+  pick p
+    A1(v!)
+      v += 5
+    _: say "wrong"
+  say p
+  p = B2(2, -7, "e" + "f")
+  pick p
+    B2(a, v!, c!)
+      v *= 3
+    _: say "wrong"
+  say p
+  p = A3(true)
+  pick p
+    A3(v!)
+      v = not v
+    _: say "wrong"
+  say p
+  p = B4(4, 1.5, "e" + "f")
+  pick p
+    B4(a, v!, c!)
+      v *= 2.0
+    _: say "wrong"
+  say p
+  p = A5(0.25)
+  pick p
+    A5(v!)
+      v += 0.5
+    _: say "wrong"
+  say p
+  p = B6(6, "a" + "b", "e" + "f")
+  pick p
+    B6(a, v!, c!)
+      v += "c"
+    _: say "wrong"
+  say p
+  p = A6("a" + "b")
+  pick p
+    A6(v!)
+      v = "new" + v
+    _: say "wrong"
+  say p
+  p = B6(8, "plain", "e" + "f")
+  pick p
+    B6(a, v!, c!)
+      v.push('!')
+      v.push('?')
+    _: say "wrong"
+  say p
+  p = A6("cut" + "me")
+  pick p
+    A6(v!)
+      v.truncate(3)
+      v.pop()
+    _: say "wrong"
+  say p
+  p = B6(10, "gone" + "!", "e" + "f")
+  pick p
+    B6(a, v!, c!)
+      v.clear()
+      v += "z"
+    _: say "wrong"
+  say p
+  p = A7([1])
+  pick p
+    A7(v!)
+      v.push(2)
+      v.push(3)
+      v[0] += 10
+    _: say "wrong"
+  say p
+  p = B7(12, [3, 1, 2], "e" + "f")
+  pick p
+    B7(a, v!, c!)
+      v.sort()
+      v.swap(0, 2)
+    _: say "wrong"
+  say p
+  p = A7([3, 1, 2])
+  pick p
+    A7(v!)
+      v.reverse()
+      v.pop()
+      v.insert(0, 9)
+    _: say "wrong"
+  say p
+  p = B7(14, [3, 1, 2], "e" + "f")
+  pick p
+    B7(a, v!, c!)
+      v.remove(1)
+      v.truncate(1)
+    _: say "wrong"
+  say p
+  p = A7([3])
+  pick p
+    A7(v!)
+      v = [4, 5]
+      for x! in v: x *= 2
+    _: say "wrong"
+  say p
+  p = B8(16, [1, 2], "e" + "f")
+  pick p
+    B8(a, v!, c!)
+      v[1] = 77
+      v.push(255)
+    _: say "wrong"
+  say p
+  p = A9(["a" + "b"])
+  pick p
+    A9(v!)
+      v[0] += "c"
+      v.push("d" + "e")
+    _: say "wrong"
+  say p
+  p = B9(18, ["a" + "b", "c"], "e" + "f")
+  pick p
+    B9(a, v!, c!)
+      v[1] = "x" + "y"
+      v.remove(0)
+    _: say "wrong"
+  say p
+  p = A9(["a" + "b", "c"])
+  pick p
+    A9(v!)
+      if y! := v.last(): y += "last"
+      v.swap(0, 1)
+    _: say "wrong"
+  say p
+  p = B10(20, [[1], []], "e" + "f")
+  pick p
+    B10(a, v!, c!)
+      v[1].push(4)
+      v[1].push(5)
+      v[0][0] = 3
+    _: say "wrong"
+  say p
+  p = A11({1: "a" + "b"})
+  pick p
+    A11(v!)
+      v[1] += "c"
+      v.remove(2)
+    _: say "wrong"
+  say p
+  p = B11(22, {1: "a" + "b"}, "e" + "f")
+  pick p
+    B11(a, v!, c!)
+      v[2] = "z" + "y"
+      v.remove(1)
+    _: say "wrong"
+  say p
+  p = A12({})
+  pick p
+    A12(v!)
+      for i in 0..40: v["k{i}"] += i
+      for i in 0..39: v.remove("k{i}")
+    _: say "wrong"
+  say p
+  p = B12(24, {"a": 1}, "e" + "f")
+  pick p
+    B12(a, v!, c!)
+      v.clear()
+      v["b"] += 2
+    _: say "wrong"
+  say p
+  p = A13(4)
+  pick p
+    A13(v!)
+      if y! := v: y += 1
+    _: say "wrong"
+  say p
+  p = B13(26, 4, "e" + "f")
+  pick p
+    B13(a, v!, c!)
+      v = none
+    _: say "wrong"
+  say p
+  p = A14(none)
+  pick p
+    A14(v!)
+      v = "s" + "t"
+      if y! := v: y += "u"
+    _: say "wrong"
+  say p
+  p = B15(28, box 3, "e" + "f")
+  pick p
+    B15(a, v!, c!)
+      v.it += 4
+    _: say "wrong"
+  say p
+  p = A16(box ["b" + "x"])
+  pick p
+    A16(v!)
+      v.push("c" + "x")
+      v[0] += "y"
+    _: say "wrong"
+  say p
+  p = B17(30, Pt(1, "s" + "t"), "e" + "f")
+  pick p
+    B17(a, v!, c!)
+      v.x -= 5
+      v.name += "!"
+    _: say "wrong"
+  say p
+  p = A17(Pt(1, "s" + "t"))
+  pick p
+    A17(v!)
+      v = Pt(2, "n" + "m")
+    _: say "wrong"
+  say p
+  p = B18(32, (1, "s" + "t"), "e" + "f")
+  pick p
+    B18(a, v!, c!)
+      v.0 += 1
+      v.1 += "."
+    _: say "wrong"
+  say p
+  p = A19(Word("i" + "n"))
+  pick p
+    A19(v!)
+      pick v
+        Word(z!): z += "ner"
+        _: say "no"
+    _: say "wrong"
+  say p
+  p = B19(34, Numbers([1]), "e" + "f")
+  pick p
+    B19(a, v!, c!)
+      pick v
+        Numbers(z!): z.push(2)
+        _: say "no"
+    _: say "wrong"
+  say p
+  p = A19(Nothing)
+  pick p
+    A19(v!)
+      v = Word("set" + "!")
+    _: say "wrong"
+  say p
+fun element_()
+  say "element"
+  p: [K] = [Other, B0(0, 5, "e" + "f"), Other]
+  pick p[1]
+    B0(a, v!, c!)
+      v += 2
+    _: say "wrong"
+  say p
+  p = [Other, A1(250), Other]
+  pick p[1]
+    A1(v!)
+      v += 5
+    _: say "wrong"
+  say p
+  p = [Other, B2(2, -7, "e" + "f"), Other]
+  pick p[1]
+    B2(a, v!, c!)
+      v *= 3
+    _: say "wrong"
+  say p
+  p = [Other, A3(true), Other]
+  pick p[1]
+    A3(v!)
+      v = not v
+    _: say "wrong"
+  say p
+  p = [Other, B4(4, 1.5, "e" + "f"), Other]
+  pick p[1]
+    B4(a, v!, c!)
+      v *= 2.0
+    _: say "wrong"
+  say p
+  p = [Other, A5(0.25), Other]
+  pick p[1]
+    A5(v!)
+      v += 0.5
+    _: say "wrong"
+  say p
+  p = [Other, B6(6, "a" + "b", "e" + "f"), Other]
+  pick p[1]
+    B6(a, v!, c!)
+      v += "c"
+    _: say "wrong"
+  say p
+  p = [Other, A6("a" + "b"), Other]
+  pick p[1]
+    A6(v!)
+      v = "new" + v
+    _: say "wrong"
+  say p
+  p = [Other, B6(8, "plain", "e" + "f"), Other]
+  pick p[1]
+    B6(a, v!, c!)
+      v.push('!')
+      v.push('?')
+    _: say "wrong"
+  say p
+  p = [Other, A6("cut" + "me"), Other]
+  pick p[1]
+    A6(v!)
+      v.truncate(3)
+      v.pop()
+    _: say "wrong"
+  say p
+  p = [Other, B6(10, "gone" + "!", "e" + "f"), Other]
+  pick p[1]
+    B6(a, v!, c!)
+      v.clear()
+      v += "z"
+    _: say "wrong"
+  say p
+  p = [Other, A7([1]), Other]
+  pick p[1]
+    A7(v!)
+      v.push(2)
+      v.push(3)
+      v[0] += 10
+    _: say "wrong"
+  say p
+  p = [Other, B7(12, [3, 1, 2], "e" + "f"), Other]
+  pick p[1]
+    B7(a, v!, c!)
+      v.sort()
+      v.swap(0, 2)
+    _: say "wrong"
+  say p
+  p = [Other, A7([3, 1, 2]), Other]
+  pick p[1]
+    A7(v!)
+      v.reverse()
+      v.pop()
+      v.insert(0, 9)
+    _: say "wrong"
+  say p
+  p = [Other, B7(14, [3, 1, 2], "e" + "f"), Other]
+  pick p[1]
+    B7(a, v!, c!)
+      v.remove(1)
+      v.truncate(1)
+    _: say "wrong"
+  say p
+  p = [Other, A7([3]), Other]
+  pick p[1]
+    A7(v!)
+      v = [4, 5]
+      for x! in v: x *= 2
+    _: say "wrong"
+  say p
+  p = [Other, B8(16, [1, 2], "e" + "f"), Other]
+  pick p[1]
+    B8(a, v!, c!)
+      v[1] = 77
+      v.push(255)
+    _: say "wrong"
+  say p
+  p = [Other, A9(["a" + "b"]), Other]
+  pick p[1]
+    A9(v!)
+      v[0] += "c"
+      v.push("d" + "e")
+    _: say "wrong"
+  say p
+  p = [Other, B9(18, ["a" + "b", "c"], "e" + "f"), Other]
+  pick p[1]
+    B9(a, v!, c!)
+      v[1] = "x" + "y"
+      v.remove(0)
+    _: say "wrong"
+  say p
+  p = [Other, A9(["a" + "b", "c"]), Other]
+  pick p[1]
+    A9(v!)
+      if y! := v.last(): y += "last"
+      v.swap(0, 1)
+    _: say "wrong"
+  say p
+  p = [Other, B10(20, [[1], []], "e" + "f"), Other]
+  pick p[1]
+    B10(a, v!, c!)
+      v[1].push(4)
+      v[1].push(5)
+      v[0][0] = 3
+    _: say "wrong"
+  say p
+  p = [Other, A11({1: "a" + "b"}), Other]
+  pick p[1]
+    A11(v!)
+      v[1] += "c"
+      v.remove(2)
+    _: say "wrong"
+  say p
+  p = [Other, B11(22, {1: "a" + "b"}, "e" + "f"), Other]
+  pick p[1]
+    B11(a, v!, c!)
+      v[2] = "z" + "y"
+      v.remove(1)
+    _: say "wrong"
+  say p
+  p = [Other, A12({}), Other]
+  pick p[1]
+    A12(v!)
+      for i in 0..40: v["k{i}"] += i
+      for i in 0..39: v.remove("k{i}")
+    _: say "wrong"
+  say p
+  p = [Other, B12(24, {"a": 1}, "e" + "f"), Other]
+  pick p[1]
+    B12(a, v!, c!)
+      v.clear()
+      v["b"] += 2
+    _: say "wrong"
+  say p
+  p = [Other, A13(4), Other]
+  pick p[1]
+    A13(v!)
+      if y! := v: y += 1
+    _: say "wrong"
+  say p
+  p = [Other, B13(26, 4, "e" + "f"), Other]
+  pick p[1]
+    B13(a, v!, c!)
+      v = none
+    _: say "wrong"
+  say p
+  p = [Other, A14(none), Other]
+  pick p[1]
+    A14(v!)
+      v = "s" + "t"
+      if y! := v: y += "u"
+    _: say "wrong"
+  say p
+  p = [Other, B15(28, box 3, "e" + "f"), Other]
+  pick p[1]
+    B15(a, v!, c!)
+      v.it += 4
+    _: say "wrong"
+  say p
+  p = [Other, A16(box ["b" + "x"]), Other]
+  pick p[1]
+    A16(v!)
+      v.push("c" + "x")
+      v[0] += "y"
+    _: say "wrong"
+  say p
+  p = [Other, B17(30, Pt(1, "s" + "t"), "e" + "f"), Other]
+  pick p[1]
+    B17(a, v!, c!)
+      v.x -= 5
+      v.name += "!"
+    _: say "wrong"
+  say p
+  p = [Other, A17(Pt(1, "s" + "t")), Other]
+  pick p[1]
+    A17(v!)
+      v = Pt(2, "n" + "m")
+    _: say "wrong"
+  say p
+  p = [Other, B18(32, (1, "s" + "t"), "e" + "f"), Other]
+  pick p[1]
+    B18(a, v!, c!)
+      v.0 += 1
+      v.1 += "."
+    _: say "wrong"
+  say p
+  p = [Other, A19(Word("i" + "n")), Other]
+  pick p[1]
+    A19(v!)
+      pick v
+        Word(z!): z += "ner"
+        _: say "no"
+    _: say "wrong"
+  say p
+  p = [Other, B19(34, Numbers([1]), "e" + "f"), Other]
+  pick p[1]
+    B19(a, v!, c!)
+      pick v
+        Numbers(z!): z.push(2)
+        _: say "no"
+    _: say "wrong"
+  say p
+  p = [Other, A19(Nothing), Other]
+  pick p[1]
+    A19(v!)
+      v = Word("set" + "!")
+    _: say "wrong"
+  say p
+fun field_()
+  say "field"
+  p := Holder("h", B0(0, 5, "e" + "f"), 9)
+  pick p.k
+    B0(a, v!, c!)
+      v += 2
+    _: say "wrong"
+  say p
+  p = Holder("h", A1(250), 9)
+  pick p.k
+    A1(v!)
+      v += 5
+    _: say "wrong"
+  say p
+  p = Holder("h", B2(2, -7, "e" + "f"), 9)
+  pick p.k
+    B2(a, v!, c!)
+      v *= 3
+    _: say "wrong"
+  say p
+  p = Holder("h", A3(true), 9)
+  pick p.k
+    A3(v!)
+      v = not v
+    _: say "wrong"
+  say p
+  p = Holder("h", B4(4, 1.5, "e" + "f"), 9)
+  pick p.k
+    B4(a, v!, c!)
+      v *= 2.0
+    _: say "wrong"
+  say p
+  p = Holder("h", A5(0.25), 9)
+  pick p.k
+    A5(v!)
+      v += 0.5
+    _: say "wrong"
+  say p
+  p = Holder("h", B6(6, "a" + "b", "e" + "f"), 9)
+  pick p.k
+    B6(a, v!, c!)
+      v += "c"
+    _: say "wrong"
+  say p
+  p = Holder("h", A6("a" + "b"), 9)
+  pick p.k
+    A6(v!)
+      v = "new" + v
+    _: say "wrong"
+  say p
+  p = Holder("h", B6(8, "plain", "e" + "f"), 9)
+  pick p.k
+    B6(a, v!, c!)
+      v.push('!')
+      v.push('?')
+    _: say "wrong"
+  say p
+  p = Holder("h", A6("cut" + "me"), 9)
+  pick p.k
+    A6(v!)
+      v.truncate(3)
+      v.pop()
+    _: say "wrong"
+  say p
+  p = Holder("h", B6(10, "gone" + "!", "e" + "f"), 9)
+  pick p.k
+    B6(a, v!, c!)
+      v.clear()
+      v += "z"
+    _: say "wrong"
+  say p
+  p = Holder("h", A7([1]), 9)
+  pick p.k
+    A7(v!)
+      v.push(2)
+      v.push(3)
+      v[0] += 10
+    _: say "wrong"
+  say p
+  p = Holder("h", B7(12, [3, 1, 2], "e" + "f"), 9)
+  pick p.k
+    B7(a, v!, c!)
+      v.sort()
+      v.swap(0, 2)
+    _: say "wrong"
+  say p
+  p = Holder("h", A7([3, 1, 2]), 9)
+  pick p.k
+    A7(v!)
+      v.reverse()
+      v.pop()
+      v.insert(0, 9)
+    _: say "wrong"
+  say p
+  p = Holder("h", B7(14, [3, 1, 2], "e" + "f"), 9)
+  pick p.k
+    B7(a, v!, c!)
+      v.remove(1)
+      v.truncate(1)
+    _: say "wrong"
+  say p
+  p = Holder("h", A7([3]), 9)
+  pick p.k
+    A7(v!)
+      v = [4, 5]
+      for x! in v: x *= 2
+    _: say "wrong"
+  say p
+  p = Holder("h", B8(16, [1, 2], "e" + "f"), 9)
+  pick p.k
+    B8(a, v!, c!)
+      v[1] = 77
+      v.push(255)
+    _: say "wrong"
+  say p
+  p = Holder("h", A9(["a" + "b"]), 9)
+  pick p.k
+    A9(v!)
+      v[0] += "c"
+      v.push("d" + "e")
+    _: say "wrong"
+  say p
+  p = Holder("h", B9(18, ["a" + "b", "c"], "e" + "f"), 9)
+  pick p.k
+    B9(a, v!, c!)
+      v[1] = "x" + "y"
+      v.remove(0)
+    _: say "wrong"
+  say p
+  p = Holder("h", A9(["a" + "b", "c"]), 9)
+  pick p.k
+    A9(v!)
+      if y! := v.last(): y += "last"
+      v.swap(0, 1)
+    _: say "wrong"
+  say p
+  p = Holder("h", B10(20, [[1], []], "e" + "f"), 9)
+  pick p.k
+    B10(a, v!, c!)
+      v[1].push(4)
+      v[1].push(5)
+      v[0][0] = 3
+    _: say "wrong"
+  say p
+  p = Holder("h", A11({1: "a" + "b"}), 9)
+  pick p.k
+    A11(v!)
+      v[1] += "c"
+      v.remove(2)
+    _: say "wrong"
+  say p
+  p = Holder("h", B11(22, {1: "a" + "b"}, "e" + "f"), 9)
+  pick p.k
+    B11(a, v!, c!)
+      v[2] = "z" + "y"
+      v.remove(1)
+    _: say "wrong"
+  say p
+  p = Holder("h", A12({}), 9)
+  pick p.k
+    A12(v!)
+      for i in 0..40: v["k{i}"] += i
+      for i in 0..39: v.remove("k{i}")
+    _: say "wrong"
+  say p
+  p = Holder("h", B12(24, {"a": 1}, "e" + "f"), 9)
+  pick p.k
+    B12(a, v!, c!)
+      v.clear()
+      v["b"] += 2
+    _: say "wrong"
+  say p
+  p = Holder("h", A13(4), 9)
+  pick p.k
+    A13(v!)
+      if y! := v: y += 1
+    _: say "wrong"
+  say p
+  p = Holder("h", B13(26, 4, "e" + "f"), 9)
+  pick p.k
+    B13(a, v!, c!)
+      v = none
+    _: say "wrong"
+  say p
+  p = Holder("h", A14(none), 9)
+  pick p.k
+    A14(v!)
+      v = "s" + "t"
+      if y! := v: y += "u"
+    _: say "wrong"
+  say p
+  p = Holder("h", B15(28, box 3, "e" + "f"), 9)
+  pick p.k
+    B15(a, v!, c!)
+      v.it += 4
+    _: say "wrong"
+  say p
+  p = Holder("h", A16(box ["b" + "x"]), 9)
+  pick p.k
+    A16(v!)
+      v.push("c" + "x")
+      v[0] += "y"
+    _: say "wrong"
+  say p
+  p = Holder("h", B17(30, Pt(1, "s" + "t"), "e" + "f"), 9)
+  pick p.k
+    B17(a, v!, c!)
+      v.x -= 5
+      v.name += "!"
+    _: say "wrong"
+  say p
+  p = Holder("h", A17(Pt(1, "s" + "t")), 9)
+  pick p.k
+    A17(v!)
+      v = Pt(2, "n" + "m")
+    _: say "wrong"
+  say p
+  p = Holder("h", B18(32, (1, "s" + "t"), "e" + "f"), 9)
+  pick p.k
+    B18(a, v!, c!)
+      v.0 += 1
+      v.1 += "."
+    _: say "wrong"
+  say p
+  p = Holder("h", A19(Word("i" + "n")), 9)
+  pick p.k
+    A19(v!)
+      pick v
+        Word(z!): z += "ner"
+        _: say "no"
+    _: say "wrong"
+  say p
+  p = Holder("h", B19(34, Numbers([1]), "e" + "f"), 9)
+  pick p.k
+    B19(a, v!, c!)
+      pick v
+        Numbers(z!): z.push(2)
+        _: say "no"
+    _: say "wrong"
+  say p
+  p = Holder("h", A19(Nothing), 9)
+  pick p.k
+    A19(v!)
+      v = Word("set" + "!")
+    _: say "wrong"
+  say p
+fun field_of_element_()
+  say "field_of_element"
+  p := [Holder("h", B0(0, 5, "e" + "f"), 9)]
+  pick p[0].k
+    B0(a, v!, c!)
+      v += 2
+    _: say "wrong"
+  say p
+  p = [Holder("h", A1(250), 9)]
+  pick p[0].k
+    A1(v!)
+      v += 5
+    _: say "wrong"
+  say p
+  p = [Holder("h", B2(2, -7, "e" + "f"), 9)]
+  pick p[0].k
+    B2(a, v!, c!)
+      v *= 3
+    _: say "wrong"
+  say p
+  p = [Holder("h", A3(true), 9)]
+  pick p[0].k
+    A3(v!)
+      v = not v
+    _: say "wrong"
+  say p
+  p = [Holder("h", B4(4, 1.5, "e" + "f"), 9)]
+  pick p[0].k
+    B4(a, v!, c!)
+      v *= 2.0
+    _: say "wrong"
+  say p
+  p = [Holder("h", A5(0.25), 9)]
+  pick p[0].k
+    A5(v!)
+      v += 0.5
+    _: say "wrong"
+  say p
+  p = [Holder("h", B6(6, "a" + "b", "e" + "f"), 9)]
+  pick p[0].k
+    B6(a, v!, c!)
+      v += "c"
+    _: say "wrong"
+  say p
+  p = [Holder("h", A6("a" + "b"), 9)]
+  pick p[0].k
+    A6(v!)
+      v = "new" + v
+    _: say "wrong"
+  say p
+  p = [Holder("h", B6(8, "plain", "e" + "f"), 9)]
+  pick p[0].k
+    B6(a, v!, c!)
+      v.push('!')
+      v.push('?')
+    _: say "wrong"
+  say p
+  p = [Holder("h", A6("cut" + "me"), 9)]
+  pick p[0].k
+    A6(v!)
+      v.truncate(3)
+      v.pop()
+    _: say "wrong"
+  say p
+  p = [Holder("h", B6(10, "gone" + "!", "e" + "f"), 9)]
+  pick p[0].k
+    B6(a, v!, c!)
+      v.clear()
+      v += "z"
+    _: say "wrong"
+  say p
+  p = [Holder("h", A7([1]), 9)]
+  pick p[0].k
+    A7(v!)
+      v.push(2)
+      v.push(3)
+      v[0] += 10
+    _: say "wrong"
+  say p
+  p = [Holder("h", B7(12, [3, 1, 2], "e" + "f"), 9)]
+  pick p[0].k
+    B7(a, v!, c!)
+      v.sort()
+      v.swap(0, 2)
+    _: say "wrong"
+  say p
+  p = [Holder("h", A7([3, 1, 2]), 9)]
+  pick p[0].k
+    A7(v!)
+      v.reverse()
+      v.pop()
+      v.insert(0, 9)
+    _: say "wrong"
+  say p
+  p = [Holder("h", B7(14, [3, 1, 2], "e" + "f"), 9)]
+  pick p[0].k
+    B7(a, v!, c!)
+      v.remove(1)
+      v.truncate(1)
+    _: say "wrong"
+  say p
+  p = [Holder("h", A7([3]), 9)]
+  pick p[0].k
+    A7(v!)
+      v = [4, 5]
+      for x! in v: x *= 2
+    _: say "wrong"
+  say p
+  p = [Holder("h", B8(16, [1, 2], "e" + "f"), 9)]
+  pick p[0].k
+    B8(a, v!, c!)
+      v[1] = 77
+      v.push(255)
+    _: say "wrong"
+  say p
+  p = [Holder("h", A9(["a" + "b"]), 9)]
+  pick p[0].k
+    A9(v!)
+      v[0] += "c"
+      v.push("d" + "e")
+    _: say "wrong"
+  say p
+  p = [Holder("h", B9(18, ["a" + "b", "c"], "e" + "f"), 9)]
+  pick p[0].k
+    B9(a, v!, c!)
+      v[1] = "x" + "y"
+      v.remove(0)
+    _: say "wrong"
+  say p
+  p = [Holder("h", A9(["a" + "b", "c"]), 9)]
+  pick p[0].k
+    A9(v!)
+      if y! := v.last(): y += "last"
+      v.swap(0, 1)
+    _: say "wrong"
+  say p
+  p = [Holder("h", B10(20, [[1], []], "e" + "f"), 9)]
+  pick p[0].k
+    B10(a, v!, c!)
+      v[1].push(4)
+      v[1].push(5)
+      v[0][0] = 3
+    _: say "wrong"
+  say p
+  p = [Holder("h", A11({1: "a" + "b"}), 9)]
+  pick p[0].k
+    A11(v!)
+      v[1] += "c"
+      v.remove(2)
+    _: say "wrong"
+  say p
+  p = [Holder("h", B11(22, {1: "a" + "b"}, "e" + "f"), 9)]
+  pick p[0].k
+    B11(a, v!, c!)
+      v[2] = "z" + "y"
+      v.remove(1)
+    _: say "wrong"
+  say p
+  p = [Holder("h", A12({}), 9)]
+  pick p[0].k
+    A12(v!)
+      for i in 0..40: v["k{i}"] += i
+      for i in 0..39: v.remove("k{i}")
+    _: say "wrong"
+  say p
+  p = [Holder("h", B12(24, {"a": 1}, "e" + "f"), 9)]
+  pick p[0].k
+    B12(a, v!, c!)
+      v.clear()
+      v["b"] += 2
+    _: say "wrong"
+  say p
+  p = [Holder("h", A13(4), 9)]
+  pick p[0].k
+    A13(v!)
+      if y! := v: y += 1
+    _: say "wrong"
+  say p
+  p = [Holder("h", B13(26, 4, "e" + "f"), 9)]
+  pick p[0].k
+    B13(a, v!, c!)
+      v = none
+    _: say "wrong"
+  say p
+  p = [Holder("h", A14(none), 9)]
+  pick p[0].k
+    A14(v!)
+      v = "s" + "t"
+      if y! := v: y += "u"
+    _: say "wrong"
+  say p
+  p = [Holder("h", B15(28, box 3, "e" + "f"), 9)]
+  pick p[0].k
+    B15(a, v!, c!)
+      v.it += 4
+    _: say "wrong"
+  say p
+  p = [Holder("h", A16(box ["b" + "x"]), 9)]
+  pick p[0].k
+    A16(v!)
+      v.push("c" + "x")
+      v[0] += "y"
+    _: say "wrong"
+  say p
+  p = [Holder("h", B17(30, Pt(1, "s" + "t"), "e" + "f"), 9)]
+  pick p[0].k
+    B17(a, v!, c!)
+      v.x -= 5
+      v.name += "!"
+    _: say "wrong"
+  say p
+  p = [Holder("h", A17(Pt(1, "s" + "t")), 9)]
+  pick p[0].k
+    A17(v!)
+      v = Pt(2, "n" + "m")
+    _: say "wrong"
+  say p
+  p = [Holder("h", B18(32, (1, "s" + "t"), "e" + "f"), 9)]
+  pick p[0].k
+    B18(a, v!, c!)
+      v.0 += 1
+      v.1 += "."
+    _: say "wrong"
+  say p
+  p = [Holder("h", A19(Word("i" + "n")), 9)]
+  pick p[0].k
+    A19(v!)
+      pick v
+        Word(z!): z += "ner"
+        _: say "no"
+    _: say "wrong"
+  say p
+  p = [Holder("h", B19(34, Numbers([1]), "e" + "f"), 9)]
+  pick p[0].k
+    B19(a, v!, c!)
+      pick v
+        Numbers(z!): z.push(2)
+        _: say "no"
+    _: say "wrong"
+  say p
+  p = [Holder("h", A19(Nothing), 9)]
+  pick p[0].k
+    A19(v!)
+      v = Word("set" + "!")
+    _: say "wrong"
+  say p
+fun boxed_()
+  say "boxed"
+  p: ^K = box B0(0, 5, "e" + "f")
+  pick p
+    B0(a, v!, c!)
+      v += 2
+    _: say "wrong"
+  say p
+  p = box A1(250)
+  pick p
+    A1(v!)
+      v += 5
+    _: say "wrong"
+  say p
+  p = box B2(2, -7, "e" + "f")
+  pick p
+    B2(a, v!, c!)
+      v *= 3
+    _: say "wrong"
+  say p
+  p = box A3(true)
+  pick p
+    A3(v!)
+      v = not v
+    _: say "wrong"
+  say p
+  p = box B4(4, 1.5, "e" + "f")
+  pick p
+    B4(a, v!, c!)
+      v *= 2.0
+    _: say "wrong"
+  say p
+  p = box A5(0.25)
+  pick p
+    A5(v!)
+      v += 0.5
+    _: say "wrong"
+  say p
+  p = box B6(6, "a" + "b", "e" + "f")
+  pick p
+    B6(a, v!, c!)
+      v += "c"
+    _: say "wrong"
+  say p
+  p = box A6("a" + "b")
+  pick p
+    A6(v!)
+      v = "new" + v
+    _: say "wrong"
+  say p
+  p = box B6(8, "plain", "e" + "f")
+  pick p
+    B6(a, v!, c!)
+      v.push('!')
+      v.push('?')
+    _: say "wrong"
+  say p
+  p = box A6("cut" + "me")
+  pick p
+    A6(v!)
+      v.truncate(3)
+      v.pop()
+    _: say "wrong"
+  say p
+  p = box B6(10, "gone" + "!", "e" + "f")
+  pick p
+    B6(a, v!, c!)
+      v.clear()
+      v += "z"
+    _: say "wrong"
+  say p
+  p = box A7([1])
+  pick p
+    A7(v!)
+      v.push(2)
+      v.push(3)
+      v[0] += 10
+    _: say "wrong"
+  say p
+  p = box B7(12, [3, 1, 2], "e" + "f")
+  pick p
+    B7(a, v!, c!)
+      v.sort()
+      v.swap(0, 2)
+    _: say "wrong"
+  say p
+  p = box A7([3, 1, 2])
+  pick p
+    A7(v!)
+      v.reverse()
+      v.pop()
+      v.insert(0, 9)
+    _: say "wrong"
+  say p
+  p = box B7(14, [3, 1, 2], "e" + "f")
+  pick p
+    B7(a, v!, c!)
+      v.remove(1)
+      v.truncate(1)
+    _: say "wrong"
+  say p
+  p = box A7([3])
+  pick p
+    A7(v!)
+      v = [4, 5]
+      for x! in v: x *= 2
+    _: say "wrong"
+  say p
+  p = box B8(16, [1, 2], "e" + "f")
+  pick p
+    B8(a, v!, c!)
+      v[1] = 77
+      v.push(255)
+    _: say "wrong"
+  say p
+  p = box A9(["a" + "b"])
+  pick p
+    A9(v!)
+      v[0] += "c"
+      v.push("d" + "e")
+    _: say "wrong"
+  say p
+  p = box B9(18, ["a" + "b", "c"], "e" + "f")
+  pick p
+    B9(a, v!, c!)
+      v[1] = "x" + "y"
+      v.remove(0)
+    _: say "wrong"
+  say p
+  p = box A9(["a" + "b", "c"])
+  pick p
+    A9(v!)
+      if y! := v.last(): y += "last"
+      v.swap(0, 1)
+    _: say "wrong"
+  say p
+  p = box B10(20, [[1], []], "e" + "f")
+  pick p
+    B10(a, v!, c!)
+      v[1].push(4)
+      v[1].push(5)
+      v[0][0] = 3
+    _: say "wrong"
+  say p
+  p = box A11({1: "a" + "b"})
+  pick p
+    A11(v!)
+      v[1] += "c"
+      v.remove(2)
+    _: say "wrong"
+  say p
+  p = box B11(22, {1: "a" + "b"}, "e" + "f")
+  pick p
+    B11(a, v!, c!)
+      v[2] = "z" + "y"
+      v.remove(1)
+    _: say "wrong"
+  say p
+  p = box A12({})
+  pick p
+    A12(v!)
+      for i in 0..40: v["k{i}"] += i
+      for i in 0..39: v.remove("k{i}")
+    _: say "wrong"
+  say p
+  p = box B12(24, {"a": 1}, "e" + "f")
+  pick p
+    B12(a, v!, c!)
+      v.clear()
+      v["b"] += 2
+    _: say "wrong"
+  say p
+  p = box A13(4)
+  pick p
+    A13(v!)
+      if y! := v: y += 1
+    _: say "wrong"
+  say p
+  p = box B13(26, 4, "e" + "f")
+  pick p
+    B13(a, v!, c!)
+      v = none
+    _: say "wrong"
+  say p
+  p = box A14(none)
+  pick p
+    A14(v!)
+      v = "s" + "t"
+      if y! := v: y += "u"
+    _: say "wrong"
+  say p
+  p = box B15(28, box 3, "e" + "f")
+  pick p
+    B15(a, v!, c!)
+      v.it += 4
+    _: say "wrong"
+  say p
+  p = box A16(box ["b" + "x"])
+  pick p
+    A16(v!)
+      v.push("c" + "x")
+      v[0] += "y"
+    _: say "wrong"
+  say p
+  p = box B17(30, Pt(1, "s" + "t"), "e" + "f")
+  pick p
+    B17(a, v!, c!)
+      v.x -= 5
+      v.name += "!"
+    _: say "wrong"
+  say p
+  p = box A17(Pt(1, "s" + "t"))
+  pick p
+    A17(v!)
+      v = Pt(2, "n" + "m")
+    _: say "wrong"
+  say p
+  p = box B18(32, (1, "s" + "t"), "e" + "f")
+  pick p
+    B18(a, v!, c!)
+      v.0 += 1
+      v.1 += "."
+    _: say "wrong"
+  say p
+  p = box A19(Word("i" + "n"))
+  pick p
+    A19(v!)
+      pick v
+        Word(z!): z += "ner"
+        _: say "no"
+    _: say "wrong"
+  say p
+  p = box B19(34, Numbers([1]), "e" + "f")
+  pick p
+    B19(a, v!, c!)
+      pick v
+        Numbers(z!): z.push(2)
+        _: say "no"
+    _: say "wrong"
+  say p
+  p = box A19(Nothing)
+  pick p
+    A19(v!)
+      v = Word("set" + "!")
+    _: say "wrong"
+  say p
+fun part_()
+  say "part"
+  p := ("t" + "u", B0(0, 5, "e" + "f"))
+  pick p.1
+    B0(a, v!, c!)
+      v += 2
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A1(250))
+  pick p.1
+    A1(v!)
+      v += 5
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B2(2, -7, "e" + "f"))
+  pick p.1
+    B2(a, v!, c!)
+      v *= 3
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A3(true))
+  pick p.1
+    A3(v!)
+      v = not v
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B4(4, 1.5, "e" + "f"))
+  pick p.1
+    B4(a, v!, c!)
+      v *= 2.0
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A5(0.25))
+  pick p.1
+    A5(v!)
+      v += 0.5
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B6(6, "a" + "b", "e" + "f"))
+  pick p.1
+    B6(a, v!, c!)
+      v += "c"
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A6("a" + "b"))
+  pick p.1
+    A6(v!)
+      v = "new" + v
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B6(8, "plain", "e" + "f"))
+  pick p.1
+    B6(a, v!, c!)
+      v.push('!')
+      v.push('?')
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A6("cut" + "me"))
+  pick p.1
+    A6(v!)
+      v.truncate(3)
+      v.pop()
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B6(10, "gone" + "!", "e" + "f"))
+  pick p.1
+    B6(a, v!, c!)
+      v.clear()
+      v += "z"
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A7([1]))
+  pick p.1
+    A7(v!)
+      v.push(2)
+      v.push(3)
+      v[0] += 10
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B7(12, [3, 1, 2], "e" + "f"))
+  pick p.1
+    B7(a, v!, c!)
+      v.sort()
+      v.swap(0, 2)
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A7([3, 1, 2]))
+  pick p.1
+    A7(v!)
+      v.reverse()
+      v.pop()
+      v.insert(0, 9)
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B7(14, [3, 1, 2], "e" + "f"))
+  pick p.1
+    B7(a, v!, c!)
+      v.remove(1)
+      v.truncate(1)
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A7([3]))
+  pick p.1
+    A7(v!)
+      v = [4, 5]
+      for x! in v: x *= 2
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B8(16, [1, 2], "e" + "f"))
+  pick p.1
+    B8(a, v!, c!)
+      v[1] = 77
+      v.push(255)
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A9(["a" + "b"]))
+  pick p.1
+    A9(v!)
+      v[0] += "c"
+      v.push("d" + "e")
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B9(18, ["a" + "b", "c"], "e" + "f"))
+  pick p.1
+    B9(a, v!, c!)
+      v[1] = "x" + "y"
+      v.remove(0)
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A9(["a" + "b", "c"]))
+  pick p.1
+    A9(v!)
+      if y! := v.last(): y += "last"
+      v.swap(0, 1)
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B10(20, [[1], []], "e" + "f"))
+  pick p.1
+    B10(a, v!, c!)
+      v[1].push(4)
+      v[1].push(5)
+      v[0][0] = 3
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A11({1: "a" + "b"}))
+  pick p.1
+    A11(v!)
+      v[1] += "c"
+      v.remove(2)
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B11(22, {1: "a" + "b"}, "e" + "f"))
+  pick p.1
+    B11(a, v!, c!)
+      v[2] = "z" + "y"
+      v.remove(1)
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A12({}))
+  pick p.1
+    A12(v!)
+      for i in 0..40: v["k{i}"] += i
+      for i in 0..39: v.remove("k{i}")
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B12(24, {"a": 1}, "e" + "f"))
+  pick p.1
+    B12(a, v!, c!)
+      v.clear()
+      v["b"] += 2
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A13(4))
+  pick p.1
+    A13(v!)
+      if y! := v: y += 1
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B13(26, 4, "e" + "f"))
+  pick p.1
+    B13(a, v!, c!)
+      v = none
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A14(none))
+  pick p.1
+    A14(v!)
+      v = "s" + "t"
+      if y! := v: y += "u"
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B15(28, box 3, "e" + "f"))
+  pick p.1
+    B15(a, v!, c!)
+      v.it += 4
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A16(box ["b" + "x"]))
+  pick p.1
+    A16(v!)
+      v.push("c" + "x")
+      v[0] += "y"
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B17(30, Pt(1, "s" + "t"), "e" + "f"))
+  pick p.1
+    B17(a, v!, c!)
+      v.x -= 5
+      v.name += "!"
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A17(Pt(1, "s" + "t")))
+  pick p.1
+    A17(v!)
+      v = Pt(2, "n" + "m")
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B18(32, (1, "s" + "t"), "e" + "f"))
+  pick p.1
+    B18(a, v!, c!)
+      v.0 += 1
+      v.1 += "."
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A19(Word("i" + "n")))
+  pick p.1
+    A19(v!)
+      pick v
+        Word(z!): z += "ner"
+        _: say "no"
+    _: say "wrong"
+  say p
+  p = ("t" + "u", B19(34, Numbers([1]), "e" + "f"))
+  pick p.1
+    B19(a, v!, c!)
+      pick v
+        Numbers(z!): z.push(2)
+        _: say "no"
+    _: say "wrong"
+  say p
+  p = ("t" + "u", A19(Nothing))
+  pick p.1
+    A19(v!)
+      v = Word("set" + "!")
+    _: say "wrong"
+  say p
+fun optional_()
+  say "optional"
+  p: K? = B0(0, 5, "e" + "f")
+  if q! := p
+    pick q
+      B0(a, v!, c!)
+        v += 2
+      _: say "wrong"
+  say p
+  p = A1(250)
+  if q! := p
+    pick q
+      A1(v!)
+        v += 5
+      _: say "wrong"
+  say p
+  p = B2(2, -7, "e" + "f")
+  if q! := p
+    pick q
+      B2(a, v!, c!)
+        v *= 3
+      _: say "wrong"
+  say p
+  p = A3(true)
+  if q! := p
+    pick q
+      A3(v!)
+        v = not v
+      _: say "wrong"
+  say p
+  p = B4(4, 1.5, "e" + "f")
+  if q! := p
+    pick q
+      B4(a, v!, c!)
+        v *= 2.0
+      _: say "wrong"
+  say p
+  p = A5(0.25)
+  if q! := p
+    pick q
+      A5(v!)
+        v += 0.5
+      _: say "wrong"
+  say p
+  p = B6(6, "a" + "b", "e" + "f")
+  if q! := p
+    pick q
+      B6(a, v!, c!)
+        v += "c"
+      _: say "wrong"
+  say p
+  p = A6("a" + "b")
+  if q! := p
+    pick q
+      A6(v!)
+        v = "new" + v
+      _: say "wrong"
+  say p
+  p = B6(8, "plain", "e" + "f")
+  if q! := p
+    pick q
+      B6(a, v!, c!)
+        v.push('!')
+        v.push('?')
+      _: say "wrong"
+  say p
+  p = A6("cut" + "me")
+  if q! := p
+    pick q
+      A6(v!)
+        v.truncate(3)
+        v.pop()
+      _: say "wrong"
+  say p
+  p = B6(10, "gone" + "!", "e" + "f")
+  if q! := p
+    pick q
+      B6(a, v!, c!)
+        v.clear()
+        v += "z"
+      _: say "wrong"
+  say p
+  p = A7([1])
+  if q! := p
+    pick q
+      A7(v!)
+        v.push(2)
+        v.push(3)
+        v[0] += 10
+      _: say "wrong"
+  say p
+  p = B7(12, [3, 1, 2], "e" + "f")
+  if q! := p
+    pick q
+      B7(a, v!, c!)
+        v.sort()
+        v.swap(0, 2)
+      _: say "wrong"
+  say p
+  p = A7([3, 1, 2])
+  if q! := p
+    pick q
+      A7(v!)
+        v.reverse()
+        v.pop()
+        v.insert(0, 9)
+      _: say "wrong"
+  say p
+  p = B7(14, [3, 1, 2], "e" + "f")
+  if q! := p
+    pick q
+      B7(a, v!, c!)
+        v.remove(1)
+        v.truncate(1)
+      _: say "wrong"
+  say p
+  p = A7([3])
+  if q! := p
+    pick q
+      A7(v!)
+        v = [4, 5]
+        for x! in v: x *= 2
+      _: say "wrong"
+  say p
+  p = B8(16, [1, 2], "e" + "f")
+  if q! := p
+    pick q
+      B8(a, v!, c!)
+        v[1] = 77
+        v.push(255)
+      _: say "wrong"
+  say p
+  p = A9(["a" + "b"])
+  if q! := p
+    pick q
+      A9(v!)
+        v[0] += "c"
+        v.push("d" + "e")
+      _: say "wrong"
+  say p
+  p = B9(18, ["a" + "b", "c"], "e" + "f")
+  if q! := p
+    pick q
+      B9(a, v!, c!)
+        v[1] = "x" + "y"
+        v.remove(0)
+      _: say "wrong"
+  say p
+  p = A9(["a" + "b", "c"])
+  if q! := p
+    pick q
+      A9(v!)
+        if y! := v.last(): y += "last"
+        v.swap(0, 1)
+      _: say "wrong"
+  say p
+  p = B10(20, [[1], []], "e" + "f")
+  if q! := p
+    pick q
+      B10(a, v!, c!)
+        v[1].push(4)
+        v[1].push(5)
+        v[0][0] = 3
+      _: say "wrong"
+  say p
+  p = A11({1: "a" + "b"})
+  if q! := p
+    pick q
+      A11(v!)
+        v[1] += "c"
+        v.remove(2)
+      _: say "wrong"
+  say p
+  p = B11(22, {1: "a" + "b"}, "e" + "f")
+  if q! := p
+    pick q
+      B11(a, v!, c!)
+        v[2] = "z" + "y"
+        v.remove(1)
+      _: say "wrong"
+  say p
+  p = A12({})
+  if q! := p
+    pick q
+      A12(v!)
+        for i in 0..40: v["k{i}"] += i
+        for i in 0..39: v.remove("k{i}")
+      _: say "wrong"
+  say p
+  p = B12(24, {"a": 1}, "e" + "f")
+  if q! := p
+    pick q
+      B12(a, v!, c!)
+        v.clear()
+        v["b"] += 2
+      _: say "wrong"
+  say p
+  p = A13(4)
+  if q! := p
+    pick q
+      A13(v!)
+        if y! := v: y += 1
+      _: say "wrong"
+  say p
+  p = B13(26, 4, "e" + "f")
+  if q! := p
+    pick q
+      B13(a, v!, c!)
+        v = none
+      _: say "wrong"
+  say p
+  p = A14(none)
+  if q! := p
+    pick q
+      A14(v!)
+        v = "s" + "t"
+        if y! := v: y += "u"
+      _: say "wrong"
+  say p
+  p = B15(28, box 3, "e" + "f")
+  if q! := p
+    pick q
+      B15(a, v!, c!)
+        v.it += 4
+      _: say "wrong"
+  say p
+  p = A16(box ["b" + "x"])
+  if q! := p
+    pick q
+      A16(v!)
+        v.push("c" + "x")
+        v[0] += "y"
+      _: say "wrong"
+  say p
+  p = B17(30, Pt(1, "s" + "t"), "e" + "f")
+  if q! := p
+    pick q
+      B17(a, v!, c!)
+        v.x -= 5
+        v.name += "!"
+      _: say "wrong"
+  say p
+  p = A17(Pt(1, "s" + "t"))
+  if q! := p
+    pick q
+      A17(v!)
+        v = Pt(2, "n" + "m")
+      _: say "wrong"
+  say p
+  p = B18(32, (1, "s" + "t"), "e" + "f")
+  if q! := p
+    pick q
+      B18(a, v!, c!)
+        v.0 += 1
+        v.1 += "."
+      _: say "wrong"
+  say p
+  p = A19(Word("i" + "n"))
+  if q! := p
+    pick q
+      A19(v!)
+        pick v
+          Word(z!): z += "ner"
+          _: say "no"
+      _: say "wrong"
+  say p
+  p = B19(34, Numbers([1]), "e" + "f")
+  if q! := p
+    pick q
+      B19(a, v!, c!)
+        pick v
+          Numbers(z!): z.push(2)
+          _: say "no"
+      _: say "wrong"
+  say p
+  p = A19(Nothing)
+  if q! := p
+    pick q
+      A19(v!)
+        v = Word("set" + "!")
+      _: say "wrong"
+  say p
+fun entry_()
+  say "entry"
+  p: {str: K} = {"key": B0(0, 5, "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B0(a, v!, c!)
+        v += 2
+      _: say "wrong"
+  say p
+  p = {"key": A1(250)}
+  if q! := p["key"]
+    pick q
+      A1(v!)
+        v += 5
+      _: say "wrong"
+  say p
+  p = {"key": B2(2, -7, "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B2(a, v!, c!)
+        v *= 3
+      _: say "wrong"
+  say p
+  p = {"key": A3(true)}
+  if q! := p["key"]
+    pick q
+      A3(v!)
+        v = not v
+      _: say "wrong"
+  say p
+  p = {"key": B4(4, 1.5, "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B4(a, v!, c!)
+        v *= 2.0
+      _: say "wrong"
+  say p
+  p = {"key": A5(0.25)}
+  if q! := p["key"]
+    pick q
+      A5(v!)
+        v += 0.5
+      _: say "wrong"
+  say p
+  p = {"key": B6(6, "a" + "b", "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B6(a, v!, c!)
+        v += "c"
+      _: say "wrong"
+  say p
+  p = {"key": A6("a" + "b")}
+  if q! := p["key"]
+    pick q
+      A6(v!)
+        v = "new" + v
+      _: say "wrong"
+  say p
+  p = {"key": B6(8, "plain", "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B6(a, v!, c!)
+        v.push('!')
+        v.push('?')
+      _: say "wrong"
+  say p
+  p = {"key": A6("cut" + "me")}
+  if q! := p["key"]
+    pick q
+      A6(v!)
+        v.truncate(3)
+        v.pop()
+      _: say "wrong"
+  say p
+  p = {"key": B6(10, "gone" + "!", "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B6(a, v!, c!)
+        v.clear()
+        v += "z"
+      _: say "wrong"
+  say p
+  p = {"key": A7([1])}
+  if q! := p["key"]
+    pick q
+      A7(v!)
+        v.push(2)
+        v.push(3)
+        v[0] += 10
+      _: say "wrong"
+  say p
+  p = {"key": B7(12, [3, 1, 2], "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B7(a, v!, c!)
+        v.sort()
+        v.swap(0, 2)
+      _: say "wrong"
+  say p
+  p = {"key": A7([3, 1, 2])}
+  if q! := p["key"]
+    pick q
+      A7(v!)
+        v.reverse()
+        v.pop()
+        v.insert(0, 9)
+      _: say "wrong"
+  say p
+  p = {"key": B7(14, [3, 1, 2], "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B7(a, v!, c!)
+        v.remove(1)
+        v.truncate(1)
+      _: say "wrong"
+  say p
+  p = {"key": A7([3])}
+  if q! := p["key"]
+    pick q
+      A7(v!)
+        v = [4, 5]
+        for x! in v: x *= 2
+      _: say "wrong"
+  say p
+  p = {"key": B8(16, [1, 2], "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B8(a, v!, c!)
+        v[1] = 77
+        v.push(255)
+      _: say "wrong"
+  say p
+  p = {"key": A9(["a" + "b"])}
+  if q! := p["key"]
+    pick q
+      A9(v!)
+        v[0] += "c"
+        v.push("d" + "e")
+      _: say "wrong"
+  say p
+  p = {"key": B9(18, ["a" + "b", "c"], "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B9(a, v!, c!)
+        v[1] = "x" + "y"
+        v.remove(0)
+      _: say "wrong"
+  say p
+  p = {"key": A9(["a" + "b", "c"])}
+  if q! := p["key"]
+    pick q
+      A9(v!)
+        if y! := v.last(): y += "last"
+        v.swap(0, 1)
+      _: say "wrong"
+  say p
+  p = {"key": B10(20, [[1], []], "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B10(a, v!, c!)
+        v[1].push(4)
+        v[1].push(5)
+        v[0][0] = 3
+      _: say "wrong"
+  say p
+  p = {"key": A11({1: "a" + "b"})}
+  if q! := p["key"]
+    pick q
+      A11(v!)
+        v[1] += "c"
+        v.remove(2)
+      _: say "wrong"
+  say p
+  p = {"key": B11(22, {1: "a" + "b"}, "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B11(a, v!, c!)
+        v[2] = "z" + "y"
+        v.remove(1)
+      _: say "wrong"
+  say p
+  p = {"key": A12({})}
+  if q! := p["key"]
+    pick q
+      A12(v!)
+        for i in 0..40: v["k{i}"] += i
+        for i in 0..39: v.remove("k{i}")
+      _: say "wrong"
+  say p
+  p = {"key": B12(24, {"a": 1}, "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B12(a, v!, c!)
+        v.clear()
+        v["b"] += 2
+      _: say "wrong"
+  say p
+  p = {"key": A13(4)}
+  if q! := p["key"]
+    pick q
+      A13(v!)
+        if y! := v: y += 1
+      _: say "wrong"
+  say p
+  p = {"key": B13(26, 4, "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B13(a, v!, c!)
+        v = none
+      _: say "wrong"
+  say p
+  p = {"key": A14(none)}
+  if q! := p["key"]
+    pick q
+      A14(v!)
+        v = "s" + "t"
+        if y! := v: y += "u"
+      _: say "wrong"
+  say p
+  p = {"key": B15(28, box 3, "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B15(a, v!, c!)
+        v.it += 4
+      _: say "wrong"
+  say p
+  p = {"key": A16(box ["b" + "x"])}
+  if q! := p["key"]
+    pick q
+      A16(v!)
+        v.push("c" + "x")
+        v[0] += "y"
+      _: say "wrong"
+  say p
+  p = {"key": B17(30, Pt(1, "s" + "t"), "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B17(a, v!, c!)
+        v.x -= 5
+        v.name += "!"
+      _: say "wrong"
+  say p
+  p = {"key": A17(Pt(1, "s" + "t"))}
+  if q! := p["key"]
+    pick q
+      A17(v!)
+        v = Pt(2, "n" + "m")
+      _: say "wrong"
+  say p
+  p = {"key": B18(32, (1, "s" + "t"), "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B18(a, v!, c!)
+        v.0 += 1
+        v.1 += "."
+      _: say "wrong"
+  say p
+  p = {"key": A19(Word("i" + "n"))}
+  if q! := p["key"]
+    pick q
+      A19(v!)
+        pick v
+          Word(z!): z += "ner"
+          _: say "no"
+      _: say "wrong"
+  say p
+  p = {"key": B19(34, Numbers([1]), "e" + "f")}
+  if q! := p["key"]
+    pick q
+      B19(a, v!, c!)
+        pick v
+          Numbers(z!): z.push(2)
+          _: say "no"
+      _: say "wrong"
+  say p
+  p = {"key": A19(Nothing)}
+  if q! := p["key"]
+    pick q
+      A19(v!)
+        v = Word("set" + "!")
+      _: say "wrong"
+  say p
+fun parameter_()
+  say "parameter"
+  p: K = B0(0, 5, "e" + "f")
+  parameter0(p!)
+  say p
+  p = A1(250)
+  parameter1(p!)
+  say p
+  p = B2(2, -7, "e" + "f")
+  parameter2(p!)
+  say p
+  p = A3(true)
+  parameter3(p!)
+  say p
+  p = B4(4, 1.5, "e" + "f")
+  parameter4(p!)
+  say p
+  p = A5(0.25)
+  parameter5(p!)
+  say p
+  p = B6(6, "a" + "b", "e" + "f")
+  parameter6(p!)
+  say p
+  p = A6("a" + "b")
+  parameter7(p!)
+  say p
+  p = B6(8, "plain", "e" + "f")
+  parameter8(p!)
+  say p
+  p = A6("cut" + "me")
+  parameter9(p!)
+  say p
+  p = B6(10, "gone" + "!", "e" + "f")
+  parameter10(p!)
+  say p
+  p = A7([1])
+  parameter11(p!)
+  say p
+  p = B7(12, [3, 1, 2], "e" + "f")
+  parameter12(p!)
+  say p
+  p = A7([3, 1, 2])
+  parameter13(p!)
+  say p
+  p = B7(14, [3, 1, 2], "e" + "f")
+  parameter14(p!)
+  say p
+  p = A7([3])
+  parameter15(p!)
+  say p
+  p = B8(16, [1, 2], "e" + "f")
+  parameter16(p!)
+  say p
+  p = A9(["a" + "b"])
+  parameter17(p!)
+  say p
+  p = B9(18, ["a" + "b", "c"], "e" + "f")
+  parameter18(p!)
+  say p
+  p = A9(["a" + "b", "c"])
+  parameter19(p!)
+  say p
+  p = B10(20, [[1], []], "e" + "f")
+  parameter20(p!)
+  say p
+  p = A11({1: "a" + "b"})
+  parameter21(p!)
+  say p
+  p = B11(22, {1: "a" + "b"}, "e" + "f")
+  parameter22(p!)
+  say p
+  p = A12({})
+  parameter23(p!)
+  say p
+  p = B12(24, {"a": 1}, "e" + "f")
+  parameter24(p!)
+  say p
+  p = A13(4)
+  parameter25(p!)
+  say p
+  p = B13(26, 4, "e" + "f")
+  parameter26(p!)
+  say p
+  p = A14(none)
+  parameter27(p!)
+  say p
+  p = B15(28, box 3, "e" + "f")
+  parameter28(p!)
+  say p
+  p = A16(box ["b" + "x"])
+  parameter29(p!)
+  say p
+  p = B17(30, Pt(1, "s" + "t"), "e" + "f")
+  parameter30(p!)
+  say p
+  p = A17(Pt(1, "s" + "t"))
+  parameter31(p!)
+  say p
+  p = B18(32, (1, "s" + "t"), "e" + "f")
+  parameter32(p!)
+  say p
+  p = A19(Word("i" + "n"))
+  parameter33(p!)
+  say p
+  p = B19(34, Numbers([1]), "e" + "f")
+  parameter34(p!)
+  say p
+  p = A19(Nothing)
+  parameter35(p!)
+  say p
+fun parameter0(k!: K)
+  pick k
+    B0(a, v!, c!)
+      v += 2
+    _: say "wrong"
+fun parameter1(k!: K)
+  pick k
+    A1(v!)
+      v += 5
+    _: say "wrong"
+fun parameter2(k!: K)
+  pick k
+    B2(a, v!, c!)
+      v *= 3
+    _: say "wrong"
+fun parameter3(k!: K)
+  pick k
+    A3(v!)
+      v = not v
+    _: say "wrong"
+fun parameter4(k!: K)
+  pick k
+    B4(a, v!, c!)
+      v *= 2.0
+    _: say "wrong"
+fun parameter5(k!: K)
+  pick k
+    A5(v!)
+      v += 0.5
+    _: say "wrong"
+fun parameter6(k!: K)
+  pick k
+    B6(a, v!, c!)
+      v += "c"
+    _: say "wrong"
+fun parameter7(k!: K)
+  pick k
+    A6(v!)
+      v = "new" + v
+    _: say "wrong"
+fun parameter8(k!: K)
+  pick k
+    B6(a, v!, c!)
+      v.push('!')
+      v.push('?')
+    _: say "wrong"
+fun parameter9(k!: K)
+  pick k
+    A6(v!)
+      v.truncate(3)
+      v.pop()
+    _: say "wrong"
+fun parameter10(k!: K)
+  pick k
+    B6(a, v!, c!)
+      v.clear()
+      v += "z"
+    _: say "wrong"
+fun parameter11(k!: K)
+  pick k
+    A7(v!)
+      v.push(2)
+      v.push(3)
+      v[0] += 10
+    _: say "wrong"
+fun parameter12(k!: K)
+  pick k
+    B7(a, v!, c!)
+      v.sort()
+      v.swap(0, 2)
+    _: say "wrong"
+fun parameter13(k!: K)
+  pick k
+    A7(v!)
+      v.reverse()
+      v.pop()
+      v.insert(0, 9)
+    _: say "wrong"
+fun parameter14(k!: K)
+  pick k
+    B7(a, v!, c!)
+      v.remove(1)
+      v.truncate(1)
+    _: say "wrong"
+fun parameter15(k!: K)
+  pick k
+    A7(v!)
+      v = [4, 5]
+      for x! in v: x *= 2
+    _: say "wrong"
+fun parameter16(k!: K)
+  pick k
+    B8(a, v!, c!)
+      v[1] = 77
+      v.push(255)
+    _: say "wrong"
+fun parameter17(k!: K)
+  pick k
+    A9(v!)
+      v[0] += "c"
+      v.push("d" + "e")
+    _: say "wrong"
+fun parameter18(k!: K)
+  pick k
+    B9(a, v!, c!)
+      v[1] = "x" + "y"
+      v.remove(0)
+    _: say "wrong"
+fun parameter19(k!: K)
+  pick k
+    A9(v!)
+      if y! := v.last(): y += "last"
+      v.swap(0, 1)
+    _: say "wrong"
+fun parameter20(k!: K)
+  pick k
+    B10(a, v!, c!)
+      v[1].push(4)
+      v[1].push(5)
+      v[0][0] = 3
+    _: say "wrong"
+fun parameter21(k!: K)
+  pick k
+    A11(v!)
+      v[1] += "c"
+      v.remove(2)
+    _: say "wrong"
+fun parameter22(k!: K)
+  pick k
+    B11(a, v!, c!)
+      v[2] = "z" + "y"
+      v.remove(1)
+    _: say "wrong"
+fun parameter23(k!: K)
+  pick k
+    A12(v!)
+      for i in 0..40: v["k{i}"] += i
+      for i in 0..39: v.remove("k{i}")
+    _: say "wrong"
+fun parameter24(k!: K)
+  pick k
+    B12(a, v!, c!)
+      v.clear()
+      v["b"] += 2
+    _: say "wrong"
+fun parameter25(k!: K)
+  pick k
+    A13(v!)
+      if y! := v: y += 1
+    _: say "wrong"
+fun parameter26(k!: K)
+  pick k
+    B13(a, v!, c!)
+      v = none
+    _: say "wrong"
+fun parameter27(k!: K)
+  pick k
+    A14(v!)
+      v = "s" + "t"
+      if y! := v: y += "u"
+    _: say "wrong"
+fun parameter28(k!: K)
+  pick k
+    B15(a, v!, c!)
+      v.it += 4
+    _: say "wrong"
+fun parameter29(k!: K)
+  pick k
+    A16(v!)
+      v.push("c" + "x")
+      v[0] += "y"
+    _: say "wrong"
+fun parameter30(k!: K)
+  pick k
+    B17(a, v!, c!)
+      v.x -= 5
+      v.name += "!"
+    _: say "wrong"
+fun parameter31(k!: K)
+  pick k
+    A17(v!)
+      v = Pt(2, "n" + "m")
+    _: say "wrong"
+fun parameter32(k!: K)
+  pick k
+    B18(a, v!, c!)
+      v.0 += 1
+      v.1 += "."
+    _: say "wrong"
+fun parameter33(k!: K)
+  pick k
+    A19(v!)
+      pick v
+        Word(z!): z += "ner"
+        _: say "no"
+    _: say "wrong"
+fun parameter34(k!: K)
+  pick k
+    B19(a, v!, c!)
+      pick v
+        Numbers(z!): z.push(2)
+        _: say "no"
+    _: say "wrong"
+fun parameter35(k!: K)
+  pick k
+    A19(v!)
+      v = Word("set" + "!")
+    _: say "wrong"
+variable_()
+element_()
+field_()
+field_of_element_()
+boxed_()
+part_()
+optional_()
+entry_()
+parameter_()

@@ -1,0 +1,47 @@
+# Values that a branch, a case or a result gives away.
+kind J
+  Null
+  Text(str)
+  Pair(a, b: int)
+  Move(from, to: J2, by: u8)
+kind J2: P | Q
+kind Color: Red | Green | Blue
+
+fun f(b: bool) J? = if b then Null else none
+fun g(b: bool) J = if b then Null else Text("x")
+fun h(b: bool, own v: J) J?
+  ret if b then v else none
+fun h2(b: bool, own v: J, own w: J) J
+  ret if b then v else w
+fun name(c: Color) str
+  ret pick c
+    Red: "red"
+    _: "other"
+say f(true)
+say f(false)
+say g(true)
+say g(false)
+say h(true, Text("moved"))
+say h(false, Text("dropped"))
+say h2(false, Text("dropped"), Text("kept"))
+c: str? = if f(true) == none then "x" else none
+say c
+c2: str? = if f(false) == none then "x" else none
+say c2
+t: (int, str)? = (1, "a")
+say t
+l: [int]? = [1, 2]
+say l
+n := 7
+o: int? = -(if n > 3 then n else 15)
+say o
+p: int? = ~n
+say p
+k := if n > 3 then Null else Text("no")
+say k
+e := if n > 3 then Red else Blue
+say e
+say Red.name()
+say name(Blue)
+say Pair(a: 1, b: 2)
+say Move(P, to: Q, by: 3)

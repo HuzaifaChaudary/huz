@@ -1,0 +1,123 @@
+# Reads JSON and prints it nicely indented: huz run json.huz FILE. Without a file, from standard input.
+kind Json
+  Null
+  Bool(bool)
+  Number(str) # as it was written, so that no digit is lost
+  Text(str) # with its escapes
+  List([Json])
+  Object([(str, Json)])
+
+rec Reader
+  text: str
+  at: int = 0
+
+fun peek(r!: Reader) u8 # the next byte that is no space, or 0 at the end
+  while r.at < r.text.len and (r.text[r.at] == ' ' or r.text[r.at] in '\t'..='\r'): r.at += 1
+  ret if r.at < r.text.len then r.text[r.at] else 0
+
+fun take(r!: Reader, c: u8) bool
+  if peek(r!) != c: ret false
+  r.at += 1
+  ret true
+
+fun word(r!: Reader, w: str) bool
+  if not r.text[r.at..].starts(w): ret false
+  r.at += w.len
+  ret true
+
+fun text(r!: Reader) str?
+  if not take(r!, '"'): ret none
+  from := r.at
+  while r.at < r.text.len and r.text[r.at] != '"': r.at += if r.text[r.at] == '\\' then 2 else 1
+  if r.at >= r.text.len: ret none
+  r.at += 1
+  ret copy r.text[from..r.at - 1]
+
+fun number(r!: Reader) Json?
+  from := r.at
+  while r.at < r.text.len and (r.text[r.at] in '0'..='9' or r.text[r.at] in "+-.eE".bytes()): r.at += 1
+  digits := r.text[from..r.at]
+  ret if digits.to_f64() == none then none else Number(copy digits)
+
+fun value(r!: Reader) Json?
+  c := peek(r!)
+  if c == '"'
+    t := text(r!) else ret none
+    ret Text(t)
+  if take(r!, '[')
+    items: [Json] = []
+    if take(r!, ']'): ret List(items)
+    while true
+      v := value(r!) else ret none
+      items.push(v)
+      if take(r!, ']'): ret List(items)
+      if not take(r!, ','): ret none
+  if take(r!, '\{')
+    parts: [(str, Json)] = []
+    if take(r!, '\}'): ret Object(parts)
+    while true
+      name := text(r!) else ret none
+      if not take(r!, ':'): ret none
+      v := value(r!) else ret none
+      parts.push((name, v))
+      if take(r!, '\}'): ret Object(parts)
+      if not take(r!, ','): ret none
+  if word(r!, "null"): ret Null
+  if word(r!, "true"): ret Bool(true)
+  if word(r!, "false"): ret Bool(false)
+  ret number(r!)
+
+fun parse(source: str) Json?
+  r := Reader(copy source)
+  v := value(r!) else ret none
+  ret if peek(r!) == 0 then v else none
+
+fun show(j: Json, out!: str, depth: int)
+  gap := "\n{"  ".repeat(depth)}"
+  pick j
+    Null: out += "null"
+    Bool(b): out += "{b}"
+    Number(n): out += n
+    Text(t): out += "\"{t}\""
+    List(items)
+      out += "["
+      for i, v in items
+        out += if i > 0 then "," else ""
+        out += "{gap}  "
+        show(v, out!, depth + 1)
+      out += if items.len > 0 then "{gap}]" else "]"
+    Object(parts)
+      out += "\{"
+      for i, p in parts
+        out += if i > 0 then "," else ""
+        out += "{gap}  \"{p.0}\": "
+        show(p.1, out!, depth + 1)
+      out += if parts.len > 0 then "{gap}\}" else "\}"
+
+fun complain() int
+  say "this is no JSON"
+  ret 1
+
+fun main() int
+  a := args()
+  source := if a.len > 0 then read(a[0]) or "" else input()
+  j := parse(source) else ret complain()
+  out := ""
+  show(j, out!, 0)
+  say out
+  ret 0
+
+fun tidy(source: str) str
+  j := parse(source) else ret "nonsense"
+  out := ""
+  show(j, out!, 0)
+  ret out
+
+test "values keep their order and their digits"
+  check tidy("\{\"b\":[1,2.50],\"a\":null\}") == "\{\n  \"b\": [\n    1,\n    2.50\n  ],\n  \"a\": null\n\}"
+  check tidy(" [ ] ") == "[]"
+test "nonsense is refused"
+  check tidy("[1,]") == "nonsense"
+  check tidy("\{\"a\" 1\}") == "nonsense"
+  check tidy("[1] 2") == "nonsense"
+  check tidy("\"open") == "nonsense"

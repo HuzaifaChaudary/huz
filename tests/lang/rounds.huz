@@ -1,0 +1,66 @@
+# Loops around one inner loop. An optimised build may run four rounds of the outer one at a time, whatever
+# the sizes are; all values, their order and what a round prints have to stay the same.
+fun spread(a, b: [f64], c!: [f64], n, m: int) int
+  rows := 0
+  for k in 0..n
+    x := a[k]
+    for j in 0..m: c[j] += x * b[k * m + j]
+    rows += 1
+  ret rows
+
+fun times(a, x: [f64], n, m: int) [f64]
+  y := [0.0: n]
+  for i in 0..n
+    s := 0.1
+    for j in 0..m: s += a[i * m + j] * x[j]
+    y[i] = s
+  ret y
+
+fun single(a: [f32], c!: [f32], n, m: int)
+  for k in 0..n
+    x := a[k] * 0.5
+    for j in 0..m: c[j] = c[j] * x + a[j]
+
+fun bytes(c!: [u8], n, m: int) int
+  t := 0
+  for k in 0..n
+    if k == 5: continue
+    for j in 0..m: c[j] = (c[j] *% 3) ^ u8%(k + j)
+    t += k * k
+  ret t
+
+fun backwards(a: [f64], c!: [f64], n, m: int)
+  for k in rev 0..n
+    for j in rev 0..m: c[j] = c[j] * 0.75 + a[k] / f64(j + 1)
+
+fun table(n, m: int)
+  for i in 0..n
+    s, t := 0, 0.0
+    for j in 0..m
+      s += (i + 1) * j
+      t += 0.1 * f64(i + j)
+    say "  {i}: {s} {t}"
+
+fun mix(h: u64, v: u64) u64 = (h ^ v) *% 0x100000001b3
+
+a := [f64(i * 7 % 11) * 0.1 - 0.3 for i in 0..200]
+half := [f32(x) for x in a]
+for n in 0..=9
+  line := "{n}:"
+  for m in [0, 1, 3, 4, 7, 8, 9, 20]
+    h: u64 = 14695981039346656037
+    c := [0.01: 20]
+    check spread(a, a, c!, n, m) == n
+    backwards(a, c!, n, m)
+    for x in c: h = mix(h, bits(x))
+    for y in times(a, c, n, m): h = mix(h, bits(y))
+    d := [f32(0.25): 20]
+    single(half, d!, n, m)
+    for x in d: h = mix(h, bits(f64(x)))
+    e := [u8(9): 20]
+    h = mix(h, u64(bytes(e!, n, m)))
+    for x in e: h = mix(h, u64(x))
+    line += " {h}"
+  say line
+table(6, 5)
+table(9, 2)

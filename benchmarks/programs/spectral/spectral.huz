@@ -1,0 +1,35 @@
+# Spectral norm of the infinite matrix A[i][j] = 1 / ((i+j)(i+j+1)/2 + i + 1), cut to N x N,
+# by 10 rounds of the power method on A^T A.
+const N = 2400
+
+fun denominator(i, j: int) f64 = f64((i + j) * (i + j + 1) / 2 + i + 1)
+
+fun mul_av(v: [f64], out!: [f64])
+  for i in 0..N
+    sum := 0.0
+    for j in 0..N
+      sum += v[j] / denominator(i, j)
+    out[i] = sum
+
+fun mul_atv(v: [f64], out!: [f64])
+  for i in 0..N
+    sum := 0.0
+    for j in 0..N
+      sum += v[j] / denominator(j, i)
+    out[i] = sum
+
+u := [1.0: N]
+v := [0.0: N]
+t := [0.0: N]
+for _ in 0..10
+  mul_av(u, t!)
+  mul_atv(t, v!)
+  mul_av(v, t!)
+  mul_atv(t, u!)
+
+vbv := 0.0
+vv := 0.0
+for i in 0..N
+  vbv += u[i] * v[i]
+  vv += v[i] * v[i]
+say "{sqrt(vbv / vv):.9}"

@@ -1,0 +1,40 @@
+hidden_index: index out of range at loop_traps.huz:7
+hidden_index_in_one_branch: index out of range at loop_traps.huz:13
+item_hides_a_list: index out of range at loop_traps.huz:21
+item_hides_a_list_in_a_comprehension: index out of range at loop_traps.huz:25
+bound_changes: index out of range at loop_traps.huz:33
+list_shrinks: index out of range at loop_traps.huz:38
+list_shrinks_in_a_function: index out of range at loop_traps.huz:43
+a_method_with_a_known_name: index out of range at loop_traps.huz:49
+list_replaced: index out of range at loop_traps.huz:54
+list_moved_on: index out of range at loop_traps.huz:60
+one_too_many: index out of range at loop_traps.huz:65
+starts_below: index out of range at loop_traps.huz:69
+far_index: index out of range at loop_traps.huz:74
+index_overflows: integer overflow at loop_traps.huz:80
+steps_past_the_end: index out of range at loop_traps.huz:84
+small_index: index out of range at loop_traps.huz:89
+while_past_the_end: index out of range at loop_traps.huz:94
+while_with_two_ends: index out of range at loop_traps.huz:100
+while_index_hidden: index out of range at loop_traps.huz:109
+while_counter_overflows: integer overflow at loop_traps.huz:117
+sum_overflows: integer overflow at loop_traps.huz:121
+sum_overflows_downwards: integer overflow at loop_traps.huz:126
+negative_range: integer overflow at loop_traps.huz:130
+sum_of_two: integer overflow at loop_traps.huz:135
+sum_of_large_and_small: integer overflow at loop_traps.huz:141
+sum_of_hidden_name: integer overflow at loop_traps.huz:147
+sum_of_hidden_index: integer overflow at loop_traps.huz:152
+sum_of_hidden_list: integer overflow at loop_traps.huz:158
+sum_of_items: integer overflow at loop_traps.huz:164
+sum_of_items_in_a_comprehension: integer overflow at loop_traps.huz:168
+sum_of_bytes: integer overflow at loop_traps.huz:173
+sum_below_zero: integer overflow at loop_traps.huz:177
+sum_of_u64: integer overflow at loop_traps.huz:181
+large_u64: integer overflow at loop_traps.huz:185
+sum_in_nested_loops: integer overflow at loop_traps.huz:190
+sum_of_conditions: integer overflow at loop_traps.huz:194
+sum_of_choices: integer overflow at loop_traps.huz:198
+sum_of_rests: integer overflow at loop_traps.huz:202
+small_sum: integer overflow at loop_traps.huz:207
+product: integer overflow at loop_traps.huz:211

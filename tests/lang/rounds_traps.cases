@@ -1,0 +1,5 @@
+first_part: index out of range at rounds_traps.huz:5
+inner_loop: index out of range at rounds_traps.huz:11
+last_part: index out of range at rounds_traps.huz:18
+overflow: integer overflow at rounds_traps.huz:25
+division: division by zero at rounds_traps.huz:29

@@ -1,0 +1,45 @@
+# In-place quicksort of u64 values from a 64-bit LCG: middle pivot, Hoare partition over a
+# half-open range, recursion into the smaller side and a loop over the larger one.
+const N = 3000000
+
+fun quicksort(a!: [u64], from, to: int)
+  lo, hi := from, to
+  while hi - lo > 1
+    pivot := a[lo + (hi - lo) / 2]
+    i, j := lo, hi
+    while true
+      # x and y keep the values the scans stopped at, so the swap reads nothing again.
+      x := a[i]
+      while x < pivot
+        i += 1
+        x = a[i]
+      j -= 1
+      y := a[j]
+      while pivot < y
+        j -= 1
+        y = a[j]
+      if i >= j: break
+      a[i] = y
+      a[j] = x
+      i += 1
+    # Now a[lo..i] <= pivot <= a[i..hi], and neither side is empty.
+    if i - lo < hi - i
+      quicksort(a!, lo, i)
+      lo = i
+    else
+      quicksort(a!, i, hi)
+      hi = i
+
+a: [u64] = []
+a.reserve(N)
+x: u64 = 42
+for _ in 0..N
+  x = x *% 6364136223846793005 +% 1442695040888963407
+  a.push(x)
+quicksort(a!, 0, N)
+misplaced := 0
+hash: u64 = 14695981039346656037
+for i in 0..N
+  if i > 0 and a[i - 1] > a[i]: misplaced += 1
+  hash = (hash ^ a[i]) *% 1099511628211
+say "quicksort {N}: misplaced {misplaced} hash {hash}"

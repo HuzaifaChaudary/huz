@@ -1,0 +1,8 @@
+texts are fine
+["", "Zebra", "app", "apple", "apple pie", "fig", "fig", "pear", "äpfel"]
+p0 200
+w0
+[[], [2], [2, 9, 9], [3], [3, 1]]
+[0, 3, 3, 9, 200]
+[(0.5, 9), (2.5, 0), (2.5, 1)]
+[false, true, true]

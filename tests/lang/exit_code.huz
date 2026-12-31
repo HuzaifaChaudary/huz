@@ -1,0 +1,10 @@
+# exit leaves at once, also from inside a function and a loop.
+fun leave(code: int)
+  for i in 0..10
+    if i == 3
+      put "leaving at {i}"
+      exit(code)
+    say i
+xs := ["a", "b"]
+leave(42)
+say "never"

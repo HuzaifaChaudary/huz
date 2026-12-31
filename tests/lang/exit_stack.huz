@@ -1,0 +1,5 @@
+# Endless recursion ends with a message, not with a crash.
+fun down(n: int) int
+  ret down(n + 1) + n
+say "start"
+say down(0)

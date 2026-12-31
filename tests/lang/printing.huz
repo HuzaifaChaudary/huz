@@ -1,0 +1,90 @@
+# say, put and text in quotes, with every kind of value.
+rec Point(x, y: f64)
+rec User(name: str, tags: [str], home: Point?)
+rec Empty()
+kind Shape
+  Circle(f64)
+  Box(w: f64, h: f64)
+  Nothing
+  Group([Shape])
+  Named(name: str, shape: ^Shape)
+kind Color: Red | Green
+say 5
+say -5
+say 'a'
+say 2.5
+say 1e100
+say f32(0.1)
+say true
+say false
+say "text"
+say "a \"quoted\" text"
+say ""
+say [1, 2, 3]
+say [1.5, 2.0]
+say ["a", "b\n"]
+say [true, false]
+e: [int] = []
+say e
+say (1, 2.0, "x", 'c', true)
+say (1,)
+say ((1, 2), [3])
+say {1: "a"}
+say {"k": [1, 2]}
+say Point(1.0, -2.5)
+say User("ada", ["x", "y"], Point(0.0, 1.0))
+say User("bob", [], none)
+say Empty()
+say Circle(1.0)
+say Box(2.0, 3.0)
+say Nothing
+say [Nothing, Circle(0.5)]
+say Group([Nothing, Named("n", box Circle(2.0))])
+say Red
+say [Red, Green]
+o: int? = 7
+n: int? = none
+say o
+say n
+say [o, n]
+s: str? = "in"
+say s
+say [copy s]
+say box 5
+say box [1, 2]
+say (none == o, o)
+put 1
+put " "
+put 2.5
+put " "
+put [1]
+put " "
+put "x"
+put "\n"
+x := 3
+f := 2.0 / 3.0
+say "{x}{x}, {x + 1} and {f} {f:.2} {f:.0} {f:.10}"
+say "{"nested {x} text"} {if x > 2 then "big" else "small"}"
+say "\{x\} {{1: 2}} {[1, 2][0]} {(1, 2)} {Point(1.0, 2.0)}"
+say "{o} {n} {s} {[copy s, none]} {Red} {Circle(1.0)}"
+say "{'a'} {u8(200)} {"abc"[1]} {true and false} {not true}"
+say "{-x} {x * -1} {1 - 2}"
+say "{f64(x):.3} {f32(1.5):.1} {1e20:.1} {-0.5:.0} {1.5:.0} {2.5:.0}"
+t := "start "
+t += "{x} "
+t += "{[x, x]} "
+t += "{Point(0.5, 1.0)}"
+say t
+say t.len
+say "{t[..5]}|{t[6..7]}"
+big := [i for i in 0..100]
+say "{big}".len
+say "{big[98..]} {big[..0]}"
+say "a{x}b{x}c{x}d{x}e{x}f{x}g{x}h{x}i{x}j{x}"
+say str(5) + str(2.5) + str([1]) + str(true)
+say "tab\tend"
+say 'x' + 1
+say "{"x"}"
+rec Generic[T](v: T, list: [T])
+say Generic(1, [2])
+say Generic("a", ["b"])

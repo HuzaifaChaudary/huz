@@ -1,0 +1,19 @@
+40
+0
+3000
+2000
+3000000 1200
+1000
+7
+own short const! long const again b empty
+true
+false
+7 7 long const again changed const! -
+true
+false
+true
+5 1 2 3 4 5
+["brown=1", "dog,=1", "fox=1", "internationalization=2", "jumps=1", "lazy=1", "of=1", "over=1", "quick=1", "the=3"]
+["brown=1", "dog,=1", "fox=1", "jumps=1", "lazy=1", "of=1", "over=1", "quick=1", "the=0"] 3 2
+{"one": 1}
+{"one key that needs a block of its own": [1, 2]}

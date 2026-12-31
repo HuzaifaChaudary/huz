@@ -1,0 +1,33 @@
+# The most frequent words of a file: huz run words.huz FILE [COUNT]. Without a file, of standard input.
+rec Word
+  text: str
+  times: int
+
+fun count_words(text: str) {str: int}
+  counts: {str: int} = {}
+  for line in text.lines()
+    for word in line.split(" ")
+      if word.len > 0: counts[word] += 1
+  ret counts
+
+fun most(counts: {str: int}, n: int) [Word]
+  best: [Word] = []
+  for text, times in counts
+    # Insert into the short sorted list, equal counts by alphabet.
+    i := best.len
+    while i > 0 and (best[i - 1].times < times or best[i - 1].times == times and text < best[i - 1].text): i -= 1
+    if i < n: best.insert(i, Word(copy text, times))
+    if best.len > n: _ := best.pop()
+  ret best
+
+fun main()
+  a := args()
+  text := if a.len > 0 then read(a[0]) or "" else input()
+  n := if a.len > 1 then a[1].to_int() or 10 else 10
+  for w in most(count_words(text), n): say "{w.times} {w.text}"
+
+test "ties are in alphabetical order"
+  best := most(count_words("b a c\nb a d"), 3)
+  check best == [Word("a", 2), Word("b", 2), Word("c", 1)]
+test "blank text has no words"
+  check count_words("  \n\n ").len == 0

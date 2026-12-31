@@ -1,0 +1,95 @@
+# Lists of lists, of text and of records that own memory.
+g := [[0: 4]: 3]
+g[1][2] = 5
+g[2][3] += 7
+say g
+g.push([1])
+g[3].push(2)
+g[0].clear()
+say g
+for row in g: put "{row.len} "
+say ""
+total := 0
+for row in g
+  for v in row: total += v
+say total
+for row! in g: row.push(100)
+say g
+row := g.remove(1)
+say row
+say g.len
+if last := g.pop(): say last
+g[0] = [9, 9]
+say g
+g.insert(1, [8])
+g.insert(0, [])
+say g
+g.reverse()
+say g
+g.swap(0, 3)
+say g
+h := copy g
+h[0].push(1)
+h[0].push(2)
+say h[0]
+say g[0]
+say g == h
+say g[1..3]
+
+words := ["pear", "apple", "fig"]
+words.push("ki" + "wi")
+words.sort()
+say words
+say words.join(", ")
+say words.join("")
+say ["one"].join(", ")
+say words.index("fig") or -1
+say "kiwi" in words
+words[0] += "!"
+words[1].push('?')
+say words
+words[0] = "new " + words[2]
+say words
+w := words.pop() or ""
+say w
+for s! in words: s += "."
+say words
+words.insert(1, "x".repeat(3))
+say words.remove(0)
+say words
+words.truncate(1)
+say words
+words.append(["a", "b" + "c"])
+say words
+words.fill("same" + "!")
+say words
+words.clear()
+say words
+ns: [str] = []
+say ns.join(",").len
+
+rec User
+  name: str
+  tags: [str] = []
+us := [User("ada"), User("bob", ["x" + "y"])]
+us[0].tags.push("new" + "er")
+us[0].name += " l."
+say us
+us.push(copy us[0])
+us[2].tags[0] += "!"
+say us[0].tags
+say us[2].tags
+u := us.remove(0)
+say u.name
+say us
+us[0] = u
+say us
+say us[0] == us[1]
+deep := [[[1, 2], [3]], [[4]]]
+deep[0][1].push(5)
+deep[1].push([6])
+say deep
+flat: [int] = []
+for a in deep
+  for b in a: flat.append(b)
+say flat

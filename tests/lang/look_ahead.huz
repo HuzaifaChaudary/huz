@@ -1,0 +1,228 @@
+# Loops that look things up in a large map may load entries early. That must never change a result.
+fun get(m: {int: int}, k: int) int = m[k] or 0 # not in a loop, so nothing is loaded early
+rec Item(id: int, small: u8, deep: Deep)
+rec Deep(key: i32, k: int)
+
+m: {int: int} = {}
+for i in 0..60000: m[i * 3] = i + 1
+# Keys straight from a list, of every length around the distance.
+for n in [0, 1, 2, 31, 32, 33, 34, 63, 64, 65, 1000]
+  xs := [(i *% 7919) % 200000 for i in 0..n]
+  a, b, c, d := 0, 0, 0, 0
+  for x in xs: a += m[x] or 0
+  for i in 0..xs.len: b += m[xs[i]] or 0
+  for i in rev 0..xs.len: c += m[xs[i]] or 0
+  for x in xs: d += get(m, x)
+  check a == d and b == d and c == d, "a list of {n}"
+say "lists"
+
+# Other lists that end earlier, guarded or left with break.
+short := [3 * i for i in 0..50]
+sum := 0
+for i in 0..100
+  if i < short.len: sum += m[short[i]] or 0
+say sum
+sum = 0
+for i in 0..100
+  if i == 50: break
+  sum += m[short[i]] or 0
+say sum
+sum = 0
+for i in 0..100
+  if i >= 50: continue
+  sum += m[short[i + 0]] or 0
+say sum
+sum = 0
+for i in 0..49: sum += m[short[i + 1]] or 0
+say sum
+sum = 0
+for i in 50..100: sum += m[short[i - 50]] or 0
+say sum
+empty: [int] = []
+for i in 0..100
+  if i < empty.len: sum += m[empty[i]] or 0
+for x in empty: sum += m[x] or 0
+say sum
+index := [(i * 7) % 50 for i in 0..200]
+sum = 0
+for i in 0..200: sum += m[short[index[i]]] or 0
+say sum
+
+# Keys that would divide by zero, overflow or shift too far in a later round.
+sum = 0
+for i in 0..100
+  if i < 60: sum += m[600 / (60 - i)] or 0
+say sum
+sum = 0
+for i in 0..100
+  if i < 60: sum += m[600 % (60 - i)] or 0
+say sum
+sum = 0
+for i in 0..100
+  if i < 12: sum += m[3 << (i * 5)] or 0
+say sum
+sum = 0
+for i in 0..100
+  if i < 50: sum += m[(9223372036854775807 - 50) + i - 9223372036854775700] or 0
+say sum
+sum = 0
+big := 4611686018427387904
+for i in 0..70
+  if i < 2: sum += m[big * i - big * i + 6] or 0
+say sum
+sum = 0
+for i in 0..256
+  if i < 100: sum += m[int(u8(i)) * 3] or 0
+say sum
+sum = 0
+for i in -50..50
+  if i >= 0: sum += m[int(u64(i)) * 3] or 0
+say sum
+
+# Keys that a function computes, also from other functions and in several steps.
+fun twice(x: int) int = 2 * x
+fun steps(x: int, k: int) int
+  h := twice(x) + k
+  h *= 3
+  h = h % 1000
+  y := h - 1
+  ret y + 1
+fun odd(n: int) int
+  if n % 2 == 1: ret 3 * n
+  ret n
+fun chain(n: int) int = if n < 0 then 0 else n * 3
+fun endless(n: int) int
+  if n <= 0: ret 0
+  ret endless(n - 1) + 3
+fun lost(n: int) int
+  check n < 100
+  ret n * 3
+for f in 0..6
+  a, b := 0, 0
+  for i in 0..100
+    pick f
+      0
+        a += m[steps(i, 1)] or 0
+        b += get(m, steps(i, 1))
+      1
+        a += m[odd(i)] or 0
+        b += get(m, odd(i))
+      2
+        a += m[chain(i)] or 0
+        b += get(m, chain(i))
+      3
+        a += m[endless(i)] or 0
+        b += get(m, endless(i))
+      4
+        a += m[lost(i)] or 0
+        b += get(m, lost(i))
+      _
+        k := i * 3
+        j := k + 3
+        a += m[j] or 0
+        b += get(m, i * 3 + 3)
+  check a == b and a > 0, "function {f}"
+  put "{a} "
+say ""
+
+# Names that change in the loop, or are hidden by others.
+k := 0
+sum = 0
+for i in 0..100
+  sum += m[k] or 0
+  k += 3
+say sum
+x := 5
+sum = 0
+for i in 0..100
+  sum += m[x + 1] or 0
+  x := i * 3
+  sum += m[x] or 0
+say sum
+sum = 0
+for i in 0..100
+  i := i * 6
+  sum += m[i] or 0
+say sum
+
+# Fields of the elements.
+items := [Item(i * 3, u8(i % 200), Deep(i32(i) * 6, i * 9)) for i in 0..100]
+a, b, c, d := 0, 0, 0, 0
+for it in items
+  a += m[it.id] or 0
+  b += m[int(it.small) * 3] or 0
+  c += m[int(it.deep.key)] or 0
+  d += m[it.deep.k] or 0
+say (a, b, c, d)
+a = 0
+for i, it in items: a += m[it.id + i * 3] or 0
+for i in 0..items.len: a += m[items[i].deep.k] or 0
+say a
+say [m[x] or 0 for x in short if x < 10]
+
+# Maps that change in the loop, and grow far enough to move.
+c2: {int: int} = {}
+for i in 0..200000: c2[i % 70000] += 1
+say "{c2.len} {c2[0]} {c2[59999]} {c2[60000]} {c2[69999]}"
+for i in 0..70000
+  if i % 2 == 0: c2.remove(i)
+  sum += c2[i] or 0
+say "{c2.len} {sum}"
+fun count(m!: {int: int}, xs: [int])
+  for x in xs: m[x] += 1
+fun total(m: {int: int}, xs: [int]) int
+  t := 0
+  for x in xs
+    v := m[x] else continue
+    t += v
+    if t > 1000000: ret -1
+  ret t
+c2.count([i for i in 0..1000])
+say "{c2.len} {total(c2, [i for i in 0..1000])}"
+
+# Small keys in a table with a lot of room, and loops over small numbers.
+s8: {i8: int} = {}
+s8.reserve(100000)
+for i in -128..128: s8[i8(i)] = i
+u: {u8: int} = {}
+u.reserve(100000)
+for i in 0..256: u[u8(i)] = i
+u32s: {u32: int} = {}
+u32s.reserve(100000)
+for i in 0..256: u32s[u32(i) * 16000000] = i
+u64s: {u64: int} = {}
+u64s.reserve(100000)
+for i in 0..64: u64s[u64(1) << i] = i
+first: i8 = -128
+last: i8 = 127
+a = 0
+for i in first..last: a += s8[i] or 1000
+for i in rev first..last: a += s8[i] or 1000
+for i in first..=last: a += s8[-1 - i] or 1000
+say a
+lo: u8 = 0
+a = 0
+for i in lo..=255: a += u[i] or 1000
+for i in lo..=255: a += u[255 - i] or 1000
+for i in lo..=255: a += u[i / 2 + 1] or 1000
+for i in lo..=255: a += u[~i] or 1000
+for i in lo..=255: a += u[i ^ 0x55] or 1000
+for i in lo..=255: a += u[i & 15 | 16] or 1000
+for i in lo..=255: a += u[i +% 100] or 1000
+for i in lo..=255: a += u[i *% 3] or 1000
+say a
+a = 0
+for i in 0..256: a += u32s[u32(i) * 16000000] or 1000
+for i in 0..256: a += u32s[u32%(i) *% 16000000] or 1000
+for i in 0..64: a += u64s[u64(1) << i] or 1000
+z: u64 = 0
+for i in z..64: a += u64s[1 << i] or 1000
+say a
+
+# Nested loops, both with look-ups.
+sum = 0
+for i in 0..40
+  for j in 0..40
+    sum += m[(i * 40 + j) * 3] or 0
+  sum += m[i * 3] or 0
+say sum

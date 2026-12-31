@@ -1,0 +1,3 @@
+x := 1
+x = "a"
+# error: 2: int is needed here, but this is str

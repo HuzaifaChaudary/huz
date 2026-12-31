@@ -1,0 +1,13 @@
+2
+[Nothing(), Nothing()]
+true
+3
+Nothing()
+true
+true
+Nothing()
+true
+false
+Pair(a: Nothing(), b: 7, c: Nothing())
+Nothing()
+1

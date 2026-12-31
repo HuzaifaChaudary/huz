@@ -1,0 +1,31 @@
+# Mistakes that the compiler can compute only count in code that can run.
+const LEVEL = 0
+const BIG = 300
+n := 0
+if n != 0: say 10 / n
+if LEVEL > 0: say 100 / LEVEL
+if LEVEL > 0 and 100 / LEVEL > 1: say 5
+if LEVEL == 0 or 100 / LEVEL > 1: say "short"
+say if n > 0 then 10 / n else 0
+say if LEVEL == 0 then 1 else 100 % LEVEL
+say LEVEL > 0 and 100 / LEVEL > 1
+say LEVEL == 0 or 100 / LEVEL > 1
+fun share(k: int = 0) int
+  if k == 0: ret 0
+  ret 10 / k
+say share()
+x: u8 = 5
+if x > 10: say x - 10
+if BIG < 256: say u8(BIG)
+say if BIG < 256 then u8(BIG) else 255
+if BIG < 64: say 1 << BIG
+z := 0.0
+if z != 0.0: say int(1.0 / z)
+xs := [1, 2, 3]
+i := 5
+if i < xs.len: say xs[i]
+word := pick LEVEL
+  0: "none"
+  _: "{100 / LEVEL}"
+say word
+say "ok"

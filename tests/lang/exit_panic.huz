@@ -1,0 +1,6 @@
+# panic prints its text with file and line and gives 101.
+fun f(n: int) int
+  if n == 0: panic("no more")
+  ret f(n - 1) + 1
+say "start"
+say f(3)

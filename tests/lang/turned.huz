@@ -1,0 +1,47 @@
+# The parts of a new value may come from the old one, in any order.
+rec R(a: int, b: int)
+rec S(x: str, y: str, n: int)
+rec Pair(l: (int, int), r: (int, int))
+
+t := (1, 2)
+t = (t.1, t.0)
+say t
+three := (1, 2, 3)
+three = (three.2, three.0, three.1)
+say three
+three = (three.1, three.1, three.0)
+say three
+r := R(1, 2)
+r = R(5, r.a)
+say r
+r = R(r.b, r.a)
+say r
+r = R(b: r.a, a: r.b)
+say r
+o: (int, int)? = (3, 4)
+if x! := o: x = (x.1, x.0)
+say o or (0, 0)
+p := Pair((1, 2), (3, 4))
+p = Pair(p.r, p.l)
+say p
+p.l = (p.l.1, p.l.0)
+p = Pair((p.r.1, p.l.0), (p.l.1, p.r.0))
+say p
+a := 1
+b := 2
+a, b = b, a
+say "{a} {b}"
+s := "one"
+u := "two"
+s, u = u, s
+say "{s} {u}"
+v := S("x", "y", 3)
+v = S(copy v.y, copy v.x, v.n + 1)
+say v
+f := (1.5, 2.5)
+for _ in 0..3: f = (f.1, f.0)
+say f
+m: [(int, int)] = [(1, 2), (3, 4)]
+m[0] = (m[0].1, m[0].0)
+m[1] = (m[0].0, m[1].0)
+say m

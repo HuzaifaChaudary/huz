@@ -1,0 +1,47 @@
+23.0
+[Circle(2.0), Box(w: 2.0, h: 3.5), Empty, Box(w: 4.0, h: 1.0)]
+none
+yes
+no
+small 255
+int -5
+real 0.5
+text ab
+items 2 [1, 2]
+pair 7 xy
+maybe -1
+maybe 3
+name ?
+name nm
+deep text inner
+many 2
+kl/mn+o
+paint Blue
+[None, Flag(true), Flag(false), Small(255), Int(-5), Real(0.5), Text("ab"), Items([1, 2]), Pair((7, "xy")), Maybe(none), Maybe(3), Name(none), Name("nm"), Deep(Text("inner")), Many([Int(1), Text("zz")]), Two(a: "kl", b: ["mn", "o"]), Paint(Blue)]
+Red Green Blue Red 
+true
+false
+true
+true
+false
+false
+true
+false
+true
+false
+true
+true
+false
+true
+Blue
+text older
+items 3 [4, 5, 6]
+none
+[Red, Blue, Red]
+[Red, Green, Red]
+true
+false
+1
+Empty
+true
+Items([1, 2])

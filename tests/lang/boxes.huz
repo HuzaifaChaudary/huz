@@ -1,0 +1,73 @@
+# box puts a value into its own memory; fields of the content can be used directly.
+rec Node
+  value: int
+  next: ^Node? = none
+rec Tree
+  key: int
+  left: ^Tree? = none
+  right: ^Tree? = none
+fun insert(t!: ^Tree?, key: int)
+  if n! := t
+    if key < n.key: insert(n.left!, key)
+    elif key > n.key: insert(n.right!, key)
+  else
+    t = box Tree(key)
+fun depth(t: ^Tree?) int
+  n := t else ret 0
+  ret 1 + max(depth(n.left), depth(n.right))
+fun walk(t: ^Tree?, out!: [int])
+  if n := t
+    walk(n.left, out!)
+    out.push(n.key)
+    walk(n.right, out!)
+b := box 5
+say b
+say b.it + 1
+b.it = 7
+say b.it
+b.it += 1
+say b
+s := box ("a" + "b")
+say s
+say s.it.len
+s.it += "c"
+say s.it
+c := copy s
+c.it += "d"
+say s.it
+say c.it
+say s == c
+say copy s == s
+p := box Node(1)
+say p.value
+p.value = 2
+p.next = box Node(3)
+if q := p.next: say q.value
+if q! := p.next: q.value = 30
+if q := p.next: say q.value
+root: ^Tree? = none
+for k in [5, 2, 8, 1, 9, 3, 5, 7]: insert(root!, k)
+say depth(root)
+keys: [int] = []
+walk(root, keys!)
+say keys
+if r := root
+  say r.key
+  if l := r.left: say l.key
+twin := copy root
+insert(twin!, 100)
+say twin == root
+say root == copy root
+say depth(twin)
+bb := box box 3
+say bb.it.it
+say bb
+xs := [box 1, box 2]
+xs[0].it = 10
+xs.push(box 3)
+say xs
+t := 0
+for x in xs: t += x.it
+say t
+moved := root
+say depth(moved)

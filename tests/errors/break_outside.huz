@@ -1,0 +1,2 @@
+break
+# error: 1: break only works inside a loop

@@ -1,0 +1,20 @@
+# Heat spreads over a SIDE x SIDE plate: every inner cell becomes the mean of its four neighbours, STEPS times.
+const SIDE = 1200
+const STEPS = 200
+
+fun step(a: [f64], b!: [f64], n: int)
+  for i in 1..n - 1
+    for j in 1..n - 1
+      b[i * n + j] = 0.25 * (a[(i - 1) * n + j] + a[(i + 1) * n + j] + a[i * n + j - 1] + a[i * n + j + 1])
+
+a := [0.0: SIDE * SIDE]
+for j in 0..SIDE
+  a[j] = 100.0
+  a[j * SIDE] = f64(j % 50)
+b := copy a
+for _ in 0..STEPS
+  step(a, b!, SIDE)
+  swap(a!, b!)
+sum := 0.0
+for v in a: sum += v
+say "jacobi {SIDE} x {STEPS}: sum {sum:.3} middle {a[SIDE * 30 + 30]:.9}"

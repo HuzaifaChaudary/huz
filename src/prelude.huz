@@ -1,0 +1,186 @@
+# The part of the standard library that is written in huz itself. Always available.
+
+fun args_list() [str]
+  xs: [str] = []
+  for i in 0..arg_count_()
+    xs.push(arg_(i))
+  ret xs
+
+fun reverse[T](xs!: [T])
+  i := 0
+  j := xs.len - 1
+  while i < j
+    xs.swap(i, j)
+    i += 1
+    j -= 1
+
+fun fill[T](xs!: [T], v: T)
+  for x! in xs
+    x = copy v
+
+fun append[T](xs!: [T], more: [T])
+  xs.reserve(more.len)
+  for x in more
+    xs.push(copy x)
+
+fun sum[T](xs: [T]) T
+  t := T(0)
+  for x in xs
+    t += x
+  ret t
+
+fun index[T](xs: [T], v: T) int?
+  for i, x in xs
+    if x == v: ret i
+  ret none
+
+fun join(parts: [str], sep: str) str
+  size := parts.len * sep.len
+  for p in parts
+    size += p.len
+  out := ""
+  if size > 0: out.reserve(size + 15) # with that much room, 16 bytes can be copied at once up to the end
+  for i, p in parts
+    if i > 0: out += sep
+    out += p
+  ret out
+
+fun trim(s: str) str
+  a := 0
+  b := s.len
+  while a < b and s[a] <= ' ': a += 1
+  while b > a and s[b - 1] <= ' ': b -= 1
+  ret copy s[a..b]
+
+fun split(s: str, sep: str) [str]
+  out: [str] = []
+  if sep.len == 0
+    out.push(copy s)
+    ret out
+  from := 0
+  while true
+    at := s[from..].find(sep) else break
+    out.push(copy s[from..from + at])
+    from += at + sep.len
+  out.push(copy s[from..])
+  ret out
+
+fun lines(s: str) [str]
+  out: [str] = []
+  from := 0
+  for i, c in s
+    if c == '\n'
+      out.push(copy s[from..i])
+      from = i + 1
+  if from < s.len: out.push(copy s[from..])
+  ret out
+
+fun upper(s: str) str
+  out := ""
+  out.reserve(s.len)
+  for c in s
+    out.push(if c >= 'a' and c <= 'z' then c - 32 else c)
+  ret out
+
+fun lower(s: str) str
+  out := ""
+  out.reserve(s.len)
+  for c in s
+    out.push(if c >= 'A' and c <= 'Z' then c + 32 else c)
+  ret out
+
+fun repeat(s: str, n: int) str
+  out := ""
+  if n > 0: out.reserve(s.len * n)
+  for _ in 0..n
+    out += s
+  ret out
+
+fun keys[K, V](m: {K: V}) [K]
+  out: [K] = []
+  out.reserve(m.len)
+  for k, _ in m
+    out.push(copy k)
+  ret out
+
+fun values[K, V](m: {K: V}) [V]
+  out: [V] = []
+  out.reserve(m.len)
+  for _, v in m
+    out.push(copy v)
+  ret out
+
+# Merge sort: stable, and at most n log n comparisons. Lists of int, u64, f64 and str are sorted by the
+# runtime, lists of other plain values by sort_plain_. Here the values own memory, so they are not
+# copied: this sorts their places, then moves each value once.
+fun sort[T](xs!: [T])
+  at := [i for i in 0..xs.len]
+  spare := [0: xs.len]
+  sort_places_(xs, at!, spare!, 0, xs.len)
+  for i in 0..xs.len # xs[at[i]] belongs to i; every swap brings one value home
+    j := i
+    while at[j] != i
+      next := at[j]
+      xs.swap(j, next)
+      at[j] = j
+      j = next
+    at[j] = j
+
+fun sort_places_[T](xs: [T], at!: [int], spare!: [int], lo: int, hi: int)
+  if hi - lo <= 12
+    for i in lo + 1..hi
+      v := at[i]
+      j := i
+      while j > lo and xs[v] < xs[at[j - 1]]
+        at[j] = at[j - 1]
+        j -= 1
+      at[j] = v
+    ret
+  mid := lo + (hi - lo) / 2
+  sort_places_(xs, at!, spare!, lo, mid)
+  sort_places_(xs, at!, spare!, mid, hi)
+  if not (xs[at[mid]] < xs[at[mid - 1]]): ret
+  for i in lo..mid
+    spare[i] = at[i]
+  i := lo
+  j := mid
+  k := lo
+  while i < mid
+    if j < hi and xs[at[j]] < xs[spare[i]]
+      at[k] = at[j]
+      j += 1
+    else
+      at[k] = spare[i]
+      i += 1
+    k += 1
+
+fun sort_plain_[T](xs!: [T])
+  if xs.len > 1: sort_part_(xs!, 0, xs.len)
+
+fun sort_part_[T](xs!: [T], lo: int, hi: int)
+  if hi - lo <= 16
+    for i in lo + 1..hi
+      j := i
+      while j > lo and xs[j] < xs[j - 1]
+        xs.swap(j, j - 1)
+        j -= 1
+    ret
+  mid := lo + (hi - lo) / 2
+  sort_part_(xs!, lo, mid)
+  sort_part_(xs!, mid, hi)
+  if not (xs[mid] < xs[mid - 1]): ret
+  left: [T] = []
+  left.reserve(mid - lo)
+  for i in lo..mid
+    left.push(copy xs[i])
+  i := 0
+  j := mid
+  k := lo
+  while i < left.len
+    if j < hi and xs[j] < left[i]
+      xs.swap(k, j)
+      j += 1
+    else
+      swap(xs[k]!, left[i]!)
+      i += 1
+    k += 1

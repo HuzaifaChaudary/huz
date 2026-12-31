@@ -1,0 +1,108 @@
+# Parameters in all three forms, defaults, named arguments, methods, recursion.
+fun area(w: f64, h: f64) f64
+  ret w * h
+fun double(x: int) int = 2 * x
+fun hello(name: str): say "hello {name}"
+fun scale(w, h: f64, times: f64 = 2.0) f64 = w * h * times
+fun fact(n: int) int = if n <= 1 then 1 else n * fact(n - 1)
+fun is_even(n: int) bool = if n == 0 then true else is_odd(n - 1)
+fun is_odd(n: int) bool = if n == 0 then false else is_even(n - 1)
+fun total(xs: [int]) int
+  t := 0
+  for x in xs: t += x
+  ret t
+fun add_all(xs!: [int], step: int = 1)
+  for x! in xs: x += step
+fun bump(n!: int, step: int = 1): n += step
+fun take(own xs: [int]) int
+  xs.push(100)
+  ret xs.sum()
+fun make(n: int) [int]
+  out: [int] = []
+  for i in 0..n: out.push(i)
+  ret out
+fun longer(a, b: str) str
+  if a.len >= b.len: ret copy a
+  ret copy b
+fun nothing(): ret
+fun early(n: int)
+  if n > 2
+    say "big"
+    ret
+  say "small"
+rec Counter
+  n: int = 0
+  log: [str] = []
+fun count(c!: Counter, what: str)
+  c.n += 1
+  c.log.push("{c.n}:" + what)
+fun size(c: Counter) int = c.log.len
+fun two(n: int) (int, int) = (n, n + 1)
+inline fun quick(n: int) int = n + 1
+
+say area(2.0, 3.0)
+say double(21)
+hello("bob")
+say scale(1.0, 2.0)
+say scale(1.0, 2.0, times: 3.0)
+say scale(1.0, 2.0, 5.0)
+say scale(h: 1.0, w: 7.0)
+say fact(20)
+say is_even(100)
+say is_odd(100)
+xs := [1, 2, 3]
+say total(xs)
+say xs.total()
+add_all(xs!)
+say xs
+add_all(xs!, 10)
+say xs
+xs.add_all(step: 100)
+say xs
+n := 5
+bump(n!)
+bump(n!, step: 10)
+n.bump()
+say n
+say take(copy xs)
+say xs.len
+say take(xs)
+say take([1])
+say take(make(3))
+say make(4)
+say make(0)
+say total(make(5))
+say make(5).total()
+say longer("ab", "abc")
+say longer(longer("x", "yy"), "z")
+nothing()
+early(1)
+early(3)
+c := Counter()
+count(c!, "a")
+c.count("b" + "c")
+say c
+say size(c)
+say c.size()
+say two(3)
+say two(3).1
+say quick(1)
+say 5.double().double()
+say "a-b".split("-").len
+gs := [[1], [2, 3]]
+gs[1].add_all()
+bump(gs[0][0]!, 41)
+say gs
+say gs[1].total()
+r := Counter(3, ["z"])
+r.log.push("y")
+bump(r.n!)
+say r
+fun deep(n: int) int
+  if n == 0: ret 0
+  ret 1 + deep(n - 1)
+say deep(10000)
+fun many(a, b, c, d, e, f, g, h, i, j, k, l: int) int = a + 2 * b + 3 * c + 4 * d + 5 * e + 6 * f + 7 * g + 8 * h + 9 * i + 10 * j + 11 * k + 12 * l
+say many(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+fun mixed(a: f64, b: int, c: f32, d: u8, e: str, f: bool, g: f64, h, i, j, k, l, m, o: int) str = "{a} {b} {c} {d} {e} {f} {g} {h} {i} {j} {k} {l} {m} {o}"
+say mixed(1.5, 2, 2.5, 3, "four", true, 5.5, 6, 7, 8, 9, 10, 11, 12)

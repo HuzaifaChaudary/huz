@@ -1,0 +1,93 @@
+# Names for the parts of a kind. The cases of K need registers of different types for the same slots, so some parts
+# are converted when they are taken out and some are not. Setting the name must not change the kind; name! must.
+rec R(a: i16?, b: i32, c: (u16, int))
+kind K
+  A(str, R)
+  B([bool], (bool, int, u64))
+  C(R?)
+  D(u16, R)
+  E(f64, int, int)
+  F(int, [int], str)
+fun fresh(i: int) K = pick i
+  0: A("text", R(5, 6, (7, 8)))
+  1: B([true], (true, 11, 12))
+  2: C(R(none, 1, (0, 7)))
+  3: D(21, R(22, 23, (24, 25)))
+  4: E(1.5, 31, 32)
+  _: F(41, [42, 43], "x")
+fun keep(k: K) str # the names are set to something else, all of them or only one field
+  t := ""
+  pick k
+    A(s, r)
+      r.c.1 = 90
+      s = "other"
+      t = "{s} {r}"
+    B(xs, p)
+      p.1 = 91
+      p = (false, p.1 + 1, p.2)
+      t = "{xs} {p}"
+    C(o)
+      o = R(15, 0, (3, 92))
+      t = "{o}"
+    D(n, r)
+      r = R(none, 0, (n, 93))
+      n = 9
+      t = "{n} {r}"
+    E(x, i, j)
+      i += 94
+      j = i
+      t = "{x} {i} {j}"
+    F(n, xs, s)
+      n += 95
+      t = "{n} {xs} {s}"
+  ret t
+fun change(k!: K)
+  pick k
+    A(s!, r!)
+      r.c.1 = 90
+      s = "other"
+    B(xs!, p!)
+      p.1 = 91
+      xs.push(false)
+    C(o!): o = R(15, 0, (3, 92))
+    D(n!, r!)
+      r.b = 93
+      n += 1
+    E(x!, i!, j!)
+      i += 94
+      x = x * 2.0
+      j = i
+    F(n!, xs!, s!)
+      xs.push(n)
+      n += 95
+      s += "y"
+fun main_()
+  for i in 0..6
+    k := fresh(i)
+    say "{i} {k}"
+    if i < 6: say "  {keep(k)}"
+    say "  {k}"
+    pick k # the same again in this function, where k lives in registers
+      A(s, r)
+        r.b = 80
+        say "  {s} {r}"
+      B(xs, p)
+        p.2 = 81
+        say "  {xs} {p}"
+      C(o)
+        n := 5
+        o = R(15, 0, (3, n))
+        say "  {o}"
+      D(n, r)
+        r.c = (n, 83)
+        say "  {n} {r}"
+      E(x, a, b)
+        b = a + 84
+        say "  {x} {a} {b}"
+      F(n, xs, s)
+        n = xs.len
+        say "  {n} {xs} {s}"
+    say "  {k}"
+    change(k!)
+    say "  {k}"
+main_()

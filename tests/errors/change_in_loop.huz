@@ -1,0 +1,3 @@
+xs := ["a"]
+for x in xs: xs.push(copy x)
+# error: 2: xs cannot change here: x still borrows from it

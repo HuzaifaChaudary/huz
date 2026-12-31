@@ -1,0 +1,2 @@
+say "abc
+# error: 1: this string never ends (strings stay on one line)

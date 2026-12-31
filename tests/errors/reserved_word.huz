@@ -1,0 +1,2 @@
+pick := 1
+# error: 1: expected a value, found ':='

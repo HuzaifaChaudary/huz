@@ -1,0 +1,100 @@
+# Text: building, methods, comparison.
+name := "ada"
+name += " l."
+name.push('!')
+say name
+say name.len
+say name[0]
+say name[name.len - 1]
+part := name[0..3]
+say part
+say name[4..]
+say name[..3]
+say name[..]
+say name[3..3].len
+say name[1..=2]
+if name.starts("ada") and "l" in name: say name.len
+say name.ends("!")
+say name.ends("ada l.!?")
+say name.starts("")
+say name.ends("")
+say "" in name
+say "x" in name
+say name.find("l") or -1
+say name.find("zz") or -1
+say name.find("") or -1
+say "abcabc".find("ca") or -1
+say "a,b,,c".split(",")
+say "a--b--".split("--")
+say "abc".split(",")
+say "".split(",")
+say "abc".split("")
+say "one\ntwo\n\nthree".lines()
+say "one\ntwo\n".lines()
+say "".lines()
+say "[{"  \t x y \n ".trim()}]"
+say "".trim()
+say "   ".trim().len
+say "Hello World 1".upper()
+say "Hello World 1".lower()
+say "ab".repeat(3)
+say "ab".repeat(0).len
+say "42".to_int() or 0
+say "-42".to_int() or 0
+say "+7".to_int() or 0
+say "x42".to_int() or -1
+say "".to_int() or -1
+say "-".to_int() or -1
+say "9223372036854775807".to_int() or -1
+say "-9223372036854775808".to_int() or -1
+say "9223372036854775808".to_int() or -1
+say "2.5".to_f64() or 0.0
+say "-1e3".to_f64() or 0.0
+say "abc".to_f64() or 0.0
+say "1.5x".to_f64() or 0.0
+s := "hello"
+say s.pop() or 0
+say s
+s.truncate(2)
+say s
+s.truncate(100)
+say s
+s.clear()
+say s.len
+say s.pop() or 0
+s.reserve(100)
+s += "again"
+say s
+say "abc" < "abd"
+say "abc" < "ab"
+say "ab" < "abc"
+say "abc" == "abc"
+say "abc" != "abc"
+say "Z" < "a"
+say "" < "a"
+say "b" >= "a"
+say "b" > "b"
+say "b" <= "b"
+for c in "hi": put "{c} "
+say ""
+for i, c in "abc": put "{i}{c} "
+say ""
+total := 0
+for b in "abc".bytes(): total += int(b)
+say total
+say "abc".bytes()
+say "abc".bytes().len
+say "héllo".len
+say "héllo"
+t := "x"
+t += "y" + "z" + "{1 + 1}"
+say t
+say t + "!" + t
+t += t
+say t
+t += t[0..2]
+say t
+u := t + ""
+u.push('?')
+say t.len
+say u.len

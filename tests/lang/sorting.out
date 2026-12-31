@@ -1,0 +1,13 @@
+random: 5000 in order, true
+small: 5000 in order, true
+one outlier: 5000 in order, true
+many outliers: 5000 in order, true
+groups: 5000 in order, true
+nearly: 5000 in order, true
+random: 100000 in order, true
+small: 100000 in order, true
+one outlier: 100000 in order, true
+many outliers: 100000 in order, true
+groups: 100000 in order, true
+nearly: 100000 in order, true
+[-inf, -1.0, -0.0, 0.0, 2.5, 7.0, inf, nan]

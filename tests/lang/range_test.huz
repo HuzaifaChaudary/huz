@@ -1,0 +1,17 @@
+# `x in a..b`: what x needed is given back on both ways; literals above the largest int
+fun g(x: ^u8, n: int) int = n
+fun f(n: int) str = if g(box u8(7), n) in 3..5 then "in" else "out"
+fun never(n: int) int
+  ret pick n
+    4: 1
+    8 if g(box u8(7), 7) in 64..1: 2
+    _: 3
+fun loop() int
+  n := 0
+  while g(box u8(1), n) in 0..=9: n += 1
+  ret n
+say "{f(2)} {f(3)} {f(4)} {f(5)} {never(4)} {never(8)} {never(9)} {loop()}"
+
+big := min(u64(9223372036854775808), 100)
+say "{big} {64 < big} {64 in 1..big} {64 < min(u64(9223372036854775808), 100)} {max(u64(9223372036854775808), 5)}"
+say "{64 in 1..min(max(u64(9223372036854775808), 0), 100)} {u64(18446744073709551615) > 3} {u64(18446744073709551615) - 3}"

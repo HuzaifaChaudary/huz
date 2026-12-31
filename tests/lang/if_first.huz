@@ -1,0 +1,10 @@
+# An if at the very top of a function that reads through a box: once the compiler itself crashed here (choose.h).
+fun low(own x: ^int) int
+  x.it = if x.it <= 64 then ~2 | x.it * -10 else -99
+  ret x.it
+fun lower(x!: ^int)
+  x.it = if x.it <= 64 then x.it - 10 else -99
+fun field(p: ^(int, int), n: int) int = if n > 3 and p.it.1 > 2 then p.it.0 else n
+b := box 5
+lower(b!)
+say "{low(box 5)} {low(box 65)} {b} {field(box (7, 3), 4)} {field(box (7, 2), 4)} {field(box (7, 3), 1)}"

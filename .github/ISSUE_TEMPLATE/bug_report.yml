@@ -1,0 +1,39 @@
+name: Something is wrong
+description: A wrong result, a crash, or a message that does not help
+labels: [bug]
+body:
+  - type: textarea
+    id: program
+    attributes:
+      label: The program
+      description: As short as possible
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: happens
+    attributes:
+      label: What happens
+      description: The command you used and everything it printed
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and Mac
+      description: The output of `huz --version` or the commit, and the kind of Mac
+    validations:
+      required: true
+  - type: checkboxes
+    id: optimiser
+    attributes:
+      label: If the result is wrong
+      options:
+        - label: "It is also wrong with `HUZ_NO=all`"

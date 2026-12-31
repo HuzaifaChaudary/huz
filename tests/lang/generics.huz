@@ -1,0 +1,106 @@
+# Functions and types with type parameters.
+fun biggest[T](xs: [T]) T?
+  if xs.len == 0: ret none
+  b := xs[0]
+  for x in xs
+    if x > b: b = x
+  ret b
+fun swap_pair[A, B](a: A, b: B) (B, A) = (copy b, copy a)
+fun contains[T](xs: [T], v: T) bool
+  for x in xs
+    if x == v: ret true
+  ret false
+fun same[T](a, b: T) bool = a == b
+fun wrap[T](own v: T) [T]
+  out: [T] = []
+  out.push(v)
+  ret out
+fun repeat_each[T](xs: [T], n: int) [T]
+  out: [T] = []
+  for x in xs
+    for _ in 0..n: out.push(copy x)
+  ret out
+rec Stack[T]
+  items: [T] = []
+fun put_on[T](s!: Stack[T], own v: T): s.items.push(v)
+fun take_off[T](s!: Stack[T]) T? = s.items.pop()
+fun top[T](s: Stack[T]) T?
+  if v := s.items.last(): ret copy v
+  ret none
+rec Pair[A, B](first: A, second: B)
+fun flip[A, B](p: Pair[A, B]) Pair[B, A] = Pair(copy p.second, copy p.first)
+kind Tree[T]
+  Leaf
+  Node(left: ^Tree[T], value: T, right: ^Tree[T])
+fun add[T](t!: Tree[T], v: T)
+  pick t
+    Node(l!, x, r!)
+      if v < x: add(l.it!, v)
+      else: add(r.it!, v)
+      ret
+    Leaf: _ := 0
+  t = Node(box Leaf, copy v, box Leaf)
+fun list_of[T](t: Tree[T], out!: [T])
+  pick t
+    Leaf: ret
+    Node(l, x, r)
+      list_of(l.it, out!)
+      out.push(copy x)
+      list_of(r.it, out!)
+kind Result[T, E]
+  Ok(T)
+  Bad(E)
+fun parse(s: str) Result[int, str]
+  if n := s.to_int(): ret Ok(n)
+  ret Bad("not a number: " + s)
+
+say biggest([3, 9, 2]) or 0
+say biggest([2.5, 1.5]) or 0.0
+e: [int] = []
+say biggest(e)
+say swap_pair(1, "a")
+say contains(["a", "b"], "b")
+say contains([1, 2], 3)
+say same(1.5, 1.5)
+say same("a", "b")
+say wrap(5)
+say wrap("x" + "y")
+say wrap(wrap(1))
+say repeat_each(["a", "b"], 2)
+s: Stack[str] = Stack()
+s.put_on("a" + "1")
+s.put_on("b" + "2")
+say s.top() or "?"
+say s
+say s.take_off() or "?"
+say s.take_off() or "?"
+say s.take_off() or "?"
+si := Stack([1, 2])
+si.put_on(3)
+say si
+p := Pair(1, "one")
+say p
+say flip(p)
+say p.flip().first
+t: Tree[int] = Leaf
+for v in [5, 2, 8, 1, 9]: add(t!, v)
+out: [int] = []
+list_of(t, out!)
+say out
+ts: Tree[str] = Leaf
+for w in ["m", "c", "x", "a"]: add(ts!, w)
+words: [str] = []
+list_of(ts, words!)
+say words
+for x in ["12", "zz"]
+  pick parse(x)
+    Ok(n): say n + 1
+    Bad(m): say m
+rec Grid[T]
+  w: int
+  cells: [T]
+fun at[T](g: Grid[T], x, y: int) T = copy g.cells[y * g.w + x]
+g := Grid(2, [1, 2, 3, 4])
+say g.at(1, 1)
+gs := Grid(1, ["q" + "r", "s"])
+say gs.at(0, 0) + gs.at(0, 1)

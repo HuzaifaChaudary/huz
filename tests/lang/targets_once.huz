@@ -1,0 +1,31 @@
+# Calls inside an assignment's target run exactly once, and parallel targets are read from left to right.
+fun next(n!: int) int
+  n += 1
+  ret n
+xs := [[1, 2], [3, 4], [5, 6]]
+i := -1
+xs[next(i!)][0] = 9
+say "{xs} {i}"
+xs[next(i!)][1] += 9
+say "{xs} {i}"
+ms: [{str: int}] = [{"a": 1}, {"a": 2}, {"a": 3}, {"a": 4}]
+i = -1
+ms[next(i!)]["a"] = 50
+say "{ms} {i}"
+ms[next(i!)]["b"] += 50
+say "{ms} {i}"
+bs: [^{str: int}] = [box {"a": 1}, box {"a": 2}, box {"a": 3}, box {"a": 4}]
+i = -1
+bs[next(i!)]["a"] = 50
+say "{bs} {i}"
+bs[next(i!)]["a"] += 1
+say "{bs} {i}"
+ss := ["a", "b", "c", "d"]
+i = -1
+ss[next(i!)] += "x"
+ss[next(i!)] = "y"
+ss[next(i!)].push('z')
+say "{ss} {i}"
+i = 0
+ss[i], ss[next(i!)] = "p", "q"
+say "{ss} {i}"

@@ -1,0 +1,142 @@
+# Values that are moved in some branches only, or left behind by ret, break and continue.
+fun text(n: int) str = "text {n}"
+fun list(n: int) [str] = [text(i) for i in 0..n]
+fun take(own s: str) int = s.len
+fun take_all(own xs: [str]) int
+  n := 0
+  for x in xs: n += x.len
+  ret n
+fun ignore(own s: str, own xs: [str]): say "ignored"
+fun keep(own s: str) str = s
+fun early(n: int) str
+  a := text(n)
+  b := list(3)
+  if n == 0: ret a
+  c := text(n + 1)
+  for i in 0..5
+    d := text(i)
+    if i == n: ret d
+    e := list(i)
+    if i == 1: continue
+    if n > 90
+      if i == 3: ret e[2] + b[0]
+      continue
+    if i == 4: break
+  ret c
+for n in [0, 1, 2, 9, 99]: put "{early(n)}, "
+say ""
+
+# moved in one branch, or in all of them
+fun branch(n: int) int
+  s := text(n)
+  xs := list(n)
+  t := 0
+  if n == 1: t = take(s)
+  elif n == 2
+    t = take(s) + take_all(xs)
+  else
+    t = take_all(xs)
+  if n > 5
+    y := text(100)
+    if n == 6: t += take(y)
+  ret t
+for n in 0..8: put "{branch(n)} "
+say ""
+fun by_pick(o: int?, s: str) str
+  t := s + "?"
+  u := s + "!"
+  pick o
+    none: ret t
+    5: ret u
+    v if v > 10
+      w := t + u
+      ret w
+    _: u = t
+  ret u
+say "{by_pick(none, "a")} {by_pick(5, "b")} {by_pick(11, "c")} {by_pick(7, "d")}"
+
+# moved in a loop and set again before the next round
+out: [str] = []
+s := text(0)
+for i in 1..5
+  out.push(s)
+  s = text(i)
+  if i == 3
+    out.push(s)
+    break
+  # s is owned again here
+say out
+buffers: [[str]] = []
+now: [str] = []
+for i in 0..10
+  now.push(text(i))
+  if now.len == 3
+    buffers.push(now)
+    now = []
+buffers.push(now)
+say buffers.len
+say buffers[3]
+i := 0
+line := ""
+while i < 6
+  line += "{i}"
+  i += 1
+  if i % 2 == 1: continue
+  out.push(line)
+  line = ""
+say out
+
+# temporaries in conditions, arguments and headers of loops
+n := 0
+while text(n).len < 7: n += 1
+say n
+while list(n).len + take(text(n)) > 10: n -= 1
+say n
+if list(3)[1] == text(1) and text(2) + "x" != text(2): say "yes"
+if list(3).len == 4 or keep(text(5)) == "text 5": say "or"
+for x in list(3): put x + ";"
+for i, x in list(4)
+  if i == 2: break
+  put x
+for i in 0..list(2).len: put "{i}"
+for k in text(12)
+  if k == '1': break
+say ""
+say keep(keep(text(1)) + keep("b")).len
+say "{text(3)[0..4]} {list(2)[1][5..]} {text(4)[5]}"
+say take(if n > 100 then text(1) else text(22))
+picked := pick n
+  0: text(1)
+  _: text(333)
+say take(picked)
+x := (if n > 100 then list(1) else list(2))[1] + "z"
+say x
+
+# results that nobody wants
+list(3)
+_ := list(2)
+out.pop()
+out.remove(0)
+_ := out.pop() or "none"
+early(3)
+m := {"a": text(1), "b": text(2)}
+m.remove("a")
+m.remove("zz")
+m["c"] = text(3)
+say "{m.len} {out}"
+ignore(text(1), list(2))
+
+# tuples taken apart
+fun two() (str, [str]) = (text(1), list(2))
+a, b := two()
+say a + b[1]
+a, b = two()
+swap(a!, b[0]!)
+say "{a} {b}"
+c := two()
+d, e := c
+e.push(d)
+say e
+f, g := text(1), text(2)
+f, g = g, f
+say f + g

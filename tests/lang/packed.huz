@@ -1,0 +1,67 @@
+# Numbers in as few bytes as they need, short appends, and what must stop.
+fun roundtrip(n: u64) int
+  b: [u8] = []
+  b.pack(n)
+  at := 0
+  m := b.unpack(at!) else ret -1
+  check m == n
+  check at == b.len
+  ret b.len
+
+for n in [u64(0), 1, 127, 128, 300, 16383, 16384, 2097151, 2097152, 268435455, 268435456, 34359738367, 4398046511104]: put "{roundtrip(n)} "
+say ""
+big: u64 = 1
+for _ in 0..63
+  put "{roundtrip(big - 1)}{roundtrip(big)} "
+  big *%= 2
+say roundtrip(18446744073709551615)
+
+rec Frame
+  tag: int
+  data: [u8]
+  at: int
+f := Frame(7, [], 0)
+for i in 0..300: f.data.pack(u64(i) * u64(i) * 977)
+say f.data.len
+sum: u64 = 0
+count := 0
+while f.at < f.data.len
+  n := f.data.unpack(f.at!) else break
+  sum += n
+  count += 1
+say "{count} {sum} {f.at}"
+
+# none: cut off, longer than needed, more than 64 bits, nothing left; the position stays
+bad := [[u8(128)], [128, 0], [255, 255, 255, 255, 255, 255, 255, 255, 255, 2], [255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1], []]
+for b in bad
+  at := 0
+  put "{b.unpack(at!)} {at}, "
+say ""
+three: [u8] = [1, 2, 3]
+at := 3
+say "{three.unpack(at!)} {at}"
+
+# append: every length, with little and much room, from literals, slices and other lists
+source: [u8] = []
+for i in 0..100: source.push(u8(i))
+total := 0
+for n in 0..40
+  out: [u8] = []
+  for k in 0..5
+    out.append(source[k..k + n])
+    out.push(255)
+  check out.len == 5 * (n + 1)
+  for k in 0..5
+    for i in 0..n: check out[k * (n + 1) + i] == u8(k + i)
+  total += out.len
+  half := copy out
+  out.append(half)
+  check out.len == 10 * (n + 1)
+  check out[5 * (n + 1)..] == out[..5 * (n + 1)]
+say total
+lists: [[u8]] = [[], [9]]
+lists[0].append([1, 2, 3])
+first := copy lists[0]
+lists[1].append(first)
+lists[1].append([])
+say lists

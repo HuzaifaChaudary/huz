@@ -1,0 +1,14 @@
+R(xs: [], n: 1) R(xs: [7], n: 2)
+R(xs: [], n: 50) R(xs: [7], n: 2)
+("y", 6) ("x", 5)
+Deep(r: R(xs: [1], n: 20), p: P(x: 30, y: 45.25), name: "five!", t: (60, "70"), o: none, best: none)
+Deep(r: R(xs: [1], n: 2), p: P(x: 3, y: 4.5), name: "five", t: (6, "seven"), o: 8, best: "nine")
+[1] [1, 2] P(x: 0, y: 0.5) P(x: 0, y: 0.5) 1 2
+P(x: 9, y: 2.0) P(x: 1, y: 2.0)
+Two(p: P(x: 1, y: 1.0)) One(n: 1, s: "a")
+R(xs: [1, 2, 9], n: 4) R(xs: [1, 2], n: 3)
+[R(xs: [1], n: 1), R(xs: [2], n: 22)] R(xs: [2, 3], n: 2)
+R(xs: [], n: 8) R(xs: [16], n: 16) R(xs: [16, 32], n: 32)
+abcd abce abc
+ab
+bczzz 5 [1, 2, 4, 5] 4

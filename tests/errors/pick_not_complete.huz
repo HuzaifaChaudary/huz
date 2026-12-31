@@ -1,0 +1,6 @@
+kind C: Red | Green | Blue
+fun f(c: C) int = pick c
+  Red: 1
+  Green: 2
+say f(Red)
+# error: 2: pick does not cover Blue; add it, or a _ case

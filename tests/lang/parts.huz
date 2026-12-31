@@ -1,0 +1,108 @@
+# Loops over the parts of a text do not build a list. They must give the same parts as the list does.
+for p in "a,b,,c".split(","): put "[{p}]"
+say ""
+for p in "".split(","): put "[{p}]"
+say ""
+for p in ",".split(","): put "[{p}]"
+say ""
+for p in "abc".split(","): put "[{p}]"
+say ""
+for l in "a\nb\n\nc".lines(): put "[{l}]"
+say ""
+for l in "a\nb\n".lines(): put "[{l}]"
+say ""
+for l in "\n".lines(): put "[{l}]"
+say ""
+for l in "\n\n".lines(): put "[{l}]"
+say ""
+for l in "".lines(): put "[{l}]"
+say "nothing"
+
+# with a number, with break and continue, nested, and with ret
+for i, p in "x y z".split(" "): put "{i}{p} "
+say ""
+for i, l in "1 2 3\n4 5\n\n6".lines()
+  if l.len == 0: continue
+  sum := 0
+  for w in l.split(" ")
+    n := w.to_int() or 0
+    if n == 5: break
+    sum += n
+  put "{i}:{sum} "
+say ""
+fun word(text: str, n: int) str
+  for i, w in text.split(" ")
+    if i == n: ret copy w
+  ret "none"
+say "{word("zero one two", 1)} {word("zero one two", 2)} {word("zero one two", 3)}"
+fun has_line(text: str, line: str) bool
+  for l in text.lines()
+    if l == line: ret true
+  ret false
+say "{has_line("ab\ncd", "cd")} {has_line("ab\ncd", "c")}"
+
+# the text can be a temporary, a slice, a field, an element
+rec Doc(name, text: str)
+d := Doc("n", "p-q-r")
+for p in d.text.split("-"): put "{p}."
+for p in d.text[1..4].split("-"): put "{p}."
+for p in (d.text + "-s").split("-"): put "{p}."
+ds := [Doc("m", "u-v")]
+for p in ds[0].text.split("-"): put "{p}."
+say ""
+kept: [str] = []
+for p in d.text.split("-"): kept.push(copy p)
+d.text = "changed after the loop"
+say kept
+
+# separators of one byte that is not a letter, and longer ones
+for p in "a\0b\0".split("\0"): put "[{p.len}]"
+for p in "é\xffa".split("\xff"): put "[{p.len}]"
+for p in "a--b--c".split("--"): put "[{p}]"
+for p in "a--b".split(""): put "[{p}]"
+sep := "+"
+for p in "1+2".split(sep): put "[{p}]"
+say ""
+
+# all lengths around the 64 bytes that are looked at together
+fun pattern(n, step, first: int, sep: u8) str
+  s := ""
+  for i in 0..n: s.push(if i % step == first then sep else 'a' + u8(i % 26))
+  ret s
+fun compare(s: str)
+  want := s.split(",")
+  n := 0
+  for i, p in s.split(",")
+    check i == n
+    check p == want[i]
+    n += 1
+  check n == want.len
+  n = 0
+  want = s.lines()
+  for p in s.lines()
+    check p == want[n]
+    n += 1
+  check n == want.len
+  # as part of a longer text, nothing behind the end may count
+  n = 0
+  long := s + ",,,\n\n\n"
+  for p in long[..s.len].split(",")
+    check p.len <= s.len
+    n += 1
+  check n == s.split(",").len
+for n in 0..200
+  for step in [1, 2, 7, 63, 64, 65, 1000]
+    compare(pattern(n, step, 0, ','))
+    compare(pattern(n, step, step - 1, ','))
+    compare(pattern(n, step, 0, '\n'))
+    compare(pattern(n, step, step - 1, '\n'))
+count := 0
+for p in "x,".split(","): count += 1
+say count
+big := "word ".repeat(100000)
+count = 0
+total := 0
+for w in big.split(" ")
+  count += 1
+  total += w.len
+say "{count} {total}"

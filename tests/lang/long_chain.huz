@@ -1,0 +1,33 @@
+# A list of a million nodes: building it, walking along it and dropping it need no deep stack.
+rec Node
+  value: int
+  next: ^Node? = none
+fun build(n: int) ^Node?
+  head: ^Node? = none
+  for i in 0..n
+    old := head
+    head = box Node(i, old)
+  ret head
+fun total(list!: ^Node?) int # takes the list apart
+  t := 0
+  while true
+    rest: ^Node? = none
+    if n! := list
+      t += n.value
+      swap(rest!, n.next!)
+    else: break
+    list = rest
+  ret t
+a := build(1000000)
+say total(a!)
+say a == none
+b := build(1000000)
+b = none
+say "dropped"
+b = build(1000000)
+if n! := b: n.next = none
+say total(b!)
+c := build(10000)
+d := copy c
+say c == d
+e := build(1000000) # dropped at the end

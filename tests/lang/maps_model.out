@@ -1,0 +1,29 @@
+u8 ok
+i8 ok
+i16 ok
+u16 ok
+i32 ok
+u32 ok
+int ok
+int, far apart ok
+u64 ok
+bool ok
+one key ok
+short text ok
+text around 16 bytes ok
+text that shares its start ok
+text with a zero byte ok
+tuples ok
+records ok
+records with text ok
+kinds ok
+kinds without values ok
+optionals ok
+lists ok
+lists of text ok
+tuples of optionals ok
+one place for all ok
+the last place ok
+the last place, other tags ok
+a few places ok
+neighbours ok

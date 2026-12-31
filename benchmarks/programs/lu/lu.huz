@@ -1,0 +1,37 @@
+# Solves N linear equations: LU decomposition with row exchanges, then substitution.
+const N = 900
+
+fun lcg(x: u64) u64 = x *% 6364136223846793005 +% 1442695040888963407
+
+fun solve(a!, b!: [f64], n: int)
+  for k in 0..n
+    p := k
+    for i in k + 1..n
+      if abs(a[i * n + k]) > abs(a[p * n + k]): p = i
+    if p != k
+      for j in 0..n: a.swap(k * n + j, p * n + j)
+      b.swap(k, p)
+    for i in k + 1..n
+      f := a[i * n + k] / a[k * n + k]
+      a[i * n + k] = f
+      for j in k + 1..n
+        a[i * n + j] = a[i * n + j] - f * a[k * n + j]
+      b[i] = b[i] - f * b[k]
+  for i in rev 0..n
+    s := b[i]
+    for j in i + 1..n
+      s = s - a[i * n + j] * b[j]
+    b[i] = s / a[i * n + i]
+
+a := [0.0: N * N]
+b := [0.0: N]
+x: u64 = 42
+for i in 0..N
+  for j in 0..N
+    x = lcg(x)
+    a[i * N + j] = f64(x >> 40) / 16777216.0 - 0.5
+    b[i] += a[i * N + j] * f64(j % 7 + 1) # so the answer is 1, 2, ... 7, 1, 2, ...
+solve(a!, b!, N)
+worst := 0.0
+for i, v in b: worst = max(worst, abs(v - f64(i % 7 + 1)))
+say "lu {N}: first {b[0]:.4} last {b[N - 1]:.4} close {worst < 0.000001}"

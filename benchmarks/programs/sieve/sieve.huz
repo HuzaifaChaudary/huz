@@ -1,0 +1,18 @@
+# Sieve of Eratosthenes: one byte per number 0..=N, 0 = prime so far, 1 = composite.
+const N = 50000000
+
+composite: [u8] = [0: N + 1]
+i := 2
+while i * i <= N
+  if composite[i] == 0
+    for j in i * i..=N by i
+      composite[j] = 1
+  i += 1
+
+count := 0
+sum := 0
+for k in 2..=N
+  if composite[k] == 0
+    count += 1
+    sum += k
+say "primes <= {N}: count {count} sum {sum}"

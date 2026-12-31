@@ -1,0 +1,44 @@
+# Word count: write a text of N words picked from a skewed vocabulary, separated by one space, then
+# ROUNDS times split it at the spaces and count each word in one string-keyed hash map. Every
+# (word, count) pair is folded into a sum that does not depend on the map's order.
+const N = 1000000
+const ROUNDS = 8
+const VOCABULARY = 50000
+
+fun fnv1a(s: str) u64
+  h: u64 = 14695981039346656037
+  for b in s
+    h = (h ^ u64(b)) *% 1099511628211
+  ret h
+
+vocabulary: [str] = []
+for id in 0..VOCABULARY
+  h := (u64(id) + 1) *% 0x9E3779B97F4A7C15
+  w := ""
+  for _ in 0..3 + int(h >> 61)
+    w.push('a' + u8((h & 0xFF) % 26))
+    h >>= 5
+  w += " "
+  vocabulary.push(w)
+
+text := ""
+text.reserve(N * 11)
+x: u64 = 42
+for _ in 0..N
+  x = x *% 6364136223846793005 +% 1442695040888963407
+  # The product of two uniform 16-bit picks favours small ids.
+  id := (((x >> 48) * ((x >> 32) & 0xFFFF)) >> 16) * u64(VOCABULARY) >> 16
+  text += vocabulary[int(id)]
+text.pop() # no space after the last word
+
+m: {str: int} = {}
+for _ in 0..ROUNDS
+  for word in text.split(" ")
+    m[word] += 1
+
+sum: u64 = 0
+most := 0
+for w, c in m
+  sum +%= fnv1a(w) *% u64(c)
+  most = max(most, c)
+say "wordcount {ROUNDS}x{N}: bytes {text.len} distinct {m.len} most {most} sum {sum}"

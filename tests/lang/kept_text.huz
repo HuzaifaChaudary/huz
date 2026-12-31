@@ -1,0 +1,41 @@
+# Text that is kept shows a value exactly as `say` does, for values at every kind of place.
+rec Pair(a: i32, b: [u16])
+kind Item: One(i8) | Many([int])
+
+fun show[T](x: T)
+  s := "{x}"
+  say s
+  say x
+
+show([-15, 12345, 5])
+show([9999, 10000, -9999, -10000, 99999999, 100000000])
+lows: [i8] = [-128, 0, 127]
+show(lows)
+bytes: [u8] = [0, 99, 100, 255]
+show(bytes)
+shorts: [i16] = [-32768, 32767]
+show(shorts)
+words: [u32] = [0, 4294967295]
+show(words)
+big: [u64] = [0, 18446744073709551615]
+show(big)
+show([-9223372036854775807 - 1, 9223372036854775807])
+show([[1000000, -1], [], [20000]])
+show({"a": -123456})
+show({70000: [80000]})
+show(box -98765)
+show([box 12345678])
+show(Pair(-2000000000, [65535, 1]))
+show([Pair(-70000, [])])
+show([One(-128), Many([1 << 40])])
+show((123456, [654321]))
+o: [int?] = [none, -5000000]
+show(o)
+m := {"k": 5}
+m["k"] *= -20000
+t := "{m["k"]} {m}"
+say t
+b := box 40000
+b.it *= 1000
+u := "{b.it} {b}"
+say u

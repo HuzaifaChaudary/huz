@@ -1,0 +1,9 @@
+# The report names the test, the condition and the line, and the other tests still run.
+fun double(x: int) int = x + 2
+test "two happens to work": check double(2) == 4
+test "three does not": check double(3) == 6
+test "an overflow stops one test only"
+  x: u8 = 255
+  check x + u8(args().len + 1) > 0
+test "a message"
+  check double(1) == 2, "double must double"

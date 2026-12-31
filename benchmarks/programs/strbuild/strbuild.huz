@@ -1,0 +1,16 @@
+# Build one large string from text pieces and decimal integers, then hash its bytes with FNV-1a.
+const N = 3000000
+
+fun fnv1a(s: str) u64
+  h: u64 = 14695981039346656037
+  for b in s
+    h = (h ^ u64(b)) *% 1099511628211
+  ret h
+
+t := ""
+t.reserve(N * 26) # a record is 25.5 bytes on average
+x: u64 = 42
+for i in 0..N
+  x = x *% 6364136223846793005 +% 1442695040888963407
+  t += "id={i},x={x >> 44},y={(x >> 20) & 1023}\n"
+say "strbuild {N}: bytes {t.len} hash {fnv1a(t)}"

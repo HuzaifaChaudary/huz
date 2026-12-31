@@ -1,0 +1,44 @@
+# The limits of every integer type, arithmetic next to them, and wrapping past them.
+fun show[T](name: str, lo, hi, one: T)
+  say "{name} {lo} {hi} {lo + one} {hi - one} {lo -% one} {hi +% one} {hi *% hi}"
+
+show("i8", i8(-128), i8(127), i8(1))
+show("i16", i16(-32768), i16(32767), i16(1))
+show("i32", i32(-2147483648), i32(2147483647), i32(1))
+show("int", -9223372036854775808, 9223372036854775807, 1)
+show("u8", u8(0), u8(255), u8(1))
+show("u16", u16(0), u16(65535), u16(1))
+show("u32", u32(0), u32(4294967295), u32(1))
+show("u64", u64(0), u64(18446744073709551615), u64(1))
+
+a: i64 = 5
+b: int = a
+say a + b
+c: i8 = -128
+say c / 2
+say c % 7
+say -(c + 1)
+d: u8 = 255
+d -= 255
+say d
+d -%= 1
+say d
+d +%= 2
+say d
+e: i16 = 300
+e *%= 300
+say e
+f: u64 = 1
+f <<= 63
+say f
+say f - 1
+say f / 3
+say f % 1000
+say f > 5
+say f *% 2
+g: u32 = 4000000000
+say g / 7
+say g % 7
+say g >> 4
+say g / 1
+say u64(g) * u64(g)

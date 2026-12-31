@@ -1,0 +1,3 @@
+x: u8 = 256
+say x
+# error: 1: 256 does not fit u8

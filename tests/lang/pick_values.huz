@@ -1,0 +1,89 @@
+# pick on numbers, bools, text and optionals; several patterns, ranges, conditions.
+fun size(n: int) str
+  ret pick n
+    0: "none"
+    1 | 2: "few"
+    3..10: "some"
+    _ if n < 0: "negative"
+    100..=200 | 300: "hundreds"
+    _: "many"
+for n in [0, 1, 2, 3, 9, 10, 99, 100, 200, 201, 300, -1, -100]: put "{size(n)} "
+say ""
+fun letter(c: u8) str
+  ret pick c
+    'a'..='z': "lower"
+    'A'..='Z' | '_': "upper"
+    '0'..='9': "digit"
+    _: "other"
+for c in "aZ_5 z": put "{letter(c)} "
+say ""
+fun color(s: str) int
+  ret pick s
+    "red": 1
+    "green" | "lime": 2
+    "": 0
+    _ if s.starts("dark"): 10
+    _: -1
+for s in ["red", "lime", "green", "", "darkblue", "x"]: put "{color(s)} "
+say ""
+fun flag(b: bool) str
+  ret pick b
+    true: "on"
+    false: "off"
+say flag(true) + flag(false)
+fun maybe(x: int?) str
+  ret pick x
+    none: "nothing"
+    0: "zero"
+    n if n > 100: "big {n}"
+    n: "number {n}"
+say maybe(none)
+say maybe(0)
+say maybe(5)
+say maybe(500)
+fun text(x: str?) str
+  pick x
+    none: ret "nothing"
+    "a": ret "exactly a"
+    s: ret s + "!"
+say text(none)
+say text("a")
+say text("bc" + "d")
+x := 5
+pick x
+  1: say "one"
+  5
+    say "five"
+    say "really"
+  _: say "other"
+pick x
+  1: say "one"
+  2: say "two"
+say "no case matched"
+y: u8 = pick x
+  5: 200
+  _: 0
+say y
+z: f64 = pick x
+  5: 1
+  _: 2.5
+say z
+total := 0
+for i in 0..20
+  total += pick i % 4
+    0: 1
+    1: 10
+    2: 100
+    _: 1000
+say total
+for i in 0..6
+  pick i
+    1: continue
+    4: break
+    _: put "{i} "
+say ""
+big := 9223372036854775807
+say pick big
+  -9223372036854775808..0: "low"
+  0..9223372036854775807: "high"
+  _: "top"

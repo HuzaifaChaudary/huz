@@ -1,0 +1,22 @@
+# A buffer whose size is known in one branch only; and conditions made of constants.
+const NAME = "ab"
+fun f(own xs: [int], more: bool) int
+  if more: xs = [10: 7]
+  ret xs.len
+fun g(xs!: [int], more: bool)
+  if more: xs = [4: 7]
+say f([], false)
+say f([], true)
+say f([1, 2, 3], false)
+ys := [10: 1]
+zs := [10: 2]
+g(ys!, false)
+g(zs!, true)
+say "{ys} {zs}"
+say "{["x{i}" for i in 0..5]}"
+say "ab" >= "ab" and false
+say "ab" == "ab" or false
+say NAME == "ab" and true
+say NAME < "ab" or NAME == "x"
+say not (NAME == "ab")
+say 1 < 2 and 2.5 > 1.0

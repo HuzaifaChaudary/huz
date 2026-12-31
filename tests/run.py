@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""Runs the huz test suite: python3 tests/run.py [options] [names...]
+
+  tests/lang/NAME.huz     a program. NAME.out holds its standard output, NAME.code its exit code if
+                          that is not 0, NAME.err its standard error if there is any, NAME.args its
+                          arguments (one per line; {tmp} is a path for a new file) and NAME.in its
+                          standard input. A file that another test uses needs none of them.
+                          With NAME.cases the program runs once for each line `ARGUMENT: MESSAGE` and
+                          must stop with exit code 101 and that message, after printing NAME.out.
+  tests/errors/NAME.huz   a program with a mistake. It says which: # error: LINE: text of the message
+  tests/check/NAME.huz    a file of `test` blocks for `huz test`; NAME.err holds the report
+
+  --compiler PATH         the compiler, default build/huz
+  --backend native|llvm|both   default: native
+  --memory [PATH]         run the programs with the checking runtime (default build/debug/huz), which
+                          reports leaks, double frees and writes to freed memory
+  -j N                    processes at once, default 6
+
+Names select tests: every test whose path contains one of them. Only failures are printed.
+"""
+import argparse, concurrent.futures, os, re, shutil, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+CRASH = re.compile(r"Sanitizer|runtime error:|Assertion failed|huz-debug:")
+
+
+def read(path, default=None):
+    if not os.path.exists(path):
+        return default
+    with open(path, "rb") as f:
+        return f.read().decode("utf-8", "surrogateescape")
+
+
+def run(cmd, cwd, stdin="", timeout=20):
+    """Returns (exit code, stdout, stderr); a hang gives the code None."""
+    try:
+        p = subprocess.run(cmd, cwd=cwd, input=stdin.encode("utf-8", "surrogateescape"), capture_output=True, timeout=timeout)
+        return p.returncode, p.stdout.decode("utf-8", "surrogateescape"), p.stderr.decode("utf-8", "surrogateescape")
+    except subprocess.TimeoutExpired:
+        return None, "", ""
+
+
+def differ(what, want, got):
+    a, b = want.split("\n"), got.split("\n")
+    for i in range(max(len(a), len(b))):
+        x, y = a[i] if i < len(a) else "(no more lines)", b[i] if i < len(b) else "(no more lines)"
+        if x != y:
+            return f"{what} line {i + 1}\n    expected: {x[:300]}\n    got:      {y[:300]}"
+    return f"{what} differs"
+
+
+def program(o, name, backend, tmp):
+    folder = os.path.join(HERE, "lang")
+    base = os.path.join(folder, name)
+    args = (read(base + ".args") or "").replace("{tmp}", os.path.join(tmp, f"file-{backend}-{name}")).splitlines()
+    stdin = read(base + ".in", "")
+    want_code = int(read(base + ".code", "0"))
+    want_err = read(base + ".err", "")
+    cases = read(base + ".cases")
+    if not any(os.path.exists(base + e) for e in (".out", ".err", ".cases")):
+        return f"there is no {name}.out"
+    exe = os.path.join(tmp, backend + "-" + name)
+    start = [exe] if backend == "llvm" else [o.memory if backend == "memory" else o.compiler, "run", name + ".huz"]
+    if backend == "llvm":
+        code, out, err = run([o.compiler, "build", "-O", name + ".huz", "-o", exe], folder, timeout=60)
+        if code != 0 or err:
+            return f"it does not compile (exit code {code})\n    " + err.strip()[:1500].replace("\n", "\n    ")
+    if cases is None:
+        return outcome(base, run(start + args, folder, stdin), want_code, want_err)
+    problems = []
+    for line in cases.splitlines():
+        arg, message = line.split(": ", 1)
+        result = run(start + [arg], folder, stdin)
+        p = outcome(base, result, 101, f"huz: {message}\n")
+        if p:
+            problems.append(f"case {arg}: {p}")
+            if result[0] in (1, None) or len(problems) == 10:
+                break
+    return "\n  ".join(problems) or None
+
+
+def outcome(base, result, want_code, want_err):
+    code, out, err = result
+    if code is None:
+        return "it hangs"
+    if CRASH.search(err):
+        return err.strip()[:1500].replace("\n", "\n    ")
+    if out != read(base + ".out", ""):
+        more = f"\n    exit code {code}, standard error: {err.strip()[:300]}" if code != want_code or err != want_err else ""
+        return differ("output", read(base + ".out", ""), out) + more
+    if err != want_err:
+        return differ("standard error", want_err, err)
+    if code != want_code:
+        return f"exit code {code} instead of {want_code}"
+
+
+def mistake(o, name):
+    folder = os.path.join(HERE, "errors")
+    text = read(os.path.join(folder, name + ".huz"))
+    m = re.search(r"# error: (?:(\S+\.huz):)?(\d+): (.*)", text)
+    if not m:
+        return "the file does not say which error it expects"
+    code, out, err = run([o.compiler, "check", name + ".huz"], folder)
+    if code is None:
+        return "the compiler hangs"
+    if CRASH.search(err) or code not in (0, 1):
+        return f"the compiler crashes (exit code {code})\n    " + err.strip()[:1500].replace("\n", "\n    ")
+    first = err.split("\n")[0]
+    where = f"{m[1] or name + '.huz'}:{m[2]}:"
+    if code == 0:
+        return f"the compiler accepts it, but should say in line {m[2]}: {m[3]}"
+    if not first.startswith(where) or m[3].strip() not in first:
+        return f"wrong message\n    expected: {where} ... {m[3]}\n    got:      {first}"
+
+
+def unit(o, name):
+    folder = os.path.join(HERE, "check")
+    base = os.path.join(folder, name)
+    code, out, err = run([o.compiler, "test", name + ".huz"], folder)
+    err = re.sub(r"\(([0-9.]+ ms|as before, nothing has changed)\)", "(ms)", err)  # the second time it is not run again
+    if code is None:
+        return "it hangs"
+    if out != read(base + ".out", ""):
+        return differ("output", read(base + ".out", ""), out)
+    if err != read(base + ".err", ""):
+        return differ("standard error", read(base + ".err", ""), err)
+    if code != int(read(base + ".code", "0")):
+        return f"exit code {code}"
+
+
+def rebuilds(o, backend, tmp):
+    """`huz build` does nothing if nothing changed. Everything that matters must count as a change."""
+    folder = os.path.join(tmp, "rebuild-" + backend)
+    os.makedirs(os.path.join(folder, "sub"))
+    main, used, exe = (os.path.join(folder, f) for f in ("main.huz", "used.huz", "exe"))
+
+    def save(path, text):
+        with open(path, "w") as f:
+            f.write(text)
+
+    def damage():
+        with open(exe, "r+b") as f:
+            f.truncate(os.path.getsize(exe) - 1)
+
+    one, opt = "use used\nsay value()\nsay [1, 2][value()]\n", "-O" if backend == "llvm" else ""
+    save(main, one)
+    save(used, "fun value() int = 7\n")
+    # what happened; how; options; is a new executable needed; what it prints, if that is looked at (the first start is slow)
+    steps = [
+        ("the first time", None, opt, True, None),
+        ("nothing changed", None, opt, False, None),
+        ("the main file changed", lambda: save(main, one.replace("say value()", "say value() + 1")), opt, True, None),
+        ("only the size stayed", lambda: save(main, one.replace("say value()", "say value() + 2")), opt, True, "9"),
+        ("changed back", lambda: save(main, one), opt, True, None),
+        ("the used file changed", lambda: save(used, "fun value() int = 8\n"), opt, True, "8"),
+        ("touched only", lambda: os.utime(main, (1, 1)), opt, False, None),
+        ("the output is damaged", damage, opt, True, None),
+        ("the output cannot be executed", lambda: os.chmod(exe, 0o644), opt, True, None),
+        ("the output is another file", lambda: save(exe, "hello"), opt, True, None),
+        ("the file has another path", None, opt + " ../main.huz", True, "8"),
+        ("the path is as before", None, opt, True, None),
+    ]
+    if opt:
+        steps += [("another option", None, "-O --portable", True, None), ("not optimised", None, "", True, None), ("optimised again", None, "-O", True, None)]
+    for what, change, options, new, prints in steps:
+        if change:
+            change()
+        old = os.stat(exe) if os.path.exists(exe) else None
+        path = "main.huz" if "main" not in options else ""
+        cmd = [o.compiler, "build", *options.split(), "-o", exe] + ([path] if path else [])
+        code, _, err = run(cmd, folder if path else os.path.join(folder, "sub"), timeout=60)
+        if code != 0:
+            return f"{what}: exit code {code}, {err.strip()}"
+        now = os.stat(exe)
+        if new != (old is None or (old.st_ino, old.st_mtime_ns) != (now.st_ino, now.st_mtime_ns)):
+            return f"{what}: the executable was {'not ' if new else ''}written again"
+        if prints:
+            got = run([exe], folder)
+            want = (101, prints + "\n", f"huz: index out of range at {'' if path else '../'}main.huz:3\n")
+            if got != want:
+                return f"{what}: got {got}, expected {want}"
+
+
+def names_in(folder):
+    path = os.path.join(HERE, folder)
+    names = [f[:-4] for f in sorted(os.listdir(path)) if f.endswith(".huz")] if os.path.isdir(path) else []
+    used = set()
+    for n in names:
+        for line in re.findall(r"^use (.*)$", read(os.path.join(path, n + ".huz")), re.M):
+            used.update(re.findall(r"\w+", line))
+    return [n for n in names if n not in used]
+
+
+def main():
+    ap = argparse.ArgumentParser(usage=__doc__)
+    ap.add_argument("names", nargs="*")
+    ap.add_argument("--compiler", default=os.path.join(ROOT, "build", "huz"))
+    ap.add_argument("--backend", choices=["native", "llvm", "both"], default="native")
+    ap.add_argument("--memory", nargs="?", const=os.path.join(ROOT, "build", "debug", "huz"))
+    ap.add_argument("-j", type=int, default=6)
+    o = ap.parse_args()
+    o.compiler = os.path.abspath(o.compiler)
+    if o.memory:
+        o.memory = os.path.abspath(o.memory)
+    backends = ["memory"] if o.memory else ["native", "llvm"] if o.backend == "both" else [o.backend]
+    tmp = tempfile.mkdtemp(prefix="huz-tests-")
+    jobs = []
+    for n in names_in("lang"):
+        jobs += [(f"lang/{n} ({b})", program, (o, n, b, tmp)) for b in backends]
+    if not o.memory:
+        jobs += [(f"rebuild ({b})", rebuilds, (o, b, tmp)) for b in backends]
+        jobs += [(f"errors/{n}", mistake, (o, n)) for n in names_in("errors")]
+        if "native" in backends:
+            jobs += [(f"check/{n}", unit, (o, n)) for n in names_in("check")]
+    if o.names:
+        jobs = [j for j in jobs if any(n in j[0] for n in o.names)]
+    t0, bad = time.time(), 0
+    with concurrent.futures.ThreadPoolExecutor(o.j) as pool:
+        for (label, _, _), problem in zip(jobs, pool.map(lambda j: j[1](*j[2]), jobs)):
+            if problem:
+                bad += 1
+                print(f"FAIL {label}: {problem}")
+    shutil.rmtree(tmp, ignore_errors=True)
+    print(f"{len(jobs) - bad} of {len(jobs)} tests passed in {time.time() - t0:.1f} s")
+    return 1 if bad or not jobs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

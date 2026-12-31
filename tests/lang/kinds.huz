@@ -1,0 +1,97 @@
+# Kinds with every shape of payload, and pick on them.
+kind Shape
+  Circle(f64)
+  Box(w: f64, h: f64)
+  Empty
+kind Color: Red | Green | Blue
+kind Value
+  None
+  Flag(bool)
+  Small(u8)
+  Int(int)
+  Real(f32)
+  Text(str)
+  Items([int])
+  Pair((int, str))
+  Maybe(int?)
+  Name(str?)
+  Deep(^Value)
+  Many([Value])
+  Two(a: str, b: [str])
+  Paint(Color)
+fun area(s: Shape) f64
+  pick s
+    Circle(r): ret 3.0 * r * r
+    Box(w, h): ret w * h
+    Empty: ret 0.0
+fun describe(v: Value) str
+  ret pick v
+    None: "none"
+    Flag(b): if b then "yes" else "no"
+    Small(n): "small {n}"
+    Int(n): "int {n}"
+    Real(x): "real {x}"
+    Text(s): "text " + s
+    Items(xs): "items {xs.len} {xs}"
+    Pair(p): "pair {p.0} {p.1}"
+    Maybe(o): "maybe {o or -1}"
+    Name(o): "name " + (o or "?")
+    Deep(d): "deep " + describe(d.it)
+    Many(vs): "many {vs.len}"
+    Two(a, b): a + "/" + b.join("+")
+    Paint(c): "paint {c}"
+fun next(c: Color) Color
+  ret pick c
+    Red: Green
+    Green: Blue
+    Blue: Red
+
+shapes := [Circle(2.0), Box(2.0, 3.5), Empty, Box(h: 1.0, w: 4.0)]
+total := 0.0
+for s in shapes: total += area(s)
+say total
+say shapes
+vs := [None, Flag(true), Flag(false), Small(255), Int(-5), Real(0.5), Text("a" + "b"), Items([1, 2]),
+  Pair((7, "x" + "y")), Maybe(none), Maybe(3), Name(none), Name("n" + "m"), Deep(box Text("in" + "ner")),
+  Many([Int(1), Text("z" + "z")]), Two("k" + "l", ["m" + "n", "o"]), Paint(Blue)]
+for v in vs: say describe(v)
+say vs
+c := Red
+for i in 0..4
+  put "{c} "
+  c = next(c)
+say ""
+say Red == Red
+say Red == Blue
+say c == Green
+say Circle(1.0) == Circle(1.0)
+say Circle(1.0) == Circle(2.0)
+say Circle(1.0) == Empty
+say Text("a" + "b") == Text("ab")
+say Text("ab") == Text("ac")
+say Items([1, 2]) == Items([1, 2])
+say Items([1, 2]) == Items([1, 3])
+say Many([Int(1), Many([Text("x")])]) == Many([Int(1), Many([Text("x")])])
+say Name(none) == Name(none)
+say Name("a") == Name(none)
+say vs == copy vs
+c = Blue
+say c
+v := Text("old" + "er")
+say describe(v)
+v = Items([4, 5, 6])
+say describe(v)
+v = Empty2()
+say describe(v)
+fun Empty2() Value = None
+colors := [Red, Blue, Red]
+say colors
+colors[1] = Green
+say colors
+say Red in colors
+say Blue in colors
+say colors.index(Green) or -1
+say Shape.Empty
+say Color.Red == Red
+w := copy vs[7]
+say w

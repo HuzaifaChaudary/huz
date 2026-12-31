@@ -1,0 +1,69 @@
+# Sorting numbers of every type, and lists of every length and pattern, against a slow sort.
+fun slow_sort[T](xs!: [T])
+  for i in 1..xs.len
+    j := i
+    while j > 0 and xs[j] < xs[j - 1]
+      xs.swap(j, j - 1)
+      j -= 1
+
+fun next(x!: u64) u64
+  x = x *% 6364136223846793005 +% 1442695040888963407
+  ret x >> 20 ^ x << 40
+
+fun wrong[T](name: str, xs: [T])
+  a := copy xs
+  b := copy xs
+  a.sort()
+  slow_sort(b!)
+  if a != b: say "{name}: wrong for {xs.len} elements"
+
+x: u64 = 1
+lengths := [i for i in 0..70]
+lengths.append([99, 128, 200, 333, 700])
+for n in lengths
+  wrong("u64", [next(x!) for _ in 0..n])
+  wrong("u64 small", [next(x!) % 10 for _ in 0..n])
+  wrong("u64 32 bits", [next(x!) >> 32 for _ in 0..n])
+  wrong("u64 high bits", [next(x!) << 50 for _ in 0..n])
+  wrong("u64 with outliers", [if next(x!) % 20 == 0 then next(x!) else next(x!) % 100000 for _ in 0..n])
+  wrong("u64 groups", [next(x!) % 5 << 60 | next(x!) % 1000 for _ in 0..n])
+  wrong("u64 up", [u64(i) * 3 for i in 0..n])
+  wrong("u64 down", [u64(n - i) * 3 for i in 0..n])
+  wrong("u64 saw", [u64(i % 40) for i in 0..n])
+  wrong("int", [int%(next(x!)) for _ in 0..n])
+  wrong("int small", [int(next(x!) % 100) - 50 for _ in 0..n])
+  wrong("f64", [(f64(next(x!) % 1000000) - 500000.0) / 7.0 for _ in 0..n])
+  wrong("u8", [u8%(next(x!)) for _ in 0..n])
+  wrong("i8", [i8%(next(x!)) for _ in 0..n])
+  wrong("u16", [u16%(next(x!)) for _ in 0..n])
+  wrong("i16", [i16%(next(x!)) for _ in 0..n])
+  wrong("u32", [u32%(next(x!)) for _ in 0..n])
+  wrong("i32", [i32%(next(x!)) for _ in 0..n])
+  wrong("f32", [f32(int(next(x!) % 100000) - 50000) / 3.0 for _ in 0..n])
+  wrong("pairs", [(int(next(x!) % 8), u8%(next(x!))) for _ in 0..n])
+  wrong("texts", ["{next(x!) % 500}" for _ in 0..n])
+
+# long ones: in order, and still the same elements
+fun check_long(name: str, xs: [u64])
+  a := copy xs
+  a.sort()
+  before: u64 = 0
+  after: u64 = 0
+  for v in xs: before +%= v *% v ^ v
+  for v in a: after +%= v *% v ^ v
+  for i in 1..a.len
+    if a[i - 1] > a[i]
+      say "{name}: out of order at {i}"
+      ret
+  say "{name}: {xs.len} in order, {before == after}"
+for n in [5000, 100000]
+  check_long("random", [next(x!) for _ in 0..n])
+  check_long("small", [next(x!) % 1000 for _ in 0..n])
+  check_long("one outlier", [if i == n / 2 then ~u64(0) else next(x!) % 1000000 for i in 0..n])
+  check_long("many outliers", [next(x!) >> (if next(x!) % 100 > 0 then 44 else int(next(x!) % 64)) for _ in 0..n])
+  check_long("groups", [next(x!) % 3 << 61 | next(x!) % 100000 for _ in 0..n])
+  check_long("nearly", [if i % (n / 4) == 7 then 5 else u64(i) for i in 0..n])
+nan := 0.0 / 0.0
+fs := [2.5, -1.0, nan, 1.0 / 0.0, -0.0, 0.0, -1.0 / 0.0, 7.0]
+fs.sort()
+say fs

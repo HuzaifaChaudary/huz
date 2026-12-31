@@ -1,0 +1,145 @@
+# Random operations on maps, compared with a plain model: for each key a flag and a value.
+rec Rand(state: u64)
+fun next(r!: Rand, n: int) int
+  r.state = r.state *% 6364136223846793005 +% 1442695040888963407
+  ret int((r.state >> 33) % u64(n))
+
+fun same[K](m: {K: int}, keys: [K], there: [bool], val: [int])
+  n := 0
+  sum := 0
+  for i, k in keys
+    check (k in m) == there[i]
+    check m.has(k) == there[i]
+    if there[i]
+      n += 1
+      sum += val[i]
+      check must(m[k]) == val[i]
+    else
+      check m[k] == none
+      check (m[k] or -1) == -1
+  check m.len == n
+  seen := 0
+  for k, v in m
+    i := must(keys.index(k))
+    check there[i] and val[i] == v
+    seen += 1
+    sum -= v
+  check seen == n and sum == 0
+  ks := m.keys()
+  vs := m.values()
+  check ks.len == n and vs.len == n
+  for i, k in ks: check m[k] == vs[i]
+
+fun play[K](what: str, keys: [K], rounds: int)
+  r := Rand(u64(keys.len) *% 977 +% u64(rounds))
+  m: {K: int} = {}
+  there := [false: keys.len]
+  val := [0: keys.len]
+  for round in 0..rounds
+    i := r.next(keys.len)
+    # the share of additions and removals changes, so the map fills and empties
+    adding := (round / (keys.len * 3 + 1)) % 2 == 0
+    pick r.next(10)
+      0..4
+        if adding or r.next(4) == 0
+          m[keys[i]] = round
+          there[i] = true
+          val[i] = round
+        else
+          old := m.remove(keys[i])
+          check old == (if there[i] then val[i] else none)
+          there[i] = false
+      5 | 6
+        old := m.remove(keys[i])
+        check (old or -1) == (if there[i] then val[i] else -1)
+        there[i] = false
+      7
+        m[keys[i]] += 3
+        val[i] = if there[i] then val[i] + 3 else 3
+        there[i] = true
+      8
+        k := copy keys[i]
+        m[k] = 7
+        there[i] = true
+        val[i] = 7
+      _ if r.next(200) == 0
+        m.clear()
+        for t! in there: t = false
+      _ if r.next(100) == 0
+        c := copy m
+        check c == m
+        c[keys[i]] += 1
+        check c != m
+        m = c
+        val[i] = if there[i] then val[i] + 1 else 1
+        there[i] = true
+      _ if r.next(50) == 0: m.reserve(r.next(40))
+      _: check m[keys[i]] == (if there[i] then val[i] else none)
+    if round % 97 == 0: same(m, keys, there, val)
+  same(m, keys, there, val)
+  # take everything out, in the order of the keys
+  for i, k in keys
+    if there[i]
+      check must(m.remove(k)) == val[i]
+      there[i] = false
+      if i % 16 == 0: same(m, keys, there, val)
+  check m.len == 0 and m == {}
+  say "{what} ok"
+
+rec Pos(x, y: i32)
+rec Name(first: str, id: u8, last: str)
+kind Key
+  Num(int)
+  Word(str)
+  Pair(a: u8, b: str)
+  Nothing
+kind Color: Red | Green | Blue
+
+play("u8", [u8(i) for i in 0..256], 4000)
+play("i8", [i8(i - 128) for i in 0..256], 3000)
+play("i16", [i16(i * 400 - 32768) for i in 0..160], 3000)
+play("u16", [u16(i * 257) for i in 0..256], 3000)
+play("i32", [i32(i * 16777216 - 2147483648) for i in 0..256], 3000)
+play("u32", [u32(i) * 20000000 for i in 0..200], 3000)
+play("int", [i for i in -20..20], 3000)
+play("int, far apart", [(i *% 0x123456789abcdef1) for i in 0..100], 3000)
+play("u64", [u64(i) << 56 for i in 0..256], 3000)
+play("bool", [true, false], 500)
+play("one key", ["only"], 300)
+play("short text", ["{i}" for i in 0..120], 3000)
+play("text around 16 bytes", ["abcdefghijklmnopqrstuvwxyz"[0..i] + "" for i in 0..27], 3000)
+play("text that shares its start", ["0123456789abcdef{i}" for i in 0..60] , 2000)
+play("text with a zero byte", ["a", "a\0", "a\0\0", "", "\0", "\0\0"], 1000)
+play("tuples", [(i % 7, "{i / 7}") for i in 0..90], 2000)
+play("records", [Pos(i32(i % 9 - 4), i32(i / 9)) for i in 0..100], 3000)
+play("records with text", [Name("{i % 5}", u8(i % 3), "a longer last name {i / 15}") for i in 0..75], 2000)
+ks: [Key] = [Nothing]
+for i in 0..20
+  ks.push(Num(i))
+  ks.push(Word("{i}"))
+  ks.push(Pair(u8(i % 4), "{i / 4}"))
+play("kinds", ks, 3000)
+play("kinds without values", [Red, Green, Blue], 300)
+os: [int?] = [none]
+for i in 0..40: os.push(i)
+play("optionals", os, 2000)
+ls: [[int]] = [[]]
+for i in 0..40: ls.push([i % 3: i / 3 + 1])
+play("lists", ls, 2000)
+ws: [[str]] = [[]]
+for i in 0..40: ws.push(["{i % 3}": i / 3 + 1])
+play("lists of text", ws, 1000)
+ns: [(str?, u8)] = [(none, 1), (none, 2)]
+for i in 0..10: ns.push(("{i}", 1))
+play("tuples of optionals", ns, 1000)
+
+# Keys that all want the same place: the top bits of key * multiplier choose it.
+fun crowd(high: u64, step: u64, n: int) [u64]
+  back: u64 = 0xf1de83e19937733d # its product with the multiplier is 1
+  check back *% 0x9e3779b97f4a7c15 == 1
+  ret [(high +% u64(i) *% step) *% back for i in 0..n]
+play("one place for all", crowd(0x8000000000000000, 1, 70), 4000)
+play("the last place", crowd(0xffffffff00000000, 1, 70), 4000)
+play("the last place, other tags", crowd(0xfffffff000000000, 0x1000000, 60), 4000)
+play("a few places", crowd(0, 0x2000000000000000, 8) , 500)
+play("neighbours", crowd(0xf000000000000000, 0x0040000000000000, 100), 5000)

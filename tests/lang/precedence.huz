@@ -1,0 +1,51 @@
+# Operators from strong to weak.
+say 2 + 3 * 4
+say (2 + 3) * 4
+say 2 * 3 % 4
+say 2 - 3 - 4
+say 100 / 10 / 5
+say -2 * 3
+say - 2 + 3
+say -(2 + 3)
+say ~1 + 1
+say ~(1 + 1)
+say 1 + 2 << 3
+say 1 + (2 << 3)
+say 1 << 2 + 1
+say 7 & 3 + 1
+say (7 & 3) + 1
+say 6 ^ 3 & 1
+say (6 ^ 3) & 1
+say 4 | 2 ^ 2
+say 1 | 6 & 3
+say 1 + 1 == 2
+say 1 < 2 and 2 < 3
+say (1 < 2) == true
+say not 1 == 2
+say not true or true
+say not (true or true)
+say true or false and false
+say (true or false) and false
+say 5 & 1 == 1
+say 3 in [1, 2, 3] and true
+say not 4 in [1, 2, 3]
+say if 1 > 2 then 3 else 4 + 5
+say (if 1 > 2 then 3 else 4) + 5
+xs := [1, 2, 3]
+say -xs[0]
+say -xs.len + 1
+say xs[1] * xs[2] - xs[0]
+say 10 - 2 * 3 + 4
+say 2 * -3
+say 2 - -3
+x := 5
+say -x.abs()
+say 1.0 - 2.0 * 0.5
+say 7 / 2 * 2
+say 7 % 4 * 2
+say 1 + 2 * 3 - 4 / 2 % 3
+say x > 3 and x < 10 or x == 0
+n: int? = none
+say n or 1 + 2
+say (n or 1) + 2
+say xs[0..1 + 1]

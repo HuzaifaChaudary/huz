@@ -1,0 +1,4 @@
+Node(value: 1, next: Node(value: 2, next: Node(value: 3, next: none)))
+Node(value: 1, next: Node(value: 2, next: Node(value: 3, next: none)))!
+Add(Num(1), Call(name: "f", args: [Num(2), Add(Num(3), Num(4))]))
+Node(value: 9, next: Node(value: 8, next: Node(value: 7, next: Node(value: 6, next: Node(value: 5, next: Node(value: 4, next: Node(value: 3, next: Node(value: 2, next: Node(value: 1, next: Node(value: 0, next: none))))))))))

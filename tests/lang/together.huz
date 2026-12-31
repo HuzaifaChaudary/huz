@@ -1,0 +1,198 @@
+# Loops whose rounds are made together or in parts with -O (llvm_jam.h, llvm_chains.h, lower.c): the result
+# may not depend on it. Where two rounds of the outermost loop touch the same element, their order counts.
+fun product(a, b: [f64], c!: [f64], n, m, p: int)
+  for i in 0..n
+    for k in 0..m
+      x := a[i * m + k]
+      for j in 0..p
+        c[i * p + j] = c[i * p + j] * 0.5 + x * b[k * p + j]
+
+fun thirds(a, b: [f64], c!: [f64], n, m, p: int)
+  for i in 0..n
+    for k in 1..m by 3
+      x := a[i * m + k]
+      for j in 0..p
+        c[i * p + j] = c[i * p + j] * 0.5 + x * b[k * p + j]
+
+fun narrow(b: [int], c!: [int], n: int) # rows of 17 numbers that begin 9 apart
+  for i in 0..n
+    for k in 0..6
+      for j in 0..17
+        c[i * 9 + j] = c[i * 9 + j] *% 3 +% b[k * 17 + j]
+
+fun width(b: [int], c!: [int], n, p, q: int) # the same if q < p
+  for i in 0..n
+    for k in 0..6
+      for j in 0..p
+        c[i * q + j] = c[i * q + j] *% 3 +% b[k * p + j]
+
+fun carried(b: [int], c!: [int], n, p: int) int
+  s := 1
+  for i in 0..n
+    s = s *% 3 +% i
+    for k in 0..6
+      for j in 0..p
+        c[i * p + j] +%= s *% b[k * p + j]
+  ret s
+
+fun early(b: [int], c!: [int], n, p: int) # reads what the round before has written, if i < p
+  for i in 0..n
+    e := c[i]
+    for k in 0..6
+      for j in 0..p
+        c[i * p + j] = c[i * p + j] *% 3 +% (e ^ b[k * p + j])
+
+fun triangle(b: [int], c!: [int], n, p: int)
+  for i in 0..n
+    for k in i..n
+      for j in 0..p
+        c[i * p + j] = c[i * p + j] *% 3 +% b[k * p + j]
+
+fun behind(b: [int], c!: [int], n, p: int) # row k of c is changed, and read as a row of its own
+  for i in 0..n
+    for k in 0..n
+      for j in 0..p
+        c[k * p + j] = c[k * p + j] *% 3 +% b[i * p + j]
+
+fun one_row(b: [int], c!: [int], n, p: int) # every round of i changes the same row
+  for i in 0..n
+    for k in 0..6
+      for j in 0..p
+        c[j] = c[j] *% 3 +% b[k * p + j] *% (i + 1)
+
+fun digest(xs: [int]) u64
+  h: u64 = 7
+  for x in xs: h = h *% 1000003 +% u64%(x)
+  ret h
+
+# Chains: h goes from round to round, alone, two at a time, in ifs, with a factor that is known only here.
+fun hash(s: str, h0: u64) u64
+  h := h0
+  for c in s: h = h *% 31 +% u64(c)
+  ret h
+fun shifted(s: str) u32
+  h: u32 = 5381
+  for c in s: h = (h << 5) +% h +% u32(c)
+  ret h
+fun based(xs: [int], base: int) (int, int)
+  a, b := 0, 1
+  for x in xs
+    a = a *% base +% x
+    b = x -% b *% 10
+    if x & 3 == 1: b -%= 5
+  ret (a, b)
+fun seen(xs: [int]) (int, int) # the last value but one
+  h, last := 1, 0
+  for x in xs
+    last = h
+    h = h *% 7 +% x
+  ret (h, last)
+fun until(xs: [int], end: int) int
+  h := 0
+  for x in xs
+    if x == end: break
+    h = h *% 7 +% x
+  ret h
+fun uneven(xs: [int]) int # not the same factor on both ways
+  h := 1
+  for x in xs
+    if x % 3 == 0: h = h *% 5 +% x
+    else: h = h *% 7 +% x
+  ret h
+
+# Calls that differ only in the step: the smaller one may be made first.
+fun steps(n: int) int = if n < 2 then n else steps(n - 2) + steps(n - 1)
+fun three(n: int, k: int) int
+  if n < 1: ret k
+  a := n - 3
+  b := three(a, k) -% three(n - 1, k)
+  ret b *% 3 +% three(n - 2, k) +% three(a, k + 1)
+fun needed(n: int) int # both arguments are used before the calls
+  if n < 2: ret n
+  a, b := n - 2, n - 1
+  c := a *% 5 ^ b
+  ret needed(a) +% needed(b) *% 3 +% c
+fun rising(n, top: int) int = if n > top then 1 else rising(n + 3, top) + rising(n + 1, top)
+fun lattice(x, y: int) int = if x < 1 or y < 1 then 1 else lattice(x, y - 2) + lattice(x - 1, y) + lattice(x, y - 1)
+
+# Loops that count up to a border that a check looks at too, with another reason to stop. Apple's clang 21
+# makes the first one endless if it sees the check.
+fun counted(xs: [int], limit: int) (int, int)
+  i := 1
+  n := 0
+  while true
+    n +%= i
+    i += 1
+    if i >= limit or i >= xs.len: break
+  ret (i, n)
+fun near_end(from: int) int
+  i := from
+  while true
+    i += 1
+    if i >= 9223372036854775800 or i % 1000 == 999: break
+  ret i
+
+# What all callers pass, and what comes back, is known in the function: that must include every call.
+fun part(xs: [int], lo, n: int) int
+  s := 0
+  for i in lo..n
+    s += xs[i] * (if i % 7 == 3 then part(xs, i + 1, i + 2) else 1)
+  ret s
+fun down(xs: [int], from: int) int
+  i := from
+  s := 0
+  while i > 0
+    i -= 1
+    s = s *% 3 +% xs[i]
+  ret s
+
+fun main() int
+  a := [f64(i % 13) + 0.25 for i in 0..2000]
+  b := [f64(i % 11) - 3.5 for i in 0..2000]
+  for n in 0..6
+    for p in [0, 1, 7, 8, 9, 33]
+      c := [0.0: 6 * 33]
+      product(a, b, c!, n, n + 1, p)
+      s := 0.0
+      for i, x in c: s = s * 0.75 + x * f64(i % 5)
+      say "{n} {p} {s}"
+  for n in 4..=9
+    line := "{n}:"
+    for m in 5..=27 # six rounds together, then four, then one
+      c := [1.0: n * 7]
+      product(a, b, c!, n, m, 7)
+      thirds(a, b, c!, n, m * 3, 7)
+      s := 0.0
+      for i, x in c: s = s * 0.75 + x * f64(i % 5)
+      line += " {s}"
+    say line
+  ints := [i * 7919 % 1009 - 500 for i in 0..2000]
+  for n in 0..7
+    c := [i % 5 for i in 0..300]
+    narrow(ints, c!, n)
+    say "narrow {digest(c)}"
+    width(ints, c!, n, 12, 5)
+    say "width {digest(c)}"
+    width(ints, c!, n, 12, 12)
+    say "carried {digest(c)} {carried(ints, c!, n, 11)}"
+    early(ints, c!, n, 20)
+    say "early {digest(c)}"
+    triangle(ints, c!, n, 16)
+    say "triangle {digest(c)}"
+    behind(ints, c!, n, 16)
+    say "behind {digest(c)}"
+    one_row(ints, c!, n, 16)
+    say "one row {digest(c)}"
+  text := "The quick brown fox jumps over the lazy dog, again and again."
+  for n in 0..text.len by 5: say "{hash(text[0..n], 5381)} {shifted(text[1..n + 1])}"
+  for n in [0, 1, 7, 8, 9, 15, 16, 17, 63, 200]
+    xs := copy ints[0..n]
+    say "{based(xs, 31)} {based(xs, -7)} {seen(xs)} {until(xs, ints[13])} {uneven(xs)} {down(xs, n)}"
+  say "{steps(24)} {three(11, 5)} {needed(18)} {rising(0, 25)} {lattice(7, 9)}"
+  say counted(ints, 5000)
+  say counted(ints, 1)
+  say counted(ints, 1700)
+  say near_end(9223372036854775700)
+  say near_end(5)
+  say "{part(ints, 2, 50)} {part(ints, 10, 90)}"
+  ret 0

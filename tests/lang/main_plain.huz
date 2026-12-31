@@ -1,0 +1,6 @@
+# A file with fun main: the function is the program.
+const GREETING = "hello"
+fun main()
+  say GREETING
+  helper()
+fun helper(): say "helped"

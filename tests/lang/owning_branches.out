@@ -1,0 +1,19 @@
+Null
+none
+Null
+Text("x")
+Text("moved")
+none
+Text("kept")
+none
+x
+(1, "a")
+[1, 2]
+-7
+-8
+Null
+Red
+red
+other
+Pair(a: 1, b: 2)
+Move(from: P, to: Q, by: 3)

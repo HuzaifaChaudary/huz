@@ -1,0 +1,41 @@
+# Four rounds of an outer loop may run at a time (see rounds.huz). A program that has to stop in one of them
+# still prints what the rounds before it print, and stops at the same place.
+fun first_part(a, b: [f64])
+  for k in 0..20
+    x, s := a[k], 0.1
+    for j in 0..9: s += x * b[j]
+    say "{k}: {s}"
+fun inner_loop(a, b: [f64])
+  for k in 0..20
+    x, s := a[k / 20], 0.1
+    for j in 0..9: s += x * b[k * 9 + j]
+    say "{k}: {s}"
+fun last_part(a, b: [f64])
+  sums := [0.0: 6]
+  for k in 0..20
+    x, s := a[k / 20], 0.1
+    for j in 0..9: s += x * b[j]
+    sums[k] = s
+    say "{k}: {s}"
+fun overflow(a, b: [f64])
+  t := 9223372036854775807 - 6
+  for k in 0..20
+    x, s := a[k / 20], 0.1
+    for j in 0..9: s += x * b[j]
+    t += 1
+    say "{k}: {s}"
+fun division(a, b: [f64])
+  for k in 0..20
+    x, s := a[1 / (6 - k) / 9], 0.1
+    for j in 0..9: s += x * b[j]
+    say "{k}: {s}"
+
+a := [1.5: 6]
+b := [f64(j % 9) * 0.1 for j in 0..56]
+pick args()[0]
+  "first_part": first_part(a, b)
+  "inner_loop": inner_loop(a, b)
+  "last_part": last_part(a, b)
+  "overflow": overflow(a, b)
+  "division": division(a, b)
+  _: say "?"

@@ -1,0 +1,40 @@
+# [value: count] and [expr for ...].
+say [0: 5]
+say [7: 3]
+say [1.5: 2]
+say [true: 2]
+say ["ab": 2]
+n := 3
+say [n: n]
+say [n * n: n - 1]
+say [[1, 2]: 2]
+say [0: 0].len
+z: [u8] = [0: 10]
+z[9] = 255
+say z
+say [(1, 'a'): 2]
+a := [[0: 2]: 2]
+a[0][0] = 1
+say a
+say [x * x for x in 0..5]
+say [x for x in 0..10 if x % 3 == 0]
+say [x for x in [3, 4, 5] if x != 4]
+say [c for c in "abc"]
+say ["{x}!" for x in 0..3]
+say [[y for y in 0..x] for x in 0..4]
+say [x + y for x, y in [10, 20]]
+words := ["a", "bb", "ccc"]
+say [w.len for w in words]
+say [copy w for w in words if w.len > 1]
+say [w + "." for w in words]
+say [x for x in 5..5]
+say [f64(x) / 2.0 for x in 0..3]
+big := [[i % 7: 1000] for i in 0..2]
+say big.len
+xs := [x for x in 0..100000]
+say xs.len
+say xs.sum()
+ys: [u8] = [u8(x) for x in 0..3]
+say ys
+m := {"a": 1, "b": 2}
+say [v for k, v in m].sum()

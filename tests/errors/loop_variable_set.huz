@@ -1,0 +1,2 @@
+for i in 0..3: i = 5
+# error: 1: i counts the rounds of this loop and cannot be changed

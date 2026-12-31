@@ -1,0 +1,2 @@
+foo(1)
+# error: 1: there is no function named foo

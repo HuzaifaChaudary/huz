@@ -1,0 +1,5 @@
+# check with a text, and the output before it.
+put "no line end"
+total := 3
+check total == 3
+check total > 3, "total is only {total}"

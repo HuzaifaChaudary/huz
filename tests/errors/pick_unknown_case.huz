@@ -1,0 +1,7 @@
+kind C: Red | Green
+c: C = Red
+pick c
+  Red: say 1
+  Green: say 2
+  Blue: say 3
+# error: 6: C has no case like this

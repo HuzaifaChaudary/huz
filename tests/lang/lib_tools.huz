@@ -1,0 +1,7 @@
+# Used by the test `modules` and by lib_shapes.
+const UNIT = "cm"
+fun square(x: f64) f64 = x * x
+fun hidden() str = "from tools"
+fun helper(n: int) int
+  if n == 0: ret 0
+  ret 1 + helper(n - 1)

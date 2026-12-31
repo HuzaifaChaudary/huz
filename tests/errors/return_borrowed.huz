@@ -1,0 +1,4 @@
+fun first(xs: [str]) str
+  ret xs[0]
+say first(["a"])
+# error: 2: this would share a str between two owners; write copy(...) to duplicate it

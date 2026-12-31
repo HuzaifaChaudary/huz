@@ -1,0 +1,31 @@
+# Builds a table as text, LINES lines of "number,city,amount", and adds up the amounts of each city.
+const LINES = 1500000
+const CITIES = 800
+
+fun lcg(x: u64) u64 = x *% 6364136223846793005 +% 1442695040888963407
+
+rec City(count, cents: int)
+
+names := ["city {i * 7919 % 100003}" for i in 0..CITIES]
+text := ""
+text.reserve(LINES * 32)
+x: u64 = 42
+for i in 0..LINES
+  x = lcg(x)
+  text += "{i},{names[int((x >> 40) % 800)]},{(x >> 20) % 100000}\n"
+
+cities: {str: City} = {}
+for line in text.lines()
+  a := must(line.find(","))
+  rest := line[a + 1..]
+  b := must(rest.find(","))
+  amount := must(rest[b + 1..].to_int())
+  city := rest[..b]
+  cities[city].count += 1
+  cities[city].cents += amount
+
+most, sum := 0, 0
+for name, c in cities
+  most = max(most, c.cents)
+  sum +%= c.cents *% c.count *% name.len
+say "csv {LINES}: bytes {text.len} cities {cities.len} most {most} sum {sum}"

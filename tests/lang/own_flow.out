@@ -1,0 +1,23 @@
+text 0, text 1, text 2, text 10, text 2text 0, 
+0 6 18 18 24 30 44 42 
+a? b! c?c! d?
+["text 0", "text 1", "text 2", "text 3"]
+4
+["text 9"]
+["text 0", "text 1", "text 2", "text 3", "01", "23", "45"]
+10
+4
+yes
+or
+text 0;text 1;text 2;text 0text 101
+7
+text 1 52
+7
+8
+text 1z
+2 ["text 1", "text 2", "text 3", "01"]
+ignored
+text 1text 1
+text 0 ["text 1", "text 1"]
+["text 0", "text 1", "text 1"]
+text 2text 1

@@ -1,0 +1,33 @@
+# Files use each other's records, kinds, functions and constants.
+use lib_shapes, lib_tools
+say area(Round(2.0))
+s := Flat(Square(1.5))
+say s
+say describe(s)
+say "{CORNERS} {UNIT}"
+q := Square(2.0)
+q.grow(0.5)
+grow(q!, 0.5)
+say q
+say lib_shapes.area(Flat(q))
+say "{lib_tools.square(3.0)} {lib_shapes.hidden()} {lib_tools.hidden()} {lib_tools.helper(3)}"
+say lib_shapes.CORNERS + 1
+t: lib_shapes.Square = lib_shapes.Square(1.0)
+say t
+k: lib_shapes.Shape = lib_shapes.Round(0.5)
+say area(k)
+fun total(all: [Shape]) f64
+  t := 0.0
+  for x in all: t += area(x)
+  ret t
+say total([Round(1.0), Flat(Square(2.0))])
+say both(1, 2)
+pick k
+  Round(r): say "round {r}"
+  Flat(_): say "flat"
+pick k
+  lib_shapes.Round(r): say "round {r}"
+  _: say "flat"
+# a name of this file wins over one of a used file
+fun square(x: f64) f64 = -1.0
+say "{square(2.0)} {lib_tools.square(2.0)} {area(Flat(Square(2.0)))}"

@@ -1,0 +1,162 @@
+# A small ray tracer: huz build -O raytrace.huz && ./raytrace picture.png
+const W = 960
+const H = 540
+const SAMPLES = 3 # rays per pixel, in each direction
+const BOUNCES = 5
+
+rec Vec(x, y, z: f64)
+fun add(a, b: Vec) Vec = Vec(a.x + b.x, a.y + b.y, a.z + b.z)
+fun sub(a, b: Vec) Vec = Vec(a.x - b.x, a.y - b.y, a.z - b.z)
+fun times(a: Vec, k: f64) Vec = Vec(a.x * k, a.y * k, a.z * k)
+fun tint(a, b: Vec) Vec = Vec(a.x * b.x, a.y * b.y, a.z * b.z)
+fun dot(a, b: Vec) f64 = a.x * b.x + a.y * b.y + a.z * b.z
+fun unit(a: Vec) Vec = a.times(1.0 / sqrt(a.dot(a)))
+fun mirror(ray, normal: Vec) Vec = ray.sub(normal.times(2.0 * ray.dot(normal)))
+
+rec Ball
+  at: Vec
+  radius: f64
+  color: Vec
+  shine: f64 # 0: dull, 1: a mirror
+
+rec Hit
+  distance: f64
+  normal: Vec
+  color: Vec
+  shine: f64
+
+fun distance(b: Ball, from, ray: Vec) f64?
+  d := from.sub(b.at)
+  half := d.dot(ray)
+  square := half * half - d.dot(d) + b.radius * b.radius
+  if square <= 0.0: ret none
+  near := -half - sqrt(square)
+  ret if near > 0.0001 then near else none
+
+# The first thing that a ray meets: one of the balls, or the floor at height 0.
+fun first_hit(balls: [Ball], from, ray: Vec) Hit?
+  best: Hit? = none
+  least := 1e9
+  for b in balls
+    if d := b.distance(from, ray)
+      if d < least
+        least = d
+        best = Hit(d, from.add(ray.times(d)).sub(b.at).times(1.0 / b.radius), b.color, b.shine)
+  if ray.y < 0.0
+    d := -from.y / ray.y
+    if d > 0.0001 and d < least
+      p := from.add(ray.times(d))
+      dark := (int(floor(p.x)) + int(floor(p.z))) % 2 == 0
+      tile := if dark then Vec(0.16, 0.19, 0.26) else Vec(0.85, 0.85, 0.82)
+      haze := min(d / 30.0, 1.0) # far away the tiles are too small to see
+      best = Hit(d, Vec(0.0, 1.0, 0.0), tile.times(1.0 - haze).add(Vec(0.62, 0.68, 0.78).times(haze)), 0.12)
+  ret best
+
+fun sky(ray: Vec) Vec
+  t := 0.5 * (ray.y + 1.0)
+  ret Vec(1.0, 0.93, 0.85).times(1.0 - t).add(Vec(0.35, 0.55, 0.95).times(t))
+
+fun color(balls: [Ball], start, direction: Vec) Vec
+  sun := Vec(-0.5, 0.8, -0.45).unit()
+  sum := Vec(0.0, 0.0, 0.0)
+  weight := Vec(1.0, 1.0, 1.0)
+  from, ray := start, direction
+  for _ in 0..BOUNCES
+    h := first_hit(balls, from, ray) else ret sum.add(weight.tint(sky(ray)))
+    from = from.add(ray.times(h.distance))
+    light := 0.25
+    if first_hit(balls, from, sun) == none
+      light += 0.75 * max(h.normal.dot(sun), 0.0)
+      sum = sum.add(weight.times(h.shine * pow(max(mirror(ray, h.normal).dot(sun), 0.0), 60.0)))
+    sum = sum.add(weight.tint(h.color).times(light * (1.0 - h.shine)))
+    weight = weight.times(h.shine)
+    if weight.x < 0.01: break
+    ray = mirror(ray, h.normal)
+  ret sum
+
+fun level(x: f64) u8 = u8(sqrt(min(max(x, 0.0), 1.0)) * 255.0)
+
+fun picture() [u8] # three bytes for each pixel
+  balls := [
+    Ball(Vec(0.0, 1.0, 1.0), 1.0, Vec(0.95, 0.35, 0.25), 0.25),
+    Ball(Vec(-2.1, 0.8, 0.2), 0.8, Vec(0.95, 0.95, 0.95), 0.85),
+    Ball(Vec(1.9, 0.7, 0.0), 0.7, Vec(0.25, 0.65, 0.45), 0.2),
+    Ball(Vec(0.75, 0.35, -1.1), 0.35, Vec(0.98, 0.75, 0.2), 0.3),
+    Ball(Vec(-0.8, 0.28, -1.2), 0.28, Vec(0.3, 0.45, 0.95), 0.3)]
+  eye := Vec(0.0, 1.5, -5.5)
+  pixels: [u8] = []
+  pixels.reserve(W * H * 3)
+  n := f64(SAMPLES)
+  for y in 0..H
+    for x in 0..W
+      c := Vec(0.0, 0.0, 0.0)
+      for i in 0..SAMPLES * SAMPLES
+        across := (f64(x) + f64(i % SAMPLES) / n - f64(W) / 2.0) / f64(H)
+        up := (f64(H) / 2.0 - f64(y) - f64(i / SAMPLES) / n) / f64(H)
+        c = c.add(color(balls, eye, Vec(across, up - 0.12, 1.3).unit()))
+      c = c.times(1.0 / (n * n))
+      pixels.push(level(c.x))
+      pixels.push(level(c.y))
+      pixels.push(level(c.z))
+  ret pixels
+
+# ---- PNG, without compression
+
+fun number(out!: str, v: u32)
+  for shift in rev 0..4: out.push(u8%(v >> (8 * shift)))
+
+fun chunk(out!: str, name: str, content: str)
+  table: [u32] = []
+  for n in 0..256
+    c := u32(n)
+    for _ in 0..8: c = if c & 1 == 1 then 0xEDB88320 ^ (c >> 1) else c >> 1
+    table.push(c)
+  body := "{name}{content}"
+  sum: u32 = 0xFFFFFFFF
+  for b in body: sum = table[int((sum ^ u32(b)) & 255)] ^ (sum >> 8)
+  number(out!, u32(content.len))
+  out += body
+  number(out!, ~sum)
+
+fun png(pixels: [u8], w, h: int) str
+  head := ""
+  number(head!, u32(w))
+  number(head!, u32(h))
+  head += "\x08\x02\0\0\0"
+  data := "\x78\x01"
+  a: u32 = 1
+  b: u32 = 0
+  for y in 0..h # every row is a block of its own
+    size := w * 3 + 1
+    data.push(if y == h - 1 then 1 else 0)
+    for part in [size & 255, size >> 8, ~size & 255, (~size >> 8) & 255]: data.push(u8(part))
+    data.push(0)
+    b = (b + a) % 65521
+    for p in pixels[y * w * 3..(y + 1) * w * 3]
+      data.push(p)
+      a = (a + u32(p)) % 65521
+      b = (b + a) % 65521
+  number(data!, b << 16 | a)
+  out := "\x89PNG\r\n\x1a\n"
+  chunk(out!, "IHDR", head)
+  chunk(out!, "IDAT", data)
+  chunk(out!, "IEND", "")
+  ret out
+
+fun main() int
+  a := args()
+  name := if a.len > 0 then a[0] else "picture.png"
+  if not write(name, png(picture(), W, H))
+    say "cannot write {name}"
+    ret 1
+  say "wrote {name}, {W} x {H}"
+  ret 0
+
+test "a ray meets the front of a ball"
+  b := Ball(Vec(0.0, 0.0, 5.0), 1.0, Vec(1.0, 1.0, 1.0), 0.0)
+  check b.distance(Vec(0.0, 0.0, 0.0), Vec(0.0, 0.0, 1.0)) == 4.0
+  check b.distance(Vec(0.0, 2.0, 0.0), Vec(0.0, 0.0, 1.0)) == none
+test "the checksum of an empty last chunk is the well-known one"
+  out := ""
+  chunk(out!, "IEND", "")
+  check out.hex() == "0000000049454e44ae426082"

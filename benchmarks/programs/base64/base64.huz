@@ -1,0 +1,41 @@
+# Writes N bytes as base64 and reads them back, ROUNDS times.
+const N = 12000000 # a multiple of 3
+const ROUNDS = 4
+const DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+fun lcg(x: u64) u64 = x *% 6364136223846793005 +% 1442695040888963407
+
+fun encode(data: [u8], text!: [u8])
+  digits := DIGITS.bytes()
+  for i in 0..data.len / 3
+    v := int(data[3 * i]) << 16 | int(data[3 * i + 1]) << 8 | int(data[3 * i + 2])
+    text[4 * i] = digits[v >> 18]
+    text[4 * i + 1] = digits[v >> 12 & 63]
+    text[4 * i + 2] = digits[v >> 6 & 63]
+    text[4 * i + 3] = digits[v & 63]
+
+fun decode(text: [u8], value: [int], data!: [u8])
+  for i in 0..text.len / 4
+    v := value[int(text[4 * i])] << 18 | value[int(text[4 * i + 1])] << 12 | value[int(text[4 * i + 2])] << 6 | value[int(text[4 * i + 3])]
+    data[3 * i] = u8%(v >> 16)
+    data[3 * i + 1] = u8%(v >> 8)
+    data[3 * i + 2] = u8%(v)
+
+value := [0: 256]
+for i, c in DIGITS: value[int(c)] = i
+data: [u8] = [0: N]
+x: u64 = 42
+for i in 0..N
+  x = lcg(x)
+  data[i] = u8%(x >> 50)
+text: [u8] = [0: N / 3 * 4]
+back: [u8] = [0: N]
+sum := 0
+for round in 0..ROUNDS
+  data[round] = u8(round)
+  encode(data, text!)
+  decode(text, value, back!)
+  sum += int(text[round * 1001]) + int(back[round * 7])
+letters := 0
+for c in text: letters += int(c)
+say "base64 {N}: same {back == data} letters {letters} sum {sum}"

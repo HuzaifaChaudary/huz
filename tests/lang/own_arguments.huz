@@ -1,0 +1,38 @@
+# Default values, named arguments and temporaries as arguments.
+fun mk(n: int) [str] = ["s{i}" for i in 0..n]
+fun f(a: str = "x" + "y", b: [str] = ["d" + "e"], own c: str = "o" + "p") str = a + b[0] + c
+say f()
+say f("1" + "2")
+say f("1" + "2", mk(1))
+say f(c: "z" + "z")
+say f(b: mk(2), c: "k")
+fun g(own xs: [str] = []) [str]
+  xs.push("g" + "h")
+  ret xs
+say g()
+say g(mk(2))
+fun h(n: int, xs!: [str], own extra: str = "-")
+  xs.push("h{n}" + extra)
+xs := mk(1)
+h(1, xs!)
+h(n: 2, xs: xs!)
+h(xs: xs!, n: 3, extra: "e" + "f")
+say xs
+fun both(a!: str, b!: str)
+  a, b = b + a, a + b
+p, q := "p" + "1", "q" + "2"
+both(b: p!, a: q!)
+say "{p} {q}"
+m := {1: "a" + "b"}
+k := pick m[1]
+  v if v.len > 5: "long" + "er"
+  v if v == "ab": v + "guard"
+  _: "none"
+say k
+o: str? = "abc" + "def"
+r := pick o
+  none: "none"
+  s if s.len == 3: "three"
+  "abcdef": "exactly"
+  s: s + "."
+say r

@@ -1,0 +1,30 @@
+# / rounds towards zero, % has the sign of the left side.
+fun div(a, b: int): say "{a} / {b} = {a / b} rest {a % b}"
+div(7, 2)
+div(-7, 2)
+div(7, -2)
+div(-7, -2)
+div(0, 5)
+div(1, 9223372036854775807)
+div(-9223372036854775808, 2)
+div(-9223372036854775808, 9223372036854775807)
+div(9223372036854775807, -1)
+
+fun by_constants(n: int)
+  say [n / 1, n / 2, n / 3, n / 4, n / 7, n / 10, n / 16, n / 1000, n / -1, n / -2, n / -3, n / -8]
+  say [n % 1, n % 2, n % 3, n % 4, n % 7, n % 10, n % 16, n % 1000, n % -1, n % -2, n % -3, n % -8]
+by_constants(12345)
+by_constants(-12345)
+by_constants(0)
+by_constants(-1)
+by_constants(9223372036854775807)
+
+fun small(n: i8)
+  say [n / 2, n / 3, n / -5, n % 2, n % 3, n % -5, n / 127]
+small(127)
+small(-128)
+fun unsigned(n: u64)
+  say [n / 2, n / 3, n / 10, n / 255, n % 2, n % 3, n % 10, n % 256]
+unsigned(18446744073709551615)
+unsigned(9223372036854775808)
+unsigned(7)

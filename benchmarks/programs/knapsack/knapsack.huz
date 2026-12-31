@@ -1,0 +1,18 @@
+# The 0/1 knapsack: the best value for every weight up to ROOM, one item after the other.
+const ITEMS = 2000
+const ROOM = 100000
+
+fun lcg(x: u64) u64 = x *% 6364136223846793005 +% 1442695040888963407
+
+best := [0: ROOM + 1]
+x: u64 = 42
+for _ in 0..ITEMS
+  x = lcg(x)
+  weight := int((x >> 33) % 1000) + 1
+  value := int((x >> 45) % 10000) + weight
+  for w in rev weight..=ROOM
+    best[w] = max(best[w], best[w - weight] + value)
+
+sum := 0
+for b in best: sum += b
+say "knapsack {ITEMS} x {ROOM}: best {best[ROOM]} sum {sum}"

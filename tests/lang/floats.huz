@@ -1,0 +1,71 @@
+# IEEE 754 arithmetic and the built-in functions on floats.
+x := 0.1
+x += 0.0
+say x + 0.2
+say 1.0 / 3.0
+say 10.0 / 4.0
+say 2.0 * 3.5
+say 1.0 - 0.9
+say -x
+say -0.0
+say 0.0 == -0.0
+say 1e15
+say 1e16
+say 100000000000000.0
+say 123456789012345.0
+say 1234567890123456.0
+say 0.0001
+say 0.00001
+say 1.5e300
+say 1.7976931348623157e308
+zero := 0.0
+zero += 0.0
+say 1.0 / zero
+say -1.0 / zero
+say zero / zero
+say 1.0 / 0.0
+say -1.0 / 0.0
+nan := zero / zero
+say [nan == nan, nan != nan, nan < 1.0, nan > 1.0, nan <= 1.0, nan >= 1.0]
+say [not (nan == nan), not (nan < 1.0), not (nan >= 1.0)]
+if nan < 1.0: say "less"
+else: say "not less"
+if nan >= 1.0: say "at least"
+else: say "not at least"
+if not (nan < 1.0): say "not less"
+else: say "less"
+if nan != nan: say "nan"
+say 7.5 % 2.0
+say -7.5 % 2.0
+say sqrt(2.0)
+say sqrt(16.0)
+say sqrt(2)
+say sin(1.0)
+say cos(1.0)
+say tan(1.0)
+say atan2(1.0, -1.0)
+say exp(1.0)
+say log(10.0)
+say pow(2.0, 0.5)
+say pow(2, 10)
+say [floor(1.5), floor(-1.5), ceil(1.5), ceil(-1.5), trunc(1.7), trunc(-1.7)]
+say [abs(-2.5), abs(2.5), abs(-0.0)]
+say [min(1.5, 2.5), max(1.5, 2.5), min(3, 1.5, 2.0), max(1.0, 2.0, 3.0, 2.5)]
+y: f32 = 0.1
+say y
+say y + 0.2
+say y * y
+say sqrt(y)
+say f64(y) == 0.1
+say 1.0 < 2.0 and 2.0 > 1.0 and 1.0 <= 1.0 and 1.0 >= 1.0 and 1.0 == 1.0 and 1.0 != 2.0
+say bits(1.0)
+say from_bits(4611686018427387904)
+t: f64 = 5
+t /= 2
+say t
+t -= 1
+say t
+t *= 4
+say t
+say 3 * t + 1
+say 1 / t

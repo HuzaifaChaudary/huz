@@ -1,0 +1,97 @@
+# Every method of lists of numbers.
+xs := [3, 1, 2]
+xs.push(4)
+xs[0] = 9
+say xs
+last := xs.pop() or 0
+say last
+say xs
+for x in xs: put "{x} "
+say ""
+for i, x in xs: put "{i}:{x} "
+say ""
+for x! in xs: x *= 2
+say xs
+say xs.len
+xs.insert(0, 7)
+xs.insert(4, 8)
+xs.insert(2, 5)
+say xs
+say xs.remove(0)
+say xs.remove(1)
+say xs.remove(xs.len - 1)
+say xs
+say xs.first() or -1
+say xs.last() or -1
+xs.append([1, 2, 3])
+say xs
+xs.append(copy xs)
+say xs
+xs.swap(0, 11)
+say xs[0]
+say xs[11]
+xs.reverse()
+say xs
+xs.sort()
+say xs
+xs.truncate(5)
+say xs
+xs.truncate(9)
+say xs.len
+say xs.sum()
+say xs.index(2) or -1
+say xs.index(77) or -1
+say 2 in xs
+say 77 in xs
+xs.fill(6)
+say xs
+xs.clear()
+say xs
+say xs.len
+say xs.pop() or -1
+say xs.first() or -1
+say xs.last() or -1
+xs.reserve(1000)
+say xs.len
+for i in 0..1000: xs.push(i * i)
+say xs.len
+say xs[999]
+say xs.sum()
+e: [int] = []
+e.sort()
+e.reverse()
+e.append([])
+say e
+say e.sum()
+say e == []
+one := [5]
+one.sort()
+one.reverse()
+say one
+say [1, 2, 3] == [1, 2, 3]
+say [1, 2, 3] == [1, 2]
+say [1, 2, 3] != [1, 2, 4]
+ys := [1, 2, 3]
+zs := copy ys
+zs[0] = 100
+say ys
+say zs
+ys = zs
+say ys
+ys = [4, 5]
+say ys
+ys[0], ys[1] = ys[1], ys[0]
+say ys
+ys[1] += 10
+ys[ys.len - 1] -= 1
+say ys
+say [[1, 2], [3]][0][1]
+say [1, 2, 3].sum()
+say [3, 1, 2].len
+b := [true, false, true]
+b[1] = not b[1]
+say b
+f := [0.5, 1.5]
+f.push(2.5)
+say f
+say f.sum()

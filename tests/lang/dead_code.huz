@@ -1,0 +1,21 @@
+# Loops inside expressions that never run must not disturb the loop around them.
+n := 0
+while true
+  n += 1
+  if n > 5: break
+  say if false then [1.0: 5] else []
+  xs := if false then [n: n] else [n]
+  say "{if false then [[1], [2]] else [[n]]} {if true then "{n}" else "{[1: n]}"}"
+  if false
+    m := {1: [n: 3]}
+    say m
+    say n in xs
+    for x in xs: say x
+    ys := [[k] for k in xs]
+    ys.clear()
+  say xs
+say n
+say [x for x in 0..5 if false].len
+say [x + 1 for x in 5..5]
+e: [[int]] = [[y for y in 0..x] for x in 0..3 if false]
+say e

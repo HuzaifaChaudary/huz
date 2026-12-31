@@ -1,0 +1,99 @@
+# Growth to some hundred thousand entries, removal in every order, iteration after removals.
+rec Rand(state: u64)
+fun next(r!: Rand, n: int) int
+  r.state = r.state *% 6364136223846793005 +% 1442695040888963407
+  ret int((r.state >> 33) % u64(n))
+fun shuffle(xs!: [int], r!: Rand)
+  for i in rev 1..xs.len: xs.swap(i, r.next(i + 1))
+
+fun total(m: {int: int}) (int, int)
+  k, v := 0, 0
+  for a, b in m
+    k += a
+    v += b
+  ret (k, v)
+
+const N = 200000
+order := [i for i in 0..N]
+r := Rand(1)
+order.shuffle(r!)
+
+m: {int: int} = {}
+for i in order: m[i * 7] = i
+check m.len == N
+say total(m)
+for i in 0..N: check m[i * 7] == i
+for i in 0..N: check m[i * 7 + 1] == none
+
+# forwards, backwards, shuffled
+fun drain(m: {int: int}, order: [int]) int
+  c := copy m
+  sum := 0
+  for n, i in order
+    sum += must(c.remove(i * 7))
+    check c.remove(i * 7) == none
+    if n % 50000 == 49999
+      left := 0
+      for k, v in c
+        check k == v * 7
+        left += 1
+      check left == N - n - 1 and c.len == left
+  check c.len == 0
+  for k in c: panic("nothing is left")
+  c[5] = 5
+  check c == {5: 5}
+  ret sum
+say m.drain([i for i in 0..N])
+say m.drain([i for i in rev 0..N])
+order.shuffle(r!)
+say m.drain(order)
+say m.len
+
+# remove every other entry, add others, look for all
+for i in 0..N by 2: m.remove(i * 7)
+for i in 0..N / 2: m[-i - 1] = i
+check m.len == N
+for i in 0..N
+  check m[i * 7] == (if i % 2 == 0 then none else i)
+  check m[-i - 1] == (if i < N / 2 then i else none)
+say total(m)
+
+# text keys, short and long
+w: {str: int} = {}
+for i in order
+  w["{i}"] = i
+  if i % 4 == 0: w["a word of more than sixteen bytes {i}"] = -i
+check w.len == N + N / 4
+sum := 0
+for k, v in w
+  check w[k] == v
+  sum += v
+say sum
+for i in 0..N
+  check w["{i}"] == i
+  check ("a word of more than sixteen bytes {i}" in w) == (i % 4 == 0)
+for i in order
+  if i % 3 != 0: check w.remove("{i}") == i
+  if i % 8 == 0: check w.remove("a word of more than sixteen bytes {i}") == -i
+say w.len
+for i in 0..N: check w["{i}"] == (if i % 3 == 0 then i else none)
+c := copy w
+check c == w
+c["1"] = 1
+check c != w
+c.remove("1")
+check c == w
+
+# reserve changes nothing but the speed
+q: {u32: u32} = {}
+q.reserve(100000)
+q.reserve(0)
+q.reserve(-5)
+for i in 0..100000: q[u32(i)] = u32(i) + 1
+q.reserve(1000)
+check q.len == 100000
+for k, v in q: check v == k + 1
+q.clear()
+check q.len == 0 and q[5] == none
+q[5] = 6
+say q

@@ -1,0 +1,43 @@
+# What a condition moves away is gone on both ways out of it, and memory is released once.
+fun f(own xs: [int]) int? = none
+fun g(own xs: [int]) int
+  if n := f(xs): say n
+  ret 1
+say g([1, 2, 3])
+
+fun some(own xs: [int]) int? = if xs.len > 2 then xs[0] else none
+fun h(own xs: [int], own ys: [int]) int
+  if n := some(xs): ret n
+  elif m := some(ys): ret m * 100
+  ret -1
+say h([1, 2], [3, 4, 5])
+say h([1, 2, 3], [4])
+say h([1], [2])
+
+fun once(own xs: [int]) int
+  while n := some(xs): ret n
+  ret 0
+say once([7, 8, 9])
+say once([7])
+
+# a flag made from an optional value lives on its own
+fun flags(own o: int?) int
+  b := o != none
+  o = none
+  say "{b} {o}"
+  c := o != none
+  c = true
+  say "{c} {o}"
+  o = 5
+  t := (o != none, 1)
+  o = none
+  say "{t} {o}"
+  ret 0
+say flags(3)
+
+# text made of nothing
+const E = ""
+say E + E
+say "{E}"
+x := E + "a" + E
+say x

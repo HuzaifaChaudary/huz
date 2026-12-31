@@ -1,0 +1,15 @@
+# Counts the ways to put N queens on an N x N board, row by row, with bit masks.
+const N = 14
+const ALL: u32 = (1 << N) - 1
+
+fun place(cols, left, right: u32) int
+  if cols == ALL: ret 1
+  n := 0
+  free := ALL & ~(cols | left | right)
+  while free != 0
+    bit := free & (~free + 1)
+    free ^= bit
+    n += place(cols | bit, (left | bit) << 1, (right | bit) >> 1)
+  ret n
+
+say "queens {N}: {place(0, 0, 0)}"

@@ -1,0 +1,61 @@
+5
+-5
+97
+2.5
+1e+100
+0.1
+true
+false
+text
+a "quoted" text
+
+[1, 2, 3]
+[1.5, 2.0]
+["a", "b
+"]
+[true, false]
+[]
+(1, 2.0, "x", 99, true)
+(1,)
+((1, 2), [3])
+{1: "a"}
+{"k": [1, 2]}
+Point(x: 1.0, y: -2.5)
+User(name: "ada", tags: ["x", "y"], home: Point(x: 0.0, y: 1.0))
+User(name: "bob", tags: [], home: none)
+Empty()
+Circle(1.0)
+Box(w: 2.0, h: 3.0)
+Nothing
+[Nothing, Circle(0.5)]
+Group([Nothing, Named(name: "n", shape: Circle(2.0))])
+Red
+[Red, Green]
+7
+none
+[7, none]
+in
+["in"]
+5
+[1, 2]
+(false, 7)
+1 2.5 [1] x
+33, 4 and 0.6666666666666666 0.67 1 0.6666666667
+nested 3 text big
+{x} {1: 2} 1 (1, 2) Point(x: 1.0, y: 2.0)
+7 none in ["in", none] Red Circle(1.0)
+97 200 98 false false
+-3 -3 -1
+3.000 1.5 100000000000000000000.0 -0 2 2
+start 3 [3, 3] Point(x: 0.5, y: 1.0)
+36
+start|3
+390
+[98, 99] []
+a3b3c3d3e3f3g3h3i3j3
+52.5[1]true
+tab	end
+121
+x
+Generic(v: 1, list: [2])
+Generic(v: "a", list: ["b"])

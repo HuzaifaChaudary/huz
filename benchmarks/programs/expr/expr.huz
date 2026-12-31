@@ -1,0 +1,64 @@
+# Writes a long random formula as text and computes it with a recursive descent parser, ROUNDS times.
+const SIZE = 6000000
+const ROUNDS = 4
+
+fun lcg(x: u64) u64 = x *% 6364136223846793005 +% 1442695040888963407
+
+fun formula(out!: str, x!: u64, depth: int)
+  x = lcg(x)
+  if depth == 0 or (x >> 60) < 3
+    out += "{(x >> 40) % 10000}"
+    ret
+  if (x >> 56) % 4 == 0
+    out.push('(')
+    formula(out!, x!, depth - 1)
+    out.push(')')
+    ret
+  op := "+-*"[int((x >> 50) % 3)]
+  formula(out!, x!, depth - 1)
+  out.push(op)
+  formula(out!, x!, depth - 1)
+
+fun atom(s: str, at!: int) int
+  if s[at] == '('
+    at += 1
+    v := sum(s, at!)
+    at += 1
+    ret v
+  v := 0
+  while at < s.len and s[at] >= '0' and s[at] <= '9'
+    v = v * 10 + int(s[at] - '0')
+    at += 1
+  ret v
+
+fun product(s: str, at!: int) int
+  v := atom(s, at!)
+  while at < s.len and s[at] == '*'
+    at += 1
+    v *%= atom(s, at!)
+  ret v
+
+fun sum(s: str, at!: int) int
+  v := product(s, at!)
+  while at < s.len
+    c := s[at]
+    if c == '+'
+      at += 1
+      v +%= product(s, at!)
+    elif c == '-'
+      at += 1
+      v -%= product(s, at!)
+    else
+      break
+  ret v
+
+text := "1"
+x: u64 = 42
+while text.len < SIZE
+  text.push('+')
+  formula(text!, x!, 12)
+total := 0
+for _ in 0..ROUNDS
+  at := 0
+  total +%= sum(text, at!)
+say "expr {text.len}: {total}"

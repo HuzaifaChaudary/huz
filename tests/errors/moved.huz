@@ -1,0 +1,5 @@
+xs := [1, 2]
+ys := xs
+say xs.len
+say ys.len
+# error: 3: xs was moved away in line 2, so it has no value here

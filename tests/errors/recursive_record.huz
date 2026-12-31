@@ -1,0 +1,4 @@
+rec Node
+  next: Node?
+say 1
+# error: 1: type Node contains itself; put a box in between, for example ^Node?

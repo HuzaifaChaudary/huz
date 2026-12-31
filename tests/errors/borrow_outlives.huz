@@ -1,0 +1,5 @@
+fun f() str
+  xs := ["a"]
+  ret xs[0]
+say f()
+# error: 3: this would share a str between two owners; write copy(...) to duplicate it

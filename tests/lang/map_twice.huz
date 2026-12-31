@@ -1,0 +1,98 @@
+# Look up, then insert: one search is enough, but only while neither the map nor the key has changed.
+fun intern(ids!: {str: int}, name: str) int
+  if id := ids[name]: ret id
+  id := ids.len
+  ids[copy name] = id
+  ret id
+
+fun grow_between(m!: {str: int}, k: str) int
+  if v := m[k]: ret v
+  for i in 0..100: m["other {i}"] = i
+  m[copy k] = 7
+  ret m.len
+
+fun remove_between(m!: {int: int}, k: int) int
+  a := m[k] or -1
+  m.remove(k)
+  b := m[k] or -1
+  m[k] = 5
+  ret a * 100 + b * 10 + (m[k] or -1)
+
+fun change_key(m!: {str: int}) int
+  k := "a"
+  x := m[k] or -1
+  k += "b"
+  m[copy k] = 2
+  y := m[k] or -1
+  k = "a"
+  z := m[k] or -1
+  ret x * 100 + y * 10 + z
+
+fun in_branch(m!: {int: int}, k: int, b: bool) int
+  if b
+    if k in m: ret 1
+  m[k] = 2
+  if k in m and b: m[k] += 1
+  ret m[k] or 0
+
+fun in_loop(m!: {int: int}, k: int) int
+  n := 0
+  for i in 0..3
+    if k in m: n += 1
+    m[k] = i
+    if i == 1: m.remove(k)
+    if not (k in m): n += 10
+  ret n
+
+rec Table
+  ids: {str: int}
+  names: [str]
+fun add(t!: Table, name: str) int
+  if id := t.ids[name]: ret id
+  t.names.push(copy name)
+  id := t.ids.len
+  t.ids[copy name] = id
+  ret id
+
+ids: {str: int} = {}
+for w in ["one", "two", "one", "three", "two", "", "a longer text than sixteen bytes", "", "one"]: put "{intern(ids!, w)} "
+say ids.len
+say grow_between(ids!, "new")
+say grow_between(ids!, "new")
+nums := {1: 10, 2: 20}
+say remove_between(nums!, 1)
+say remove_between(nums!, 3)
+say nums.len
+abc := {"a": 1}
+say change_key(abc!)
+say in_branch(nums!, 9, false)
+say in_branch(nums!, 9, true)
+say in_branch(nums!, 10, true)
+say in_loop(nums!, 77)
+t := Table({}, [])
+for i in 0..40: add(t!, "n{i % 7}")
+say t.names
+say t.ids["n6"] or -1
+
+counts: {str: int} = {}
+words := "the cat and the dog and the bird".split(" ")
+for w in words
+  if w in counts: counts[w] += 1
+  else: counts[copy w] = 1
+for w in words: counts[copy w] = (counts[w] or 0) + 10
+keys := counts.keys()
+keys.sort()
+for k in keys: put "{k} {counts[k] or 0}; "
+say ""
+if not ("x" in counts): counts["x"] = 1
+if v := counts["x"]: counts["x"] = v + 1
+say counts["x"] or 0
+m: {str: str} = {}
+for i in 0..20
+  k := "{i % 5}"
+  if old! := m[k]
+    old += "{i}"
+  else
+    m[copy k] = "first {i} "
+say m["3"] or ""
+say copy "a"[0..] + (box "b").it

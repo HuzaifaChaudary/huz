@@ -1,0 +1,4 @@
+x: u8 = 1
+y: u16 = 2
+say x + y
+# error: 3: + needs two numbers of one type, but got u8 and u16; convert one of them

@@ -1,0 +1,68 @@
+# & | ^ ~ << >> on signed and unsigned numbers of every width.
+say 12 & 10
+say 12 | 3
+say 12 ^ 10
+say ~0
+say ~5
+say -1 & 255
+say -8 >> 1
+say -1 >> 63
+say 1 << 62
+say 1 << 0
+say 255 >> 4
+a: u8 = 0xf0
+say ~a
+say a >> 4
+say a << 1
+say a ^ 0xff
+b: i8 = -128
+say b >> 7
+say b >> 1
+say ~b
+c: i8 = 1
+say c << 7
+d: u64 = 1
+say d << 63
+say ~d
+say (d << 63) >> 63
+e: i32 = 1
+say e << 31
+f: u16 = 0xabcd
+say (f >> 8) | (f << 8)
+n := 5
+say 1 << n
+say 1024 >> n
+s: u8 = 3
+say 1 << s
+say a >> s
+x := 0b1100
+x &= 0b0110
+say x
+x |= 1
+say x
+x ^= 0b111
+say x
+x <<= 3
+say x
+x >>= 2
+say x
+y := -9
+y >>= 1
+say y
+say popcount(255)
+say popcount(-1)
+say popcount(u8(255))
+say popcount(i8(-1))
+say clz(1)
+say clz(0)
+say clz(u8(1))
+say clz(u32(0))
+say ctz(8)
+say ctz(0)
+say ctz(u16(0))
+say clz(i16(-1))
+say mulhi(18446744073709551615, 18446744073709551615)
+say mulhi(4294967296, 4294967296)
+say true & false
+say true | false
+say true ^ true

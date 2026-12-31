@@ -1,0 +1,33 @@
+# Memory that is freed goes to the next owner at once, who may use more of it than the one before.
+rec Mixed(small: [i8], flags: [bool])
+fun lists() [int]
+  say Mixed([i for i in i8(1)..4], [false: 8])
+  ret [1, -8]
+say lists()
+
+# What was read from a box stays what it was when the box is gone and a new one has taken its place.
+rec Pair
+  a: int
+  b: int
+fun open(own p: ^Pair) (int, int)
+  ret (p.a, p.b)
+fun turned(own p: ^Pair, k: int) ^Pair
+  (a, b) := open(p)
+  ret box Pair(b * k, a + k)
+p := box Pair(3, 4)
+for k in 1..6: p = turned(p, k)
+say (p.a, p.b)
+
+rec Four
+  a: f64
+  b: f64
+  c: f64
+  d: f64
+fun sum(own q: ^Four) f64
+  ret q.a * 8.0 + q.b * 4.0 + q.c * 2.0 + q.d
+fun next(own q: ^Four, x: f64) ^Four
+  s := sum(q)
+  ret box Four(x, s, x + 1.0, s - x)
+q := box Four(1.0, 2.0, 3.0, 4.0)
+for i in 0..5: q = next(q, f64(i))
+say (q.a, q.b, q.c, q.d)

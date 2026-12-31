@@ -1,0 +1,54 @@
+2
+none
+2
+0
+one
+two
+none
+two
+?
+300
+-1
+5
+odd
+6
+two!
+3 2 1 0
+4
+false
+true
+true
+true
+true
+false
+true
+true
+false
+none
+5
+true
+two
+3
+none
+none
+2
+[1, 2, 3]
+abcd
+none
+(1, "z")
+z
+2.5
+false
+false
+false
+200
+Box(w: 1, tag: none, kids: none)
+Box(w: 1, tag: "qr", kids: [4])
+qr
+[4, 5]
+Box(w: 1, tag: none, kids: [4, 5])
+true
+["newer", none, "bc"]
+newer
+-
+bc

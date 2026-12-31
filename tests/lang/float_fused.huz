@@ -1,0 +1,36 @@
+# A product and a sum in one expression round once. A product in a variable rounds on its own, and so
+# does the right side of += and -=.
+fun f(a, b, c: f64)
+  say [a * b - c, c - a * b, a * b + -c, -c + a * b]
+  p := a * b
+  say [p - c, c - p]
+  t := -c
+  t += a * b
+  say t
+  t = c
+  t -= a * b
+  say t
+  t = -c
+  t = t + a * b
+  say t
+  t = c
+  t = t - a * b
+  say t
+f(0.1, 10.0, 1.0)
+
+# The same numbers, whether the compiler knows them or not.
+x := 0.1
+say x * 10.0 - 1.0
+say 0.1 * 10.0 - 1.0
+y := 0.1
+y += 0.0
+say y * 10.0 - 1.0
+const C = 0.1 * 10.0 - 1.0
+say C
+
+fun relaxed(xs: [f64]) f64
+  t := 0.0
+  for x in xs: t +~= x
+  ret t
+say relaxed([1.0, 2.0, 3.0, 4.0, 0.5])
+say 1.5 +~ 2.5 *~ 2.0 -~ 0.5

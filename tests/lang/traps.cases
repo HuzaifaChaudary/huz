@@ -1,0 +1,144 @@
+i8_add: integer overflow at traps.huz:5
+i8_add_negative: integer overflow at traps.huz:10
+i8_sub: integer overflow at traps.huz:15
+i8_mul: integer overflow at traps.huz:20
+i8_mul_negative: integer overflow at traps.huz:25
+i8_div: integer overflow at traps.huz:30
+i8_div_zero: division by zero at traps.huz:35
+i8_rem_zero: division by zero at traps.huz:40
+i8_negate: integer overflow at traps.huz:45
+i8_abs: integer overflow at traps.huz:50
+i8_shift: shift count out of range at traps.huz:55
+i8_shift_negative: shift count out of range at traps.huz:60
+i8_shift_right: shift count out of range at traps.huz:65
+i16_add: integer overflow at traps.huz:70
+i16_add_negative: integer overflow at traps.huz:75
+i16_sub: integer overflow at traps.huz:80
+i16_mul: integer overflow at traps.huz:85
+i16_mul_negative: integer overflow at traps.huz:90
+i16_div: integer overflow at traps.huz:95
+i16_div_zero: division by zero at traps.huz:100
+i16_rem_zero: division by zero at traps.huz:105
+i16_negate: integer overflow at traps.huz:110
+i16_abs: integer overflow at traps.huz:115
+i16_shift: shift count out of range at traps.huz:120
+i16_shift_negative: shift count out of range at traps.huz:125
+i16_shift_right: shift count out of range at traps.huz:130
+i32_add: integer overflow at traps.huz:135
+i32_add_negative: integer overflow at traps.huz:140
+i32_sub: integer overflow at traps.huz:145
+i32_mul: integer overflow at traps.huz:150
+i32_mul_negative: integer overflow at traps.huz:155
+i32_div: integer overflow at traps.huz:160
+i32_div_zero: division by zero at traps.huz:165
+i32_rem_zero: division by zero at traps.huz:170
+i32_negate: integer overflow at traps.huz:175
+i32_abs: integer overflow at traps.huz:180
+i32_shift: shift count out of range at traps.huz:185
+i32_shift_negative: shift count out of range at traps.huz:190
+i32_shift_right: shift count out of range at traps.huz:195
+int_add: integer overflow at traps.huz:200
+int_add_negative: integer overflow at traps.huz:205
+int_sub: integer overflow at traps.huz:210
+int_mul: integer overflow at traps.huz:215
+int_mul_negative: integer overflow at traps.huz:220
+int_div: integer overflow at traps.huz:225
+int_div_zero: division by zero at traps.huz:230
+int_rem_zero: division by zero at traps.huz:235
+int_negate: integer overflow at traps.huz:240
+int_abs: integer overflow at traps.huz:245
+int_shift: shift count out of range at traps.huz:250
+int_shift_negative: shift count out of range at traps.huz:255
+int_shift_right: shift count out of range at traps.huz:260
+u8_add: integer overflow at traps.huz:265
+u8_sub: integer overflow at traps.huz:270
+u8_mul: integer overflow at traps.huz:275
+u8_div_zero: division by zero at traps.huz:280
+u8_shift: shift count out of range at traps.huz:285
+u16_add: integer overflow at traps.huz:290
+u16_sub: integer overflow at traps.huz:295
+u16_mul: integer overflow at traps.huz:300
+u16_div_zero: division by zero at traps.huz:305
+u16_shift: shift count out of range at traps.huz:310
+u32_add: integer overflow at traps.huz:315
+u32_sub: integer overflow at traps.huz:320
+u32_mul: integer overflow at traps.huz:325
+u32_div_zero: division by zero at traps.huz:330
+u32_shift: shift count out of range at traps.huz:335
+u64_add: integer overflow at traps.huz:340
+u64_sub: integer overflow at traps.huz:345
+u64_mul: integer overflow at traps.huz:350
+u64_div_zero: division by zero at traps.huz:355
+u64_shift: shift count out of range at traps.huz:360
+big_product: integer overflow at traps.huz:365
+product_of_u64: integer overflow at traps.huz:369
+int_to_u8: number does not fit the target type at traps.huz:373
+int_to_u8_negative: number does not fit the target type at traps.huz:378
+int_to_i8: number does not fit the target type at traps.huz:383
+int_to_u64: number does not fit the target type at traps.huz:388
+u64_to_int: number does not fit the target type at traps.huz:393
+u8_to_i8: number does not fit the target type at traps.huz:398
+i8_to_u8: number does not fit the target type at traps.huz:403
+i8_to_u64: number does not fit the target type at traps.huz:408
+u32_to_i32: number does not fit the target type at traps.huz:413
+int_to_u32: number does not fit the target type at traps.huz:418
+f64_to_int: number does not fit the target type at traps.huz:423
+f64_to_int_exact: number does not fit the target type at traps.huz:428
+f64_to_int_negative: number does not fit the target type at traps.huz:433
+f64_to_u8: number does not fit the target type at traps.huz:438
+f64_to_u8_negative: number does not fit the target type at traps.huz:443
+f64_to_u64: number does not fit the target type at traps.huz:448
+f64_to_i32: number does not fit the target type at traps.huz:453
+nan_to_int: number does not fit the target type at traps.huz:458
+infinity_to_int: number does not fit the target type at traps.huz:463
+list_index: index out of range at traps.huz:469
+list_index_negative: index out of range at traps.huz:474
+list_index_known: index out of range at traps.huz:478
+list_index_empty: index out of range at traps.huz:481
+list_set: index out of range at traps.huz:486
+list_add: index out of range at traps.huz:491
+list_of_text: index out of range at traps.huz:496
+nested_outer: index out of range at traps.huz:501
+nested_inner: index out of range at traps.huz:506
+text_index: index out of range at traps.huz:511
+u64_index: index out of range at traps.huz:516
+i8_index: index out of range at traps.huz:521
+slice_end: index out of range at traps.huz:526
+slice_start: index out of range at traps.huz:531
+slice_order: index out of range at traps.huz:536
+slice_negative: index out of range at traps.huz:541
+text_slice: index out of range at traps.huz:546
+insert: index out of range at traps.huz:549
+insert_negative: index out of range at traps.huz:552
+remove: index out of range at traps.huz:555
+remove_from_empty: index out of range at traps.huz:558
+swap: index out of range at traps.huz:561
+swap_negative: index out of range at traps.huz:564
+fill_negative: negative length at traps.huz:568
+must: value is none at traps.huz:572
+must_text: value is none at traps.huz:575
+must_box: value is none at traps.huz:578
+check: check failed: check 1 + n == 3 at traps.huz:581
+check_with_text: n is 1 at traps.huz:584
+check_short: check failed: if n == 1: check n == 2 at traps.huz:587
+panic: out of cheese at traps.huz:589
+panic_with_value: 3 cheeses at traps.huz:592
+step: the step of this loop is not positive at traps.huz:596
+step_negative: the step of this loop is not positive at traps.huz:600
+in_condition: division by zero at traps.huz:604
+in_argument: division by zero at traps.huz:608
+in_text: division by zero at traps.huz:612
+in_comprehension: division by zero at traps.huz:614
+in_while: division by zero at traps.huz:618
+in_default: division by zero at traps.huz:624
+list_truncate_negative: negative length at traps.huz:631
+text_truncate_negative: negative length at traps.huz:636
+rows_first: index out of range at traps.huz:641
+rows_second: index out of range at traps.huz:643
+rows_result: index out of range at traps.huz:643
+two_ways_odd: integer overflow at traps.huz:652
+two_ways_even: integer overflow at traps.huz:651
+two_errors: division by zero at traps.huz:656
+rows_first_4: index out of range at traps.huz:641
+rows_second_4: index out of range at traps.huz:643
+rows_result_4: index out of range at traps.huz:643

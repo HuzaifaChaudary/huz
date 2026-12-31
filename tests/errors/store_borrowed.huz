@@ -1,0 +1,5 @@
+fun keep(all!: [str], s: str)
+  all.push(s)
+xs: [str] = []
+keep(xs!, "a")
+# error: 2: s only borrows this str; write copy s to make your own
