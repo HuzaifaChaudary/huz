@@ -7,6 +7,14 @@
 #include <process.h>
 #include <sys/stat.h>
 
+// The resources of huz.exe: a table with one entry, kind 24 (manifest), number 1, English, which points to the text.
+__asm__(".section .rsrc,\"dr\"\n.p2align 2\n"
+        "9: .long 0, 0, 0, 0x10000, 24, 0x80000018\n"
+        ".long 0, 0, 0, 0x10000, 1, 0x80000030\n"
+        ".long 0, 0, 0, 0x10000, 0x409, 0x48\n"
+        ".rva huz_manifest\n.long 8f - huz_manifest, 0, 0\n"
+        "huz_manifest: .incbin \"src/huz.manifest\"\n8:\n.text\n");
+
 static void start(void) { // texts are written as they are, without \r
   _setmode(0, _O_BINARY), _setmode(1, _O_BINARY), _setmode(2, _O_BINARY);
   SetConsoleOutputCP(CP_UTF8);

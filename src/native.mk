@@ -15,4 +15,5 @@ $(B)/stub$(EXE): src/stub.c src/rt.c src/rt_num.h src/rt_text.h src/pow10.h src/
 	$(CC) -std=gnu17 -O2 $(if $(X86),-march=x86-64-v3) $(TARGET) $(CHECK_FLAGS) -fno-math-errno -Wno-initializer-overrides -o $@ src/stub.c src/rt.c $(STUB_FLAGS)
 
 $(B)/native.o: $(B)/stub$(EXE)
+$(B)/os.o: $(if $(WINDOWS),src/huz.manifest)
 $(B)/native.o: CFLAGS += -DHUZ_STUB='"$(B)/stub$(EXE)"'

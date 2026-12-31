@@ -2405,8 +2405,12 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
 #else
   if (!find_clang(t->clang, sizeof t->clang)) {
     snprintf(err, errcap,
-             "huz build -O needs clang 16 or newer; install it with your package manager, "
-             "for example: sudo apt install clang");
+             "huz build -O needs clang 16 or newer; "
+#ifdef _WIN32
+             "install it with: winget install LLVM.LLVM");
+#else
+             "install it with your package manager, for example: sudo apt install clang");
+#endif
     return false;
   }
 #endif

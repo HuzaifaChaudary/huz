@@ -46,6 +46,8 @@ jobs:
       - run: python tests/run.py
       - run: python tests/examples.py
       - run: python tests/run.py --backend llvm
+      - run: mingw32-make -j4 CC="clang -target x86_64-w64-windows-gnu" debug
+      - run: python tests/run.py --memory build/debug/huz.exe
 
   fuzz:
     runs-on: macos-15

@@ -4,7 +4,7 @@ The programs in README.md and in the skill for AI agents have to work, too.
 
   python3 tests/examples.py [--compiler PATH]     default build/huz
 """
-import argparse, os, re, subprocess, sys, tempfile
+import argparse, os, re, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(ROOT, "examples")
@@ -25,16 +25,21 @@ def main():
     parser.add_argument("--compiler", default=os.path.join(ROOT, "build", "huz"))
     parser.add_argument("--under", metavar="PROGRAM", help="start everything with this program, for example wine")
     o = parser.parse_args()
-    huz = [o.under] * bool(o.under) + [os.path.abspath(o.compiler + (".exe" if os.name == "nt" and not o.compiler.endswith(".exe") else ""))]
+    under = [o.under] * bool(o.under)
+    ending = ".exe" if os.name == "nt" or o.compiler.endswith(".exe") else ""
+    huz = [*under, os.path.abspath(o.compiler.removesuffix(".exe") + ending)]
     bad = done = 0
 
     def huz_(args, stdin="", wanted=""):
+        start([*huz, *args], stdin, wanted)
+
+    def start(command, stdin, wanted):
         nonlocal bad, done
-        p = subprocess.run([*huz, *args], cwd=EXAMPLES, input=stdin, capture_output=True, encoding="utf-8", timeout=60)
+        p = subprocess.run(command, cwd=EXAMPLES, input=stdin, capture_output=True, encoding="utf-8", timeout=60)
         done += 1
         if p.returncode or wanted not in p.stdout:
             bad += 1
-            print(f"FAIL huz {' '.join(args)}: exit code {p.returncode}\n{p.stdout}{p.stderr}")
+            print(f"FAIL {' '.join(command)}: exit code {p.returncode}\n{p.stdout}{p.stderr}")
 
     files = sorted(os.path.relpath(os.path.join(folder, f), EXAMPLES) for folder, _, names in os.walk(EXAMPLES) for f in names if f.endswith(".huz"))
     with tempfile.TemporaryDirectory() as tmp:
@@ -49,6 +54,15 @@ def main():
                     with open(file, "w", encoding="utf-8", newline="\n") as out:
                         out.write(program)
                     huz_(["test", file])
+        # A name with letters from several languages, for every way to give and to use it.
+        name = os.path.join(tmp, "Größe 世界 مرحبا")
+        shutil.copy(os.path.join(EXAMPLES, "words.huz"), name + ".huz")
+        huz_(["run", name + ".huz"], "b a b\n", "2 b\n1 a\n")
+        shutil.copy(os.path.join(EXAMPLES, "hello.huz"), name + ".huz")
+        huz_(["run", name + ".huz", "世界"], "", "hello, 世界\n")
+        for flags in [], ["-O"]:
+            huz_(["build", *flags, name + ".huz", "-o", name + ending])
+            start([*under, name + ending, "世界"], "", "hello, 世界\n")
     for args, stdin, wanted in RUNS:
         huz_(["run", *args], stdin, wanted)
     print(f"{done - bad} of {done} checks of {len(files)} examples passed")
