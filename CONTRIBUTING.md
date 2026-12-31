@@ -19,7 +19,7 @@ make test       # everything, about a minute: run this before a pull request
 | folder | |
 |---|---|
 | `src/` | the compiler and its runtime, in C. [docs/internals.md](docs/internals.md) says what each file does |
-| `src/prelude.huz` | the part of the library that is written in huz itself |
+| `src/prelude.huz`, `src/math_*.huz` | the part of the library that is written in huz itself |
 | `tests/` | the tests, see below |
 | `examples/` | small programs, each with its own tests |
 | `benchmarks/` | programs in huz, C and Python that print the same, and a script that times them |
@@ -52,6 +52,7 @@ threads.
 | something a program can do | `tests/lang/NAME.huz` and `NAME.out`, what it must print. The top of [tests/run.py](tests/run.py) describes tests with input, arguments or an exit code |
 | a mistake that the compiler reports | `tests/errors/NAME.huz`, which ends with `# error: LINE: the message` |
 | `huz test` | `tests/check/` |
+| a math function | nothing, but `python3 tests/math/accuracy.py` must stay below its limits. It also takes a `--seed` and a `--count` |
 | an optimisation | a test in `tests/lang`, and a run of `make fuzz`, see below |
 
 `python3 tests/run.py NAME` runs the tests whose path contains NAME. A test for a bug should fail before the fix.

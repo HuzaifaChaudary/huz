@@ -19,6 +19,7 @@ source ──► lexer, parser ──► checks and lowering ──► IR ──
 | `types.c`, `front.h` | the table of types and how each one is stored |
 | `lower.c`, `expr.c`, `glue.c` | the checks of types and ownership, and the translation to IR: statements, expressions, code for each type |
 | `prelude.huz` | the part of the library that is written in huz |
+| `math_*.huz`, `math.c` | `sin`, `cos`, `tan`, `atan2`, `exp`, `log` and `pow` in huz, and how programs and constants get them |
 | `ir.h` | the intermediate code, IR: the contract between the front end and both back ends. **Read this first** |
 | `ranges.c`, `choose.h`, `ahead.c` | optimisations on the IR, for both back ends |
 | `a64.c`, `a64_*.h`, `native.c`, `stub.c` | the instant back end: IR to arm64 code, and the executable around it |
@@ -129,6 +130,29 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 - Maps have no order.
 - When a program stops because of a mistake, the message has the line, but no list of callers.
 - Loops over small maps carry the test of `ahead` for nothing. With 30,000 entries that costs 2 to 5%.
+
+## Math
+
+`sin` and the others are ordinary huz functions (`math_trig.huz`, `math_exp.huz`, `math_atan.huz`), so the C library of a
+system cannot change a program's digits, and `-O` can build them into a loop. The names in the files end in `_`, and those
+in `far_` are for rare arguments: huge, tiny, infinite.
+
+- **How they work.** A table gives the value at the closest of many fixed points, a short polynomial the rest. What the
+  table and the sums lose in rounding is carried along in a second number. That relies on the fused `a * b + c`.
+  Angles from 2^30 on are multiplied by 1280 bits of 1/(2π).
+- **The tables** at the end of the files are written by `tests/math/tables.py`, with nothing but whole numbers. Change them
+  there.
+- **Who pays.** `math.c` looks through the text of a program for the names. Only a program that contains one gets the file,
+  and only the functions that are called are compiled.
+- **Constants.** For `const X = sin(1.0)` the compiler compiles the same function in memory and calls it. So a constant has
+  the bits that the program would compute. In other places a call with a literal is not worked out in advance.
+
+`tests/math/accuracy.py` measures the errors against exact values, `tests/math/many.py` compares with the C library at as
+many points as you like. Both show the arguments of a bad result.
+
+The runtime also turns numbers to text and back by itself (`rt_num.h`). The usual cases fit 128 bits; what does not, such as
+`"{1e300:.2}"` or a text with 30 digits, is worked out exactly in long whole numbers. `tests/backend/numbers.c` compares
+with `printf` and `strtod`.
 
 ## How the rules are tested
 
