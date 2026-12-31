@@ -8,6 +8,8 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
 - Large lists do not start at the same place of a page any more. Loops over several of them are up to 1.6 times faster on
   Intel and AMD processors
 - `build -O` on Intel and AMD processors: loops that look things up in a table are up to 1.5 times faster
+- `build -O` with clang 20 on Intel and AMD processors compiled every part of a program twice, and the second time without
+  huz's own settings. A long list of processor features did not fit into the command
 
 ## 0.2.0
 
