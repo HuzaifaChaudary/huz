@@ -48,17 +48,18 @@ include src/native.mk src/llvm.mk
 $(B)/llvm.o: $(HUZ_RT_FILES)
 
 check: all
-	python3 tests/run.py
+	python3 tests/run.py --compiler $(B)/huz
 
 test: all debug
-	@python3 tests/run.py & a=$$!; python3 tests/run.py --backend llvm -j 3 & b=$$!; \
-	python3 tests/llvm/run.py --random 400 -j 2 & c=$$!; python3 tests/examples.py & d=$$!; \
+	@python3 tests/run.py --compiler $(B)/huz & a=$$!; python3 tests/run.py --compiler $(B)/huz --backend llvm -j 3 & b=$$!; \
+	python3 tests/llvm/run.py --compiler $(B)/huz --random 400 -j 2 & c=$$!; \
+	python3 tests/examples.py --compiler $(B)/huz & d=$$!; \
 	wait $$a && wait $$b && wait $$c && wait $$d
-	python3 tests/backend/run.py
-	python3 tests/run.py --memory
+	python3 tests/backend/run.py --build $(B)
+	python3 tests/run.py --memory $(B)/debug/huz
 
 debug:
-	$(MAKE) B=build/debug CHECK=1
+	$(MAKE) B=$(B)/debug CHECK=1
 
 fuzz:
 	$(MAKE) B=build/ir CHECK=ir

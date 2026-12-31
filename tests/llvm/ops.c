@@ -618,7 +618,7 @@ static const char *free_lists(void) {
   for (int k = 0; k < HUZ_CLASSES; k++) {
     int left = 64;
     for (void **p = huz_ctx.free_small[k]; p && left-- > 0; p = *p)
-      if ((uintptr_t)p & 15 || (uintptr_t)p >> 47 || (uintptr_t)p < 1ull << 32)
+      if ((uintptr_t)p & 15 || (uintptr_t)p >> 48 || (uintptr_t)p < 1ull << 32)
         return "a list of free blocks is broken";
   }
   return NULL;

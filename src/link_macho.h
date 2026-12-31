@@ -16,6 +16,22 @@
 EMBED(huz_rt_image, HUZ_RT_DIR "/rt_llvm.image");
 EMBED(huz_rt_object, HUZ_RT_DIR "/rt_llvm.o");
 
+static const char *base_name(const char *path) {
+  const char *s = strrchr(path, '/');
+  return s && s[1] ? s + 1 : path;
+}
+
+static bool has_build_id(void) {
+  static const uint8_t NOTHING[sizeof g_build_id];
+  return memcmp(g_build_id, NOTHING, sizeof NOTHING) != 0;
+}
+
+static void print_command(char *const argv[], double ms) {
+  fprintf(stderr, "huz: %.1f ms:", ms);
+  for (int i = 0; argv[i]; i++) fprintf(stderr, " %s", argv[i]);
+  fprintf(stderr, "\n");
+}
+
 enum { PAGE = 0x4000, CS_PAGE = 0x1000, MAX_SECTIONS = 32 };
 
 typedef struct { // the load commands of the image that matter, inside a writable copy of it
@@ -439,29 +455,6 @@ done:
 fail:
   ok = false;
   goto done;
-}
-
-// An object with what link_image fills in by itself: the file names and the line tables.
-static bool compile_tables(const Pool *p, Bytes *obj, char *err, size_t errcap) {
-  const Mod *mod = &p->mod;
-  Em x = {.mod = mod}, *e = &x;
-  Bytes msg = {0};
-  room(&e->t, 1024);
-  P("target triple = \"", mod->triple, "\"\n");
-  put_bytes(e, "@huz_files = hidden", (const char *)mod->m->data, file_names_size(mod->m) + 1);
-  for (uint32_t k = 0; k < mod->n; k++) {
-    uint32_t fi = mod->order[k], from = mod->line_at[fi], n = mod->line_at[fi + 1] - from;
-    if (!n) continue;
-    room(&e->t, 64 + mod->name[fi].len + n * 24ull);
-    put_table_name(e, fi);
-    P(" = hidden constant [", n, " x i32] [");
-    for (uint32_t i = 0; i < n; i++) P(i ? ", i32 " : "i32 ", mod->line[from + i]);
-    P("]\n");
-  }
-  bool ok = compile_text(p, e->t.base, (size_t)(e->t.p - e->t.base), obj, &msg);
-  if (!ok) snprintf(err, errcap, "clang failed: %.*s", (int)msg.n, (char *)msg.p);
-  em_free(e), free(msg.p);
-  return ok;
 }
 
 // The system linker, for whatever link_image does not understand.

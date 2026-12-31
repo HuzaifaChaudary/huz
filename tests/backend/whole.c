@@ -533,6 +533,16 @@ static int run_exe(const char *path, char *const argv[], char *out,
   return WIFEXITED(st) ? WEXITSTATUS(st) : -WTERMSIG(st);
 }
 
+static void check_signature(const char *path) { // macOS wants one on everything that runs
+#ifdef __APPLE__
+  char out[4096], *argv[] = {"/usr/bin/codesign", "--verify", "--strict", (char *)path, NULL};
+  int rc = run_exe(argv[0], argv, out, sizeof out);
+  CHECK(rc == 0, "codesign: code %d, %s", rc, out);
+#else
+  (void)path;
+#endif
+}
+
 static bool write_exe(Nat *nat, const char *path) {
   char err[512] = "";
   bool ok = native_write_exe(&nat->im, path, err, sizeof err);
@@ -610,9 +620,7 @@ static void executables(const char *dir) {
   rc = run_exe(path, a2, out, sizeof out);
   CHECK(rc == 101 && strstr(out, "4999950000\n") && strstr(out, "value is none at other.huz:31"),
         "exe trap: code %d, output %s", rc, out);
-  char *cs[] = {"/usr/bin/codesign", "--verify", "--strict", path, NULL};
-  rc = run_exe(cs[0], cs, out, sizeof out);
-  CHECK(rc == 0, "codesign: code %d, %s", rc, out);
+  check_signature(path);
   struct stat st;
   CHECK(!stat(path, &st) && (st.st_mode & 0111), "mode %o", st.st_mode);
 
@@ -654,9 +662,7 @@ static void executables(const char *dir) {
     rc = run_exe(path, a1, out, sizeof out);
     CHECK(rc == 0 && !strcmp(out, "hello from a data segment\none\ntwo\n4999950000\n"),
           "exe with %u bytes of data: code %d, output %s", FILL[k], rc, out);
-    cs[3] = path;
-    rc = run_exe(cs[0], cs, out, sizeof out);
-    CHECK(rc == 0, "codesign with %u bytes of data: code %d, %s", FILL[k], rc, out);
+    check_signature(path);
     unlink(path);
     nat_free(&nat);
     free(big);
@@ -716,8 +722,7 @@ static void large_module(const char *dir) { // several MB of code, calls across 
   for (u32 k = n - 1; k-- > 0;) res ^= val[k];
   snprintf(want, sizeof want, "%lld", (i64)res);
   CHECK(rc == 0 && !strcmp(out, want), "large module: code %d, %s, want %s", rc, out, want);
-  char *cs[] = {"/usr/bin/codesign", "--verify", "--strict", path, NULL};
-  CHECK(run_exe(cs[0], cs, out, sizeof out) == 0, "codesign of the large module: %s", out);
+  check_signature(path);
   printf("large module: %.2f MB of code written in %.2f ms\n", bytes / 1e6, (double)(t1 - t0) / 1e6);
   unlink(path);
   nat_free(&nat);

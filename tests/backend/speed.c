@@ -4,7 +4,7 @@
 #include "ir_test.h"
 #include <time.h>
 
-static u64 now(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
+static u64 now(void) { return (u64)huz_clock_ns(); }
 
 // One loop over a list with a fast copy and a checked copy, the way `for i in a..b` arrives
 static void typical(B *b, u32 seed) {

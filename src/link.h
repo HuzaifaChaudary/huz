@@ -2,11 +2,6 @@
 // do the rest.
 static inline uint64_t align_up(uint64_t v, uint64_t a) { return (v + a - 1) & ~(a - 1); }
 
-static const char *base_name(const char *path) {
-  const char *s = strrchr(path, '/');
-  return s && s[1] ? s + 1 : path;
-}
-
 // Write a file under a temporary name first: a running copy keeps its old content, and macOS never
 // sees new code behind a signature that it has already checked.
 static bool write_exe(const char *path, const Bytes *b, char *err, size_t errcap) {
@@ -27,16 +22,34 @@ static bool write_exe(const char *path, const Bytes *b, char *err, size_t errcap
   return false;
 }
 
-static bool has_build_id(void) {
-  static const uint8_t NOTHING[sizeof g_build_id];
-  return memcmp(g_build_id, NOTHING, sizeof NOTHING) != 0;
-}
-
 // The file names at the start of the module data, with the empty name that ends them.
 static size_t file_names_size(const IrModule *m) {
   size_t i = 0;
   while (i < m->ndata && m->data[i]) i += strnlen((const char *)m->data + i, m->ndata - i) + 1;
   return i;
+}
+
+// An object with what link_image fills in by itself: the file names and the line tables.
+__attribute__((unused)) static bool compile_tables(const Pool *p, Bytes *obj, char *err, size_t errcap) {
+  const Mod *mod = &p->mod;
+  Em x = {.mod = mod}, *e = &x;
+  Bytes msg = {0};
+  room(&e->t, 1024);
+  P("target triple = \"", mod->triple, "\"\n");
+  put_bytes(e, "@huz_files = hidden", (const char *)mod->m->data, file_names_size(mod->m) + 1);
+  for (uint32_t k = 0; k < mod->n; k++) {
+    uint32_t fi = mod->order[k], from = mod->line_at[fi], n = mod->line_at[fi + 1] - from;
+    if (!n) continue;
+    room(&e->t, 64 + mod->name[fi].len + n * 24ull);
+    put_table_name(e, fi);
+    P(" = hidden constant [", n, " x i32] [");
+    for (uint32_t i = 0; i < n; i++) P(i ? ", i32 " : "i32 ", mod->line[from + i]);
+    P("]\n");
+  }
+  bool ok = compile_text(p, e->t.base, (size_t)(e->t.p - e->t.base), obj, &msg);
+  if (!ok) snprintf(err, errcap, "clang failed: %.*s", (int)msg.n, (char *)msg.p);
+  em_free(e), free(msg.p);
+  return ok;
 }
 
 // ---------------------------------------------------------------- names

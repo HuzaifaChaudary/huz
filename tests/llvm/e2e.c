@@ -5,7 +5,6 @@
 #include "../../src/rt.c"
 #include "ref.h"
 #include <fcntl.h>
-#include <mach-o/loader.h>
 #include <spawn.h>
 #include <sys/wait.h>
 
@@ -563,24 +562,6 @@ static char *file_bytes(const char *path, size_t *n) {
   return b;
 }
 
-// Does the executable carry g_build_id as its LC_UUID, and end with its signature?
-static bool has_id(const char *path) {
-  size_t n;
-  char *b = file_bytes(path, &n), *c = b + sizeof(struct mach_header_64);
-  bool id = false, end = false;
-  for (uint32_t i = 0; n > sizeof(struct mach_header_64) && i < ((struct mach_header_64 *)(void *)b)->ncmds; i++) {
-    struct load_command *lc = (void *)c;
-    if (lc->cmd == LC_UUID) id = !memcmp(((struct uuid_command *)(void *)c)->uuid, g_build_id, 16);
-    if (lc->cmd == LC_CODE_SIGNATURE)
-      end = ((struct linkedit_data_command *)(void *)c)->dataoff +
-                ((struct linkedit_data_command *)(void *)c)->datasize ==
-            n;
-    c += lc->cmdsize;
-  }
-  free(b);
-  return id && end;
-}
-
 // The same executable whatever the number of jobs, and with objects from the cache?
 static bool repeatable(const char *folder, const char *path, const char *name) {
   static const struct {
@@ -635,9 +616,9 @@ int main(int argc, char **argv) {
         for (int k = 0; k < rounds; k++) {
           char path[1000], err[1000] = "";
           snprintf(path, sizeof path, "%s/%s", argv[1], PROGS[i].name);
-          uint64_t t0 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+          uint64_t t0 = (uint64_t)huz_clock_ns();
           if (!llvm_build(&mb->m, path, &(LlvmOptions){.opt = o}, err, sizeof err)) return puts(err), 1;
-          double ms = (double)(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t0) / 1e6;
+          double ms = (double)((uint64_t)huz_clock_ns() - t0) / 1e6;
           best = ms < best ? ms : best, sum += ms;
         }
         printf("%-9s -O%d best %.2f ms, mean %.2f ms\n", PROGS[i].name, o, best, sum / rounds);
@@ -678,10 +659,10 @@ int main(int argc, char **argv) {
       if (*WAYS[way][0]) setenv(WAYS[way][0], WAYS[way][1], 1);
       char path[1000], err[1000] = "";
       snprintf(path, sizeof path, "%s/%s", argv[1], PROGS[i].name);
-      uint64_t t0 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+      uint64_t t0 = (uint64_t)huz_clock_ns();
       bool ok = llvm_build(&mb->m, path, &(LlvmOptions){.verbose = argc > 3}, err, sizeof err);
-      t[way] += (double)(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t0) / 1e6;
-      if (ok && !has_id(path)) ok = false, strcpy(err, "the build id is not in the file");
+      t[way] += (double)((uint64_t)huz_clock_ns() - t0) / 1e6;
+      if (ok && !exe_is_current(path)) ok = false, strcpy(err, "the build id is not in the file");
       if (ok && way == 2 && !repeatable(argv[1], path, PROGS[i].name)) bad++;
       if (*WAYS[way][0]) unsetenv(WAYS[way][0]);
       static char got[1 << 16];

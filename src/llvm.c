@@ -2392,12 +2392,6 @@ static bool run(char *const argv[], const void *in, size_t nin, Bytes *out, Byte
   return proc_start(&p, argv) && proc_finish(&p, in, nin, out, err);
 }
 
-static void print_command(char *const argv[], double ms) {
-  fprintf(stderr, "huz: %.1f ms:", ms);
-  for (int i = 0; argv[i]; i++) fprintf(stderr, " %s", argv[i]);
-  fprintf(stderr, "\n");
-}
-
 // ================================================================ tools
 // /usr/bin/clang is a shim that asks xcode-select where the real one is, and the real driver works
 // out the machine's flags again on every run. We ask both once and remember the answers in $TMPDIR.
@@ -2412,15 +2406,6 @@ static const char *trim(Bytes *b) { // as a string without the final newline
   while (b->n && (b->p[b->n - 1] == '\n' || b->p[b->n - 1] == '\r')) b->n--;
   bytes_add(b, "", 1);
   return (const char *)b->p;
-}
-
-static bool ask(char *const argv[], char *to, size_t cap) {
-  Bytes out = {0}, err = {0};
-  bool ok = run(argv, NULL, 0, &out, &err);
-  const char *s = trim(&out);
-  if (ok) ok = *s && (size_t)snprintf(to, cap, "%s", s) < cap;
-  free(out.p), free(err.p);
-  return ok;
 }
 
 // The driver's -### output is one shell-quoted line per command. Take the machine flags from the
@@ -2492,6 +2477,17 @@ static bool find_clang(char *path, size_t cap) {
   return false;
 #endif
 }
+
+#ifdef __APPLE__
+static bool ask(char *const argv[], char *to, size_t cap) {
+  Bytes out = {0}, err = {0};
+  bool ok = run(argv, NULL, 0, &out, &err);
+  const char *s = trim(&out);
+  if (ok) ok = *s && (size_t)snprintf(to, cap, "%s", s) < cap;
+  free(out.p), free(err.p);
+  return ok;
+}
+#endif
 
 static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
 #ifdef __APPLE__

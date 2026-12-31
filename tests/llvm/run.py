@@ -15,7 +15,7 @@
   --compiler PATH   for "builds", default build/huz
   --random N        number of random programs, default 1000; of nests and jams half as many
   --seed N          another number gives other random programs, default 3
-  --out DIR         where to build, default build/llvm-tests
+  --out DIR         where to build, default the folder llvm-tests next to the compiler
   -j N              steps at once, default 3; each uses two processes for its compiling
 
 Without steps all of them run, the longest first.
@@ -24,7 +24,9 @@ import argparse, concurrent.futures, filecmp, os, re, shutil, subprocess, sys, t
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+MAC = sys.platform == "darwin"
 RT = ["-mcpu=apple-m1", "-mmacosx-version-min=13.0"]
+LIBS = [] if MAC else ["-lm", "-lpthread"]
 
 
 def sh(cmd, env=None, cwd=ROOT):
@@ -38,22 +40,24 @@ def must(cmd):
         sys.exit(f"{' '.join(cmd)}\n{text}")
 
 
-def build(out, jobs):
-    """The runtime as llvm.mk builds it, then the tests with the back end inside."""
+def build(out, jobs, built):
+    """The runtime as llvm.mk builds it, then the tests with the back end inside. Files of the compiler come from `built`."""
     here = f'-DHUZ_RT_DIR="{out}"'
-    c = ["clang", "-std=c17", "-Wall", "-Wextra"]
-    must(["clang", "-std=c17", "-O3", *RT, "-fno-stack-protector", "-DHUZ_LLVM_MAIN", "-c", "src/rt.c", "-o", f"{out}/rt_llvm.o"])
-    must(["clang", "-std=c17", *RT, "-DHUZ_IMAGE_STUB", "-c", "src/llvm.c", "-o", f"{out}/image_stub.o"])
-    must(["clang", *RT, f"{out}/rt_llvm.o", f"{out}/image_stub.o", "-o", f"{out}/rt_llvm.image"])
+    c = ["clang", "-std=gnu17", "-D_GNU_SOURCE", "-Wall", "-Wextra", "-Wno-format"]  # uint64_t is a long on Linux, a long long on macOS
+    if MAC:
+        must(["clang", "-std=c17", "-O3", *RT, "-fno-stack-protector", "-DHUZ_LLVM_MAIN", "-c", "src/rt.c", "-o", f"{out}/rt_llvm.o"])
+        must(["clang", "-std=c17", *RT, "-DHUZ_IMAGE_STUB", "-c", "src/llvm.c", "-o", f"{out}/image_stub.o"])
+        must(["clang", *RT, f"{out}/rt_llvm.o", f"{out}/image_stub.o", "-o", f"{out}/rt_llvm.image"])
+    extra = [f"{built}/os.o", f"{built}/native.o"]
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         list(ex.map(must, [
             [*c, here, "-O2", "-c", "src/llvm.c", "-o", f"{out}/llvm.o"],
             # The short fuse makes nests give up after so many steps, as a loop without end would.
-            [*c, here, "-O1", "-g", "-DGEN", "-DHUZ_IR_CHECK", "-DHUZ_FUSE=5000", "tests/llvm/ops.c", "src/ir.c", "src/ir_check.c", "-o", f"{out}/ops_gen"],
+            [*c, here, "-O1", "-g", "-DGEN", "-DHUZ_IR_CHECK", "-DHUZ_FUSE=5000", "tests/llvm/ops.c", "src/ir.c", "src/ir_check.c", *extra, f"{built}/rt.o", "-o", f"{out}/ops_gen", *LIBS],
             [*c, "-O1", "-g", "-c", "tests/llvm/ops.c", "-o", f"{out}/ops_harness.o"],
             [*c, "-O1", "-g", "-c", "src/ir.c", "-o", f"{out}/ir.o"],
         ]))
-    must([*c, "-O1", "-g", "tests/llvm/e2e.c", "src/ir.c", f"{out}/llvm.o", "-o", f"{out}/e2e"])
+    must([*c, "-O1", "-g", "tests/llvm/e2e.c", "src/ir.c", f"{out}/llvm.o", *extra, "-o", f"{out}/e2e", *LIBS])
 
 
 def operations(out, name, extra, env):
@@ -62,7 +66,7 @@ def operations(out, name, extra, env):
     if code:
         return False, made[:2000]
     objects = [os.path.join(out, f) for f in os.listdir(out) if re.fullmatch(name + r"\.\d+\.o", f)]
-    code, text = sh(["clang", *objects, f"{out}/ops_harness.o", f"{out}/ir.o", "-o", f"{out}/{name}"])
+    code, text = sh(["clang", *objects, f"{out}/ops_harness.o", f"{out}/ir.o", "-o", f"{out}/{name}", *LIBS])
     if not code:
         code, text = sh([f"{out}/{name}", str(extra)], env)
     for f in os.listdir(out):
@@ -125,10 +129,10 @@ def main():
     p.add_argument("--compiler", default="build/huz")
     p.add_argument("--random", type=int, default=1000)
     p.add_argument("--seed", type=int, default=3)
-    p.add_argument("--out", default=os.path.join(ROOT, "build", "llvm-tests"))
+    p.add_argument("--out")
     p.add_argument("-j", type=int, default=3)
     o = p.parse_args()
-    out = os.path.abspath(o.out)
+    out = os.path.abspath(o.out or os.path.join(os.path.dirname(os.path.join(ROOT, o.compiler)), "llvm-tests"))
     os.makedirs(os.path.join(out, "exe"), exist_ok=True)
     jobs = {"HUZ_JOBS": "2"}
     loops = {**jobs, "HUZ_LLVM_NESTS": "1", "HUZ_LLVM_VERIFY": "1"}  # even where it does not pay
@@ -146,7 +150,7 @@ def main():
         sys.exit(f"no such step: {' '.join(unknown)}; there are {', '.join(steps)}")
     wanted = o.steps or ["e2e", "random", "nests", "jams", "ops", "signs", "builds"]
     if set(wanted) != {"builds"}:
-        build(out, o.j)
+        build(out, o.j, os.path.dirname(os.path.abspath(o.compiler)))
     def one(name):
         t = time.time()
         ok, text = steps[name]()
