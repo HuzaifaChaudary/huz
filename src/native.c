@@ -4,13 +4,11 @@
 // Both use the same image, position independent and read-only once written:
 //   header | shared code (enter, NEW and GROW slow paths) | code buffers | module data
 #include "backend.h"
+#include "embed.h"
+#include "os.h"
 #include "rt.h"
 #include <errno.h>
 #include <fcntl.h>
-#ifdef __APPLE__
-#include <libkern/OSCacheControl.h>
-#endif
-#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -103,9 +101,8 @@ NativeCode *native_load(const NativeImage *im, char *err, size_t errcap) {
   Layout l;
   if (!layout(im, &l, err, errcap)) return NULL;
   NativeCode *c = malloc(sizeof *c + im->nfns * sizeof c->fn[0]);
-  void *mem = MAP_FAILED;
-  if (c) mem = mmap(NULL, l.size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0);
-  if (mem == MAP_FAILED) {
+  void *mem = c ? os_code_pages(l.size) : NULL;
+  if (!mem) {
     fail(err, errcap, "cannot get executable memory", NULL);
     free(c);
     free(l.buf);
@@ -115,10 +112,8 @@ NativeCode *native_load(const NativeImage *im, char *err, size_t errcap) {
   c->size = l.size;
   c->nfns = im->nfns;
   for (uint32_t k = 0; k < im->nfns; k++) c->fn[k] = (uint32_t)fn_at(im, &l, k);
-  pthread_jit_write_protect_np(0);
   write_image(im, &l, mem);
-  pthread_jit_write_protect_np(1);
-  sys_icache_invalidate(mem, l.data);
+  os_code_ready(mem, l.size);
   free(l.buf);
   return c;
 }
@@ -135,6 +130,39 @@ void native_unload(NativeCode *c) {
 }
 
 // ---------------------------------------------------------------- write an executable
+static bool write_file(const char *path, const uint8_t *p, size_t n, char *err, size_t errcap) {
+  char tmp[4096];
+  if (snprintf(tmp, sizeof tmp, "%s.%d.XXXXXX", path, (int)getpid()) >= (int)sizeof tmp) {
+    errno = ENAMETOOLONG;
+    return fail(err, errcap, "write", path);
+  }
+  int fd = mkstemp(tmp);
+  if (fd < 0) return fail(err, errcap, "write", path);
+  bool ok = true;
+  while (ok && n > 0) {
+    ssize_t k = write(fd, p, n < 1 << 30 ? n : 1 << 30);
+    if (k <= 0) {
+      ok = false;
+      break;
+    }
+    p += k;
+    n -= (size_t)k;
+  }
+  mode_t mask = umask(0);
+  umask(mask);
+  ok = ok && fchmod(fd, 0777 & ~mask) == 0;
+  ok = close(fd) == 0 && ok;
+  // A running program keeps its old file: overwriting a signed file in place would kill it.
+  ok = ok && rename(tmp, path) == 0;
+  if (!ok) {
+    fail(err, errcap, "write", path);
+    unlink(tmp);
+  }
+  return ok;
+}
+
 #ifdef __APPLE__
 #include "exe_macho.h"
+#elif defined __linux__
+#include "exe_elf.h"
 #endif

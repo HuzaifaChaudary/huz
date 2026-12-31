@@ -1,7 +1,6 @@
 // lower.c - IR emission, variables, ownership, statements and loops.
 #include "lower.h"
 #include <stdarg.h>
-#include <sys/mman.h>
 
 // ---------------------------------------------------------------- emission
 static Ins dead_ins;
@@ -2983,9 +2982,9 @@ static void begin(Lower *L, Module *m) {
   if (!L->local_of) { // room for every name the program can still introduce
     cap = 1u << 22;
     size_t bytes = (size_t)cap * 4;
-    L->local_of = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-    L->asg = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-    L->mark = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    L->local_of = os_pages(bytes);
+    L->asg = os_pages(bytes);
+    L->mark = os_pages(bytes);
     L->nsyms = cap;
   }
   arena_reset(&L->a);

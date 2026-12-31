@@ -1,22 +1,15 @@
 // main.c - the huz command: compile on all cores, then run, write or test the program.
 #include "lower.h"
-#include <CommonCrypto/CommonDigest.h>
+#include "sha256.h"
 #include <fcntl.h>
-#include <mach-o/dyld.h>
-#include <mach-o/loader.h>
-#include <mach/mach_time.h>
+#include <limits.h>
 #include <sched.h>
-#include <sys/mman.h>
 #include <sys/stat.h>
-#include <sys/sysctl.h>
-#include <time.h>
 #include <unistd.h>
 
 #define HUZ_VERSION "0.1.0"
 extern const unsigned char prelude_huz[];
 extern const unsigned int prelude_huz_len;
-
-static double now_ms(void) { return (double)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e6; }
 
 // ---------------------------------------------------------------- messages
 void diag_print(const Diag *d) {
@@ -131,12 +124,9 @@ static void *work(void *arg) {
 }
 
 static u32 cores(void) {
-  int n = 0;
-  size_t z = sizeof n;
   const char *e = getenv("HUZ_JOBS");
-  if (e && atoi(e) > 0) return (u32)atoi(e) > 64 ? 64 : (u32)atoi(e);
-  if (sysctlbyname("hw.logicalcpu", &n, &z, NULL, 0) || n < 1) n = 1;
-  return n > 64 ? 64 : (u32)n;
+  u32 n = e && atoi(e) > 0 ? (u32)atoi(e) : os_cores();
+  return n > 64 ? 64 : n;
 }
 
 static u32 compile_all(Worker *w0, u64 source_bytes) { // returns the number of threads used
@@ -144,9 +134,8 @@ static u32 compile_all(Worker *w0, u64 source_bytes) { // returns the number of 
   if (source_bytes > 48 << 10) n = cores();
   if (g_dump) n = 1;
   g_bufs = calloc(n, sizeof *g_bufs);
-  g_code = mmap(NULL, MAX_FNS * sizeof *g_code, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-  g_small =
-      mmap(NULL, MAX_FNS * sizeof *g_small, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+  g_code = os_pages(MAX_FNS * sizeof *g_code);
+  g_small = os_pages(MAX_FNS * sizeof *g_small);
   if (g_backend == M_NATIVE && ON(inline)) native_callee = small_fn;
   Worker *ws = g_workers = calloc(n, sizeof *ws);
   ws[0].L = w0->L;
@@ -170,53 +159,23 @@ static u32 compile_all(Worker *w0, u64 source_bytes) { // returns the number of 
 uint8_t g_build_id[16];
 extern char **environ;
 
-static const uint8_t *find_uuid(const struct mach_header_64 *h, size_t size, u64 *end) { // and where the file must end
-  const uint8_t *p = (const uint8_t *)(h + 1), *stop = (const uint8_t *)h + size, *id = NULL;
-  for (u32 i = 0; i < h->ncmds && p + sizeof(struct load_command) <= stop; i++) {
-    struct load_command c;
-    memcpy(&c, p, sizeof c);
-    if (c.cmdsize < sizeof c || c.cmdsize > (size_t)(stop - p)) break;
-    if (c.cmd == LC_UUID && c.cmdsize >= sizeof(struct uuid_command)) id = p + sizeof c;
-    if (c.cmd == LC_CODE_SIGNATURE && c.cmdsize >= sizeof(struct linkedit_data_command)) {
-      struct linkedit_data_command s;
-      memcpy(&s, p, sizeof s);
-      *end = (u64)s.dataoff + s.datasize;
-    }
-    p += c.cmdsize;
-  }
-  return id;
-}
-
 // Everything that decides what the executable looks like: this compiler, the options, clang, the sources.
 static void hash_inputs(bool optimise, bool portable) {
-  CC_SHA256_CTX c;
-  CC_SHA256_Init(&c);
-#define ADD(p, n) CC_SHA256_Update(&c, p, (CC_LONG)(n))
-  const struct mach_header_64 *me = (const void *)_dyld_get_image_header(0);
-  u64 end = 0;
-  const uint8_t *id = find_uuid(me, sizeof *me + me->sizeofcmds, &end);
-  if (!id) return; // cannot tell compilers apart, so always build
+  Sha c;
+  sha_start(&c);
+#define ADD(p, n) sha_add(&c, p, n)
+  uint8_t id[16];
+  if (!os_own_id(id)) return; // cannot tell compilers apart, so always build
   ADD(id, 16);
   ADD(((char[]){optimise, portable}), 2);
   ADD(&g_off, sizeof g_off);
   if (optimise) {
-    u32 cpu = 0;
-    size_t z = sizeof cpu;
-    sysctlbyname("hw.cpufamily", &cpu, &z, NULL, 0);
-    ADD(&cpu, 4);
+    u64 cpu = os_cpu(), clang = llvm_clang_id();
+    ADD(&cpu, sizeof cpu);
+    ADD(&clang, sizeof clang);
     for (char **e = environ; *e; e++) // settings of the optimiser
       if (!strncmp(*e, "HUZ_", 4) && strncmp(*e, "HUZ_JOBS=", 9) && strncmp(*e, "HUZ_CACHE=", 10))
         ADD(*e, strlen(*e) + 1);
-    static const char *const CLANG[] = {
-        "/usr/bin/clang", "/Library/Developer/CommandLineTools/usr/bin/clang",
-        "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang",
-        "/var/db/xcode_select_link"};
-    for (u32 i = 0; i < 4; i++) {
-      struct stat st;
-      if (lstat(CLANG[i], &st)) continue;
-      ADD(&st.st_mtimespec, sizeof st.st_mtimespec);
-      ADD(&st.st_size, sizeof st.st_size);
-    }
   }
   for (u32 k = 0; k < g_nmods; k++) {
     Module *m = g_mods[k];
@@ -226,27 +185,11 @@ static void hash_inputs(bool optimise, bool portable) {
     ADD(m->src, m->len);
   }
 #undef ADD
-  uint8_t h[CC_SHA256_DIGEST_LENGTH];
-  CC_SHA256_Final(h, &c);
+  uint8_t h[32];
+  sha_end(&c, h);
   memcpy(g_build_id, h, 16);
   g_build_id[6] = (uint8_t)((g_build_id[6] & 0x0f) | 0x50); // the form of a UUID made from a hash
   g_build_id[8] = (uint8_t)((g_build_id[8] & 0x3f) | 0x80);
-}
-
-static bool up_to_date(const char *path) {
-  int fd = open(path, O_RDONLY | O_CLOEXEC);
-  if (fd < 0) return false;
-  static _Alignas(8) uint8_t b[16384];
-  struct stat st;
-  ssize_t n = pread(fd, b, sizeof b, 0);
-  bool ok =
-      n > (ssize_t)sizeof(struct mach_header_64) && fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_mode & 0100;
-  close(fd);
-  const struct mach_header_64 *h = (const void *)b;
-  if (!ok || h->magic != MH_MAGIC_64) return false;
-  u64 end = 0;
-  const uint8_t *id = find_uuid(h, (size_t)n, &end);
-  return id && end == (u64)st.st_size && !memcmp(id, g_build_id, 16);
 }
 
 // `huz check` and `huz test` remember what has passed. Each has a file with 256 places for the hash of
@@ -440,7 +383,7 @@ int main(int argc, char **argv) {
   if (!run && !ll && !g_dump && modules_follow()) {
     hash_inputs(optimise, portable);
     u32 tests = 0;
-    if (build ? up_to_date(out) : passed_before(check ? "checked" : "tested", &tests)) {
+    if (build ? exe_is_current(out) : passed_before(check ? "checked" : "tested", &tests)) {
       if (test) fprintf(stderr, "%u passed, 0 failed (as before, nothing has changed)\n", tests);
       if (timing) fprintf(stderr, "unchanged %.2f ms\n", now_ms() - t0);
       return 0;

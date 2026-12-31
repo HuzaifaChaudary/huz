@@ -2,18 +2,13 @@
 #include "front.h"
 #include "simd.h"
 #include <stdarg.h>
-#include <sys/mman.h>
 
 // ---------------------------------------------------------------- arenas
 void *arena_more(Arena *a, size_t n) {
   size_t size = a->next ? a->next : 1 << 16;
   while (size < n) size *= 2;
   a->next = size < (1u << 24) ? size * 2 : size;
-  char *b = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-  if (b == MAP_FAILED) {
-    fputs("huz: out of memory\n", stderr);
-    exit(1);
-  }
+  char *b = os_pages(size);
   a->base = b; // older blocks stay valid until the process ends
   a->p = b + n;
   a->end = b + size;
@@ -31,11 +26,7 @@ _Atomic u32 g_nsyms = 1;
 void syms_init(size_t source_bytes) {
   size_t cap = 1 << 12;
   while (cap < source_bytes / 4) cap *= 2;
-  tab = mmap(NULL, cap * sizeof *tab, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-  if (tab == MAP_FAILED) {
-    fputs("huz: out of memory\n", stderr);
-    exit(1);
-  }
+  tab = os_pages(cap * sizeof *tab);
   tab_mask = cap - 1;
 }
 

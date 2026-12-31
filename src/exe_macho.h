@@ -2,14 +2,13 @@
 //
 // The file is a copy of the embedded stub program whose __HUZ segment holds the image. That segment
 // is the last one before __LINKEDIT, so growing it only moves __LINKEDIT.
-#include <CommonCrypto/CommonDigest.h>
+#include "sha256.h"
 #include <libkern/OSByteOrder.h>
 #include <mach-o/loader.h>
 #ifndef HUZ_STUB
 #define HUZ_STUB "build/stub"
 #endif
-__asm__(".section __TEXT,__const\n.p2align 4\n_huz_stub_file:\n.incbin \"" HUZ_STUB "\"\n_huz_stub_file_end:\n.text\n");
-extern const uint8_t stub_file[] __asm("_huz_stub_file"), stub_file_end[] __asm("_huz_stub_file_end");
+EMBED(stub_file, HUZ_STUB);
 
 #define SEG_ALIGN 16384u // page size of arm64 Macs
 #define SIGN_SHIFT 14    // hash the file in pieces of 16 KB
@@ -59,39 +58,8 @@ static void sign(uint8_t *file, size_t limit, const char *name, uint64_t text_si
   memcpy(cd + CD_HEAD, name, nname);
   for (uint32_t k = 0; k < pages; k++) {
     size_t at = (size_t)k << SIGN_SHIFT, n = limit - at < 1u << SIGN_SHIFT ? limit - at : 1u << SIGN_SHIFT;
-    CC_SHA256(file + at, (CC_LONG)n, cd + hashes + k * 32);
+    sha256(file + at, n, cd + hashes + k * 32);
   }
-}
-
-static bool write_file(const char *path, const uint8_t *p, size_t n, char *err, size_t errcap) {
-  char tmp[4096];
-  if (snprintf(tmp, sizeof tmp, "%s.%d.XXXXXX", path, (int)getpid()) >= (int)sizeof tmp) {
-    errno = ENAMETOOLONG;
-    return fail(err, errcap, "write", path);
-  }
-  int fd = mkstemp(tmp);
-  if (fd < 0) return fail(err, errcap, "write", path);
-  bool ok = true;
-  while (ok && n > 0) {
-    ssize_t k = write(fd, p, n < 1 << 30 ? n : 1 << 30);
-    if (k <= 0) {
-      ok = false;
-      break;
-    }
-    p += k;
-    n -= (size_t)k;
-  }
-  mode_t mask = umask(0);
-  umask(mask);
-  ok = ok && fchmod(fd, 0777 & ~mask) == 0;
-  ok = close(fd) == 0 && ok;
-  // A running program keeps its old file: overwriting a signed file in place would kill it.
-  ok = ok && rename(tmp, path) == 0;
-  if (!ok) {
-    fail(err, errcap, "write", path);
-    unlink(tmp);
-  }
-  return ok;
 }
 
 bool native_write_exe(const NativeImage *im, const char *path, char *err, size_t errcap) {
@@ -179,13 +147,46 @@ bool native_write_exe(const NativeImage *im, const char *path, char *err, size_t
   sign(f, limit, name, text_size);
   if (uuid) { // the same program gets the same id: take it from the hashes, then hash page 0 again
     uint8_t h[32], *cd = f + limit + SUPER_HEAD, *hashes = cd + CD_HEAD + strlen(name) + 1;
-    CC_SHA256(hashes, (CC_LONG)(((limit + (1u << SIGN_SHIFT) - 1) >> SIGN_SHIFT) * 32), h);
+    sha256(hashes, ((limit + (1u << SIGN_SHIFT) - 1) >> SIGN_SHIFT) * 32, h);
     memcpy(uuid, memcmp(g_build_id, (uint8_t[16]){0}, 16) ? g_build_id : h, 16);
     uuid[6] = (uint8_t)((uuid[6] & 0x0f) | 0x50);
     uuid[8] = (uint8_t)((uuid[8] & 0x3f) | 0x80);
-    CC_SHA256(f, limit < 1u << SIGN_SHIFT ? (CC_LONG)limit : 1u << SIGN_SHIFT, hashes);
+    sha256(f, limit < 1u << SIGN_SHIFT ? limit : 1u << SIGN_SHIFT, hashes);
   }
   bool ok = write_file(path, f, total, err, errcap);
   munmap(f, total);
   return ok;
+}
+
+static const uint8_t *find_uuid(const struct mach_header_64 *h, size_t size, uint64_t *end) { // and where the file must end
+  const uint8_t *p = (const uint8_t *)(h + 1), *stop = (const uint8_t *)h + size, *id = NULL;
+  for (uint32_t i = 0; i < h->ncmds && p + sizeof(struct load_command) <= stop; i++) {
+    struct load_command c;
+    memcpy(&c, p, sizeof c);
+    if (c.cmdsize < sizeof c || c.cmdsize > (size_t)(stop - p)) break;
+    if (c.cmd == LC_UUID && c.cmdsize >= sizeof(struct uuid_command)) id = p + sizeof c;
+    if (c.cmd == LC_CODE_SIGNATURE && c.cmdsize >= sizeof(struct linkedit_data_command)) {
+      struct linkedit_data_command s;
+      memcpy(&s, p, sizeof s);
+      *end = (uint64_t)s.dataoff + s.datasize;
+    }
+    p += c.cmdsize;
+  }
+  return id;
+}
+
+bool exe_is_current(const char *path) {
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return false;
+  static _Alignas(8) uint8_t b[16384];
+  struct stat st;
+  ssize_t n = pread(fd, b, sizeof b, 0);
+  bool ok =
+      n > (ssize_t)sizeof(struct mach_header_64) && fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_mode & 0100;
+  close(fd);
+  const struct mach_header_64 *h = (const void *)b;
+  if (!ok || h->magic != MH_MAGIC_64) return false;
+  uint64_t end = 0;
+  const uint8_t *id = find_uuid(h, (size_t)n, &end);
+  return id && end == (uint64_t)st.st_size && !memcmp(id, g_build_id, 16);
 }

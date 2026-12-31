@@ -14,7 +14,7 @@ PREFIX = /usr/local
 OPT = -O3 -mcpu=native
 CHECK_FLAGS = $(if $(CHECK),-DHUZ_IR_CHECK $(if $(CHECK:ir=),-DHUZ_SMALL_MAX=0 -DHUZ_RT_DEBUG))
 CFLAGS = -std=gnu17 $(OPT) $(CHECK_FLAGS) -Wall -Wextra -Wno-initializer-overrides -fno-math-errno
-SRC = main decl lex parse types lower expr glue ahead ranges ir ir_check a64 native llvm rt
+SRC = main decl lex parse types lower expr glue ahead ranges ir ir_check os a64 native llvm rt
 OBJ = $(SRC:%=$(B)/%.o) $(B)/prelude.o
 SEED = 1
 COUNT = 400

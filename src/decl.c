@@ -5,7 +5,6 @@
 #include "lower.h"
 #include "simd.h"
 #include <fcntl.h>
-#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -260,11 +259,7 @@ u32 g_masks;
 #define DATA_MAX (1u << 30)
 
 void data_init(void) {
-  g_data = mmap(NULL, DATA_MAX, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-  if (g_data == MAP_FAILED) {
-    fputs("huz: out of memory\n", stderr);
-    exit(1);
-  }
+  g_data = os_pages(DATA_MAX);
   for (u32 i = 0; i < g_nmods; i++) data_add(g_mods[i]->path, (u32)strlen(g_mods[i]->path) + 1, 1);
   data_add("", 1, 1);
   u8 masks[32] = {0};
@@ -319,7 +314,7 @@ Module *module_load(Diags *d, const char *path, Sym *name, Module *user, u32 lin
     exit(1);
   }
   size_t n = (size_t)st.st_size;
-  char *b = n < 1 << 16 ? malloc(n + 64) : mmap(NULL, n + 64, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+  char *b = n < 1 << 16 ? malloc(n + 64) : os_pages(n + 64);
   size_t at = 0;
   while (at < n) {
     ssize_t k = read(fd, b + at, n - at);

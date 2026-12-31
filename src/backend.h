@@ -2,8 +2,8 @@
 #pragma once
 #include "ir.h"
 
-// Hash of everything that goes into the executable (main.c), or zeros. Both back ends store it as the
-// LC_UUID of the file, so that the next build can see that there is nothing to do.
+// Hash of everything that goes into the executable (main.c), or zeros. Both back ends store it in the file (as its
+// LC_UUID or build id), so that the next build can see that there is nothing to do.
 extern uint8_t g_build_id[16];
 
 // HUZ_NO=name,name turns single optimisations off, to measure and test them. These are the front end's
@@ -96,6 +96,8 @@ void native_call(NativeCode *c, uint32_t fn);
 void native_unload(NativeCode *c);
 // Write a standalone executable. Replaces `path` atomically.
 bool native_write_exe(const NativeImage *img, const char *path, char *err, size_t errcap);
+// Is there a whole executable at `path` that was made from what g_build_id stands for? Both back ends.
+bool exe_is_current(const char *path);
 
 // ---------------------------------------------------------------- LLVM (llvm.c)
 typedef struct {
@@ -107,6 +109,9 @@ typedef struct {
 
 // The folder for things worth keeping between runs. False if there is none that only the user can write to.
 bool cache_folder(char *path, size_t cap);
+
+// Another number after clang has changed. Quick: it does not run anything.
+uint64_t llvm_clang_id(void);
 
 // Optimised build: IR -> LLVM IR text -> clang -> executable at `path`.
 bool llvm_build(const IrModule *m, const char *path, const LlvmOptions *o, char *err, size_t errcap);

@@ -2,6 +2,7 @@
 #pragma once
 #include "backend.h"
 #include "ir.h"
+#include "os.h"
 #include "rt.h"
 #include <pthread.h>
 #include <setjmp.h>
