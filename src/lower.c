@@ -1818,8 +1818,7 @@ static bool fits(Lower *L, Scan *s, Node *e, Type *t, i128 *lo, i128 *hi) {
   else {
     // both sides lie in 65 bits, and only one of them holds more than a constant most of the time
     i128 c[4];
-    if (mul_wide(al, bl, &c[0]) || mul_wide(al, bh, &c[1]) ||
-        mul_wide(ah, bl, &c[2]) || mul_wide(ah, bh, &c[3]))
+    if (mul_wide(al, bl, &c[0]) || mul_wide(al, bh, &c[1]) || mul_wide(ah, bl, &c[2]) || mul_wide(ah, bh, &c[3]))
       return false;
     *lo = *hi = c[0];
     for (int i = 1; i < 4; i++) {

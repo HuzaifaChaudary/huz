@@ -12,7 +12,8 @@
 #else
 #define EMBED_SECTION ".section .rdata,\"dr\"\n"
 #endif
-#define EMBED(name, file)                                                                               \
-  __asm__(EMBED_SECTION ".p2align 4\n.globl " EMBED_NAME(name) "\n" EMBED_NAME(name) ":\n.incbin \"" file \
-                        "\"\n.globl " EMBED_NAME(name##_end) "\n" EMBED_NAME(name##_end) ":\n.byte 0\n.text\n"); \
+#define EMBED(name, file)                                                                                             \
+  __asm__(EMBED_SECTION                                                                                               \
+          ".p2align 4\n.globl " EMBED_NAME(name) "\n" EMBED_NAME(name) ":\n.incbin \"" file "\"\n.globl " EMBED_NAME( \
+              name##_end) "\n" EMBED_NAME(name##_end) ":\n.byte 0\n.text\n");                                         \
   extern const uint8_t name[], name##_end[]

@@ -5,6 +5,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Where results are remembered, for the help text.
+#ifdef __APPLE__
+#define CACHE_FOLDER "~/Library/Caches/huz"
+#else
+#define CACHE_FOLDER "~/.cache/huz"
+#endif
+
 double now_ms(void);
 uint32_t os_cores(void);
 uint64_t os_cpu(void); // the same number on the same model of processor

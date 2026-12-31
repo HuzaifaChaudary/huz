@@ -87,7 +87,7 @@ uint64_t os_cpu(void) { // from the first paragraph of /proc/cpuinfo, without wh
   text[n > 0 ? n : 0] = 0;
   Sha s;
   sha_start(&s);
-  static const char *const WHAT[] = {"model",   "cpu family",      "stepping", "vendor_id", "flags",
+  static const char *const WHAT[] = {"model",    "cpu family",       "stepping", "vendor_id",   "flags",
                                      "CPU impl", "CPU architecture", "CPU part", "CPU variant", "Features"};
   for (char *end; (end = strchr(line, '\n')) && end != line; line = end + 1)
     for (size_t k = 0; k < sizeof WHAT / sizeof *WHAT; k++)

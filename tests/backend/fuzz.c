@@ -995,8 +995,8 @@ static void one(u64 seed, bool dump) {
         good = good && !strcmp(text, huz_test_message);
       }
       CHECK(good, "seed %llu conf %u regs %x %x mode %d off %x inline %d: want %s, got %s", seed, conf,
-            native_test_regs[0], native_test_regs[1], native_test_mode, g_off, native_callee != NULL, ok ? "values" : text,
-            got ? "values" : huz_test_message);
+            native_test_regs[0], native_test_regs[1], native_test_mode, g_off, native_callee != NULL,
+            ok ? "values" : text, got ? "values" : huz_test_message);
       if (!good) break;
     }
     nat_free(&nat);

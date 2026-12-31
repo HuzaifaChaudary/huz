@@ -51,8 +51,8 @@ static void sha_plain(uint32_t h[8], const uint8_t *p, size_t blocks) {
     memcpy(v, h, 32);
     for (int i = 0; i < 64; i++) {
       uint32_t a = v[0], e = v[4];
-      uint32_t t = v[7] + (sha_rot(e, 6) ^ sha_rot(e, 11) ^ sha_rot(e, 25)) + ((e & v[5]) ^ (~e & v[6])) + SHA_K[i] +
-                   w[i];
+      uint32_t t =
+          v[7] + (sha_rot(e, 6) ^ sha_rot(e, 11) ^ sha_rot(e, 25)) + ((e & v[5]) ^ (~e & v[6])) + SHA_K[i] + w[i];
       uint32_t u = (sha_rot(a, 2) ^ sha_rot(a, 13) ^ sha_rot(a, 22)) + ((a & v[1]) ^ (a & v[2]) ^ (v[1] & v[2]));
       memmove(v + 1, v, 28);
       v[4] += t;
@@ -111,8 +111,7 @@ __attribute__((target("sha2"))) static void sha_quick(uint32_t h[8], const uint8
       if (i < 4)
         w[i] = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + 16 * i)));
       else // the next four words, from the 16 before them
-        w[i & 3] =
-            vsha256su1q_u32(vsha256su0q_u32(w[i & 3], w[(i + 1) & 3]), w[(i + 2) & 3], w[(i + 3) & 3]);
+        w[i & 3] = vsha256su1q_u32(vsha256su0q_u32(w[i & 3], w[(i + 1) & 3]), w[(i + 2) & 3], w[(i + 3) & 3]);
       uint32x4_t k = vaddq_u32(w[i & 3], vld1q_u32(SHA_K + 4 * i)), was = a;
       a = vsha256hq_u32(a, e, k);
       e = vsha256h2q_u32(e, was, k);

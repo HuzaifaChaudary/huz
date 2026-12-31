@@ -22,6 +22,9 @@ HuzCtx huz_ctx = {.fn = {
                       HUZ_RT(X)
 #undef X
                   }};
+#ifdef HUZ_NO_LIBC
+#include "rt_mem.h"
+#endif
 #include "rt_num.h"
 #include "rt_text.h"
 

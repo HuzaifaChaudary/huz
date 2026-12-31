@@ -529,3 +529,17 @@ static bool link_with_ld(const Pool *p, const char *path, char *err, size_t errc
   free(tables.p), free(msg.p), free(exe.p), free(file), free(argv);
   return ok;
 }
+
+static bool put_together(const Pool *p, const char *path, char *err, size_t errcap) {
+  Bytes exe = {0};
+  const double t = now_ms();
+  bool ok;
+  if (!getenv("HUZ_LLVM_LD") && link_image(&p->mod, p->job, base_name(path), &exe)) {
+    ok = write_exe(path, &exe, err, errcap);
+    if (p->opt->verbose) fprintf(stderr, "huz: linked into the runtime image in %.1f ms\n", now_ms() - t);
+  } else {
+    ok = link_with_ld(p, path, err, errcap);
+  }
+  free(exe.p);
+  return ok;
+}

@@ -345,8 +345,8 @@ enum { MEM_COPY, MEM_MOVE, MEM_FILL };
 
 typedef struct {
   bool ovf[6][4], bitop[3][4], fun1[5][2], fuse[2][2], sat[2][4][2], mem[3], prefetch, rt[RT_COUNT];
-  bool lanes_any, lanes_ovf[6][4], lanes_fun1[5][2], lanes_fuse[2][2]; // the same on vectors
-  bool minus0[2], fence[2];                                            // see find_sums()
+  bool assume, lanes_any, lanes_ovf[6][4], lanes_fun1[5][2], lanes_fuse[2][2]; // the same on vectors
+  bool minus0[2], fence[2];                                                    // see find_sums()
   bool traps, fails; // the functions that look up the line and call huz_trap or huz_check_fail
   bool frees;        // the function that releases a block of unknown size
   bool same;         // the one that compares two texts if one of them has a known, small length
@@ -381,6 +381,7 @@ typedef struct { // facts about the module, shared by the parts it is split into
   bool any_nest; // for tests: run nests in step even if that does not pay
   bool fuses;    // there are sums of products with one rounding
   const char *triple, *layout;
+  bool old; // LLVM 16 to 18: no range(...) in signatures, no trunc nuw
 } Mod;
 
 static inline bool enabled(const Mod *m, int opt) { return !(m->off >> opt & 1); }
@@ -923,6 +924,7 @@ static inline uint32_t ssa(Em *e) {
 
 static Val conv(Em *e, const char *op, Val a, int ty) {
   uint32_t r = ssa(e);
+  if (UNLIKELY(e->mod->old) && !strncmp(op, "trunc", 5)) op = "trunc";
   P(op, " ", TV(a), " to ", TY(ty), "\n");
   return v_ssa(r, ty);
 }
@@ -1607,12 +1609,13 @@ static void call(Em *e, const Ins *n) {
   else
     P("  ");
   P(e->mod->addr_taken[n->a] ? "call " : "call fastcc ");
-  if (nr == 1 && e->is[x[na]] & IS_LENGTH) P("range(i64 0, 140737488355329) ");
+  const bool length = nr == 1 && e->is[x[na]] & IS_LENGTH;
+  if (length && !e->mod->old) P("range(i64 0, 140737488355329) ");
   put_result_ty(e, g->rets, g->nrets);
   P(" ");
   put_level_name(e, name, n->a == e->fi && e->level < e->levels ? e->level + 1 : 0);
   put_args(e, arg, na);
-  P("\n");
+  P(length && e->mod->old ? ", !range " MD_LENGTH "\n" : "\n");
   if (arg != few) free(arg);
   mention(e, n->a);
   define_results(e, r, g->rets, g->nrets, x + na, nr);
@@ -1758,7 +1761,7 @@ static void emit_ins(Em *e, const Ins *n) {
     e->next += 5;
     P("  %", r, " = zext ", TV(a), " to i128\n  %", r + 1, " = zext ", TV(b), " to i128\n");
     P("  %", r + 2, " = mul nuw i128 %", r, ", %", r + 1, "\n  %", r + 3, " = lshr i128 %", r + 2, ", 64\n");
-    P("  %", r + 4, " = trunc nuw i128 %", r + 3, " to i64\n");
+    P("  %", r + 4, e->mod->old ? " = trunc i128 %" : " = trunc nuw i128 %", r + 3, " to i64\n");
     def(e, n->dst, v_ssa(r + 4, T_U64));
     break;
   }
@@ -1914,7 +1917,7 @@ static void put_signature(Em *e, uint32_t fi, const char *kind, uint32_t level) 
     uint32_t v = f->params[i];
     while (k < f->nlens && f->lens[k] < v) k++; // both go up
     P(i ? ", " : "", TY(f->vty[v]), " noundef",
-      k < f->nlens && f->lens[k] == v ? " range(i64 0, 140737488355329)" : "");
+      k < f->nlens && f->lens[k] == v && !e->mod->old ? " range(i64 0, 140737488355329)" : "");
   }
   P(")");
 }
@@ -2122,6 +2125,10 @@ static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, u
   for (uint32_t i = 0; i < f->nparams; i++) {
     room(&e->t, 128);
     def(e, f->params[i], v_ssa(i, f->vty[f->params[i]]));
+    if (!e->mod->old || !(e->is[f->params[i]] & IS_LENGTH)) continue;
+    const uint32_t c = ssa(e);
+    P("icmp ult i64 %", i, ", 140737488355329\n  call void @llvm.assume(i1 %", c, ")\n");
+    e->used.assume = true;
   }
 
   put_nest_slots(e);
@@ -2180,6 +2187,7 @@ static void put_declarations(Em *e) {
   if (u->minus0[1]) P("@minus0.f32 = private externally_initialized constant float -0.0, align 4\n");
   if (u->fence[0]) P("declare double @llvm.arithmetic.fence.f64(double)\n");
   if (u->fence[1]) P("declare float @llvm.arithmetic.fence.f32(float)\n");
+  if (u->assume) P("declare void @llvm.assume(i1)\n");
   if (u->lanes_any) P("declare i64 @llvm.vector.reduce.or.v8i64(<8 x i64>)\n");
   if (u->mem[MEM_COPY]) P("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n");
   if (u->mem[MEM_MOVE]) P("declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n");
@@ -2397,6 +2405,7 @@ typedef struct {
   char clang[PATH_MAX], sdk[PATH_MAX];
   char triple[64], layout[256];
   char flags[4096]; // machine flags for clang -cc1, one per line
+  char old[8];      // "old": see Mod.old
 } Tools;
 
 static const char *trim(Bytes *b) { // as a string without the final newline
@@ -2471,7 +2480,8 @@ static bool find_clang(char *path, size_t cap) {
   return (size_t)snprintf(path, cap, "/usr/bin/clang") < cap;
 #else
   // The newest one in the folders of PATH; some systems only have names with a version.
-  static const char *const NAME[] = {"clang", "clang-23", "clang-22", "clang-21", "clang-20", "clang-19", "clang-18", "clang-17", "clang-16"};
+  static const char *const NAME[] = {"clang",    "clang-23", "clang-22", "clang-21", "clang-20",
+                                     "clang-19", "clang-18", "clang-17", "clang-16"};
   const char *folders = getenv("PATH");
   for (size_t i = 0; i < sizeof NAME / sizeof *NAME; i++)
     for (const char *s = folders ? folders : "/usr/local/bin:/usr/bin:/bin", *end; *s; s = *end ? end + 1 : end) {
@@ -2495,8 +2505,9 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
   if (!ask((char *[]){"/usr/bin/xcrun", "--show-sdk-path", NULL}, t->sdk, sizeof t->sdk)) t->sdk[0] = 0;
 #else
   if (!find_clang(t->clang, sizeof t->clang)) {
-    snprintf(err, errcap, "huz build -O needs clang 16 or newer; install it with your package manager, "
-                          "for example: sudo apt install clang");
+    snprintf(err, errcap,
+             "huz build -O needs clang 16 or newer; install it with your package manager, "
+             "for example: sudo apt install clang");
     return false;
   }
 #endif
@@ -2515,6 +2526,16 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
                      "/dev/null", NULL},
           NULL, 0, &out, &msg))
     snprintf(t->flags + n, sizeof t->flags - n, "%s\n", WHOLE);
+  out.n = msg.n = 0;
+  static const char NEW[] = "define i8 @f(i64 range(i64 0, 9) %0) {\n  %2 = trunc nuw i64 %0 to i8\n  ret i8 %2\n}\n",
+                    OLD[] = "define i64 @f(ptr nocapture %0) {\n  ret i64 0\n}\n";
+  char *const probe[] = {t->clang, "-cc1", "-triple", t->triple, "-emit-obj", "-x", "ir", "-", "-o", "-", NULL};
+  strcpy(t->old, ok && run(probe, NEW, sizeof NEW - 1, &out, &msg) ? "new" : "old");
+  out.n = msg.n = 0;
+  if (ok && *t->old == 'o' && !run(probe, OLD, sizeof OLD - 1, &out, &msg)) {
+    snprintf(err, errcap, "%s is too old for huz build -O, which needs clang 16 or newer", t->clang);
+    ok = false;
+  }
   out.n = msg.n = 0;
   t->layout[0] = 0; // optional: without it clang fills in its own
   if (ok && run((char *[]){t->clang, "-target", t->triple, "-S", "-emit-llvm", "-x", "c", "/dev/null", "-o", "-", NULL},
@@ -2540,7 +2561,7 @@ static bool load_tools(Tools *t, const char *cpu, char *err, size_t errcap) {
   struct stat st = {0};
   char path[PATH_MAX], text[sizeof *t + 64];
   if (find_clang(path, sizeof path)) stat(path, &st);
-  snprintf(path, sizeof path, "%s/huz-clang-3-%u-%llx-%llx-%s", tmp ? tmp : "/tmp", getuid(),
+  snprintf(path, sizeof path, "%s/huz-clang-4-%u-%llx-%llx-%s", tmp ? tmp : "/tmp", getuid(),
            (unsigned long long)mtime_ns(&st), (unsigned long long)st.st_ino, cpu ? cpu : "native");
   int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
   if (fd >= 0) {
@@ -2550,22 +2571,24 @@ static bool load_tools(Tools *t, const char *cpu, char *err, size_t errcap) {
     close(fd);
     if (n > 0) {
       text[n] = 0;
-      char *field[5] = {t->clang, t->sdk, t->triple, t->layout, t->flags}, *s = text;
-      size_t cap[5] = {sizeof t->clang, sizeof t->sdk, sizeof t->triple, sizeof t->layout, sizeof t->flags};
+      char *field[6] = {t->clang, t->sdk, t->triple, t->layout, t->old, t->flags}, *s = text;
+      size_t cap[6] = {sizeof t->clang,  sizeof t->sdk, sizeof t->triple,
+                       sizeof t->layout, sizeof t->old, sizeof t->flags};
       int i = 0;
-      for (; i < 5; i++) {
-        char *end = i < 4 ? strchr(s, '\n') : strstr(s, "\nend");
+      for (; i < 6; i++) {
+        char *end = i < 5 ? strchr(s, '\n') : strstr(s, "\nend");
         if (!end || (size_t)(end - s) >= cap[i] - 1) break;
         memcpy(field[i], s, (size_t)(end - s));
         field[i][end - s] = 0;
         s = end + 1;
       }
-      if (i == 5 && access(t->clang, X_OK) == 0) return true;
+      if (i == 6 && access(t->clang, X_OK) == 0) return true;
       memset(t, 0, sizeof *t);
     }
   }
   if (!discover(t, cpu, err, errcap)) return false;
-  int n = snprintf(text, sizeof text, "%s\n%s\n%s\n%s\n%s\nend\n", t->clang, t->sdk, t->triple, t->layout, t->flags);
+  int n = snprintf(text, sizeof text, "%s\n%s\n%s\n%s\n%s\n%s\nend\n", t->clang, t->sdk, t->triple, t->layout, t->old,
+                   t->flags);
   char fresh[PATH_MAX + 16];
   snprintf(fresh, sizeof fresh, "%s.%d", path, getpid());
   fd = open(fresh, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
@@ -2589,7 +2612,16 @@ typedef struct {
 
 bool cache_folder(char *path, size_t cap) {
   const char *dir = getenv("HUZ_CACHE"), *home = getenv("HOME");
-  int n = dir ? snprintf(path, cap, "%s", dir) : home && *home ? snprintf(path, cap, "%s/Library/Caches/huz", home) : 0;
+  int n = dir ? snprintf(path, cap, "%s", dir) : 0;
+#ifdef __APPLE__
+  if (!dir && home && *home) n = snprintf(path, cap, "%s/Library/Caches/huz", home);
+#else
+  const char *xdg = getenv("XDG_CACHE_HOME");
+  if (!dir && xdg && *xdg == '/')
+    n = snprintf(path, cap, "%s/huz", xdg);
+  else if (!dir && home && *home)
+    n = snprintf(path, cap, "%s/.cache/huz", home);
+#endif
   struct stat st;
   if (n <= 0 || (size_t)n >= cap) return false;
   if (stat(path, &st) == 0) n = 0;
@@ -2729,18 +2761,39 @@ static void set_command(Pool *p) {
   int n = 0;
   p->argv[n++] = (char *)t->clang;
   static const char *const FIXED[] = {
-      "-cc1", "-emit-obj", "-disable-free", "-discard-value-names", "-mrelocation-model", "pic", "-pic-level", "2",
-      "-x", "ir", "-", "-o", "-", "-w",
+      "-cc1",
+      "-emit-obj",
+      "-disable-free",
+      "-discard-value-names",
+      "-mrelocation-model",
+      "pic",
+      "-pic-level",
+      "2",
+      "-x",
+      "ir",
+      "-",
+      "-o",
+      "-",
+      "-w",
       // After unrolling, loop strength reduction expands chains such as x = (x * k + i) % m again and
       // again: 8 levels of zero and sign extensions, formulas with thousands of terms. That was more
       // than half of all the time. With these limits a program of 206 functions takes 420 ms in one
       // clang instead of 910, and no benchmark program gets different machine code.
-      "-mllvm", "-scalar-evolution-max-cast-depth=3", "-mllvm", "-scalar-evolution-huge-expr-threshold=32",
+      "-mllvm",
+      "-scalar-evolution-max-cast-depth=3",
+      "-mllvm",
+      "-scalar-evolution-huge-expr-threshold=32",
       // Moving repeated instructions out into functions of their own helps size, not speed.
-      "-mllvm", "-enable-machine-outliner=never",
+      "-mllvm",
+      "-enable-machine-outliner=never",
       // A loop whose number of steps is not known gets no copies of its body: most such loops are short,
       // and then the test for the rest costs more than the copies save.
-      "-mllvm", "-unroll-runtime=false"};
+      "-mllvm",
+      "-unroll-runtime=false",
+#ifndef __APPLE__
+      "-ffunction-sections", // so that the linker can put each function where it wants (link.h)
+#endif
+  };
   for (size_t i = 0; i < sizeof FIXED / sizeof *FIXED; i++) p->argv[n++] = (char *)FIXED[i];
   snprintf(p->level, sizeof p->level, "-O%d", p->opt->opt);
   p->argv[n++] = "-triple", p->argv[n++] = (char *)t->triple, p->argv[n++] = p->level;
@@ -3118,7 +3171,7 @@ static bool pool_run(Pool *p, const IrModule *m, const LlvmOptions *opt, char *e
   Tools *tools = xrealloc(NULL, sizeof *tools);
   p->tools = tools, p->opt = opt;
   if (!load_tools(tools, opt->cpu, err, errcap)) return false;
-  p->mod.triple = tools->triple, p->mod.layout = tools->layout;
+  p->mod.triple = tools->triple, p->mod.layout = tools->layout, p->mod.old = !strcmp(tools->old, "old");
   prepare(&p->mod, m);
   uint32_t n = p->mod.nparts;
   set_command(p);
@@ -3161,17 +3214,7 @@ bool llvm_build(const IrModule *m, const char *path, const LlvmOptions *o, char 
   bool ok = pool_run(p, m, &opt, err, errcap);
   for (uint32_t k = 0; opt.emit_ll && p->job && k < p->mod.nparts; k++)
     if (!write_text(opt.emit_ll, k, &p->job[k].em.t, err, errcap)) ok = false;
-  if (ok) {
-    double t1 = now_ms();
-    Bytes exe = {0};
-    if (!getenv("HUZ_LLVM_LD") && link_image(&p->mod, p->job, base_name(path), &exe)) {
-      ok = write_exe(path, &exe, err, errcap);
-      if (opt.verbose) fprintf(stderr, "huz: linked into the runtime image in %.1f ms\n", now_ms() - t1);
-    } else {
-      ok = link_with_ld(p, path, err, errcap);
-    }
-    free(exe.p);
-  }
+  ok = ok && put_together(p, path, err, errcap);
   if (opt.verbose) fprintf(stderr, "huz: optimised build in %.1f ms\n", now_ms() - t0);
   pool_free(p);
   return ok;

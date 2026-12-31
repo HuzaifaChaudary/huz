@@ -137,6 +137,7 @@ static uint32_t jump_to(uint32_t ins,
 //    the better of two positions. The jumps in the function change with that. If one cannot, the function stays whole.
 static uint64_t place_functions(Code *c, Piece *fn, uint32_t n, uint64_t at) {
   enum { SHORT = 16, BORDER = 4096, LONG = 2048, DEEP = 6 };
+
   const uint8_t *code = c->p;
   const uint64_t unit = c->align;
   uint32_t k = 0, *loop = NULL, cap = 0, room = 0;
@@ -190,8 +191,7 @@ static uint64_t place_functions(Code *c, Piece *fn, uint32_t n, uint64_t at) {
       if (!d) continue;
       whole =
           to_w < 0 || to_w >= len ||
-          !jump_to(ins[w],
-                   ((int64_t)code_at(c, from + (uint32_t)to_w * 4) - (int64_t)code_at(c, from + w * 4)) / 4);
+          !jump_to(ins[w], ((int64_t)code_at(c, from + (uint32_t)to_w * 4) - (int64_t)code_at(c, from + w * 4)) / 4);
       if (whole) {
         c->npiece = first;
         goto again;
@@ -227,8 +227,7 @@ static bool copy_functions(const Code *c, uint8_t *out, uint64_t base) {
       const int64_t want = (int64_t)q->start + off + (int64_t)d * 4;
       if (!d) continue;
       if (want < q->from || want >= q->to) return false;
-      if (!(ins = jump_to(ins, ((int64_t)code_at(c, (uint64_t)want) - (int64_t)(q->at + off)) / 4)))
-        return false;
+      if (!(ins = jump_to(ins, ((int64_t)code_at(c, (uint64_t)want) - (int64_t)(q->at + off)) / 4))) return false;
       memcpy(to + off, &ins, 4);
     }
   }

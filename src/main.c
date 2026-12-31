@@ -236,7 +236,7 @@ static NORETURN void usage(int code) {
         "  --emit-ir       show the intermediate code\n"
         "  --emit-ll FILE  with -O: also write the LLVM code\n"
         "  HUZ_JOBS=N      use N threads\n"
-        "  HUZ_CACHE=DIR   where to remember results; empty for nowhere (~/Library/Caches/huz)\n",
+        "  HUZ_CACHE=DIR   where to remember results; empty for nowhere (" CACHE_FOLDER ")\n",
         f);
   exit(code);
 }

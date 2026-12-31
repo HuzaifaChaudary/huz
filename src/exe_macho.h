@@ -158,7 +158,8 @@ bool native_write_exe(const NativeImage *im, const char *path, char *err, size_t
   return ok;
 }
 
-static const uint8_t *find_uuid(const struct mach_header_64 *h, size_t size, uint64_t *end) { // and where the file must end
+static const uint8_t *find_uuid(const struct mach_header_64 *h, size_t size,
+                                uint64_t *end) { // and where the file must end
   const uint8_t *p = (const uint8_t *)(h + 1), *stop = (const uint8_t *)h + size, *id = NULL;
   for (uint32_t i = 0; i < h->ncmds && p + sizeof(struct load_command) <= stop; i++) {
     struct load_command c;
