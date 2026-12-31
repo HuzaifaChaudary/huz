@@ -1,0 +1,21 @@
+# A constant has the same bits as the same call at run time.
+const LN2 = log(2.0)
+const PI = atan2(0.0, -1.0)
+const XS = [sin(1.0), cos(1.0), tan(1.0), exp(1.0), pow(2.0, 0.5), 7.5 % 2.0]
+const S: f32 = sin(1.0)
+
+fun same(name: str, a: f64, b: f64)
+  say "{name} {a} {a == b}"
+
+fun main()
+  one := must("1".to_f64())
+  two := one + one
+  same("ln2", LN2, log(two))
+  same("pi", PI, atan2(one - one, -one))
+  same("sin", XS[0], sin(one))
+  same("cos", XS[1], cos(one))
+  same("tan", XS[2], tan(one))
+  same("exp", XS[3], exp(one))
+  same("pow", XS[4], pow(two, 0.5))
+  same("rem", XS[5], (one * 7.5) % two)
+  say S
