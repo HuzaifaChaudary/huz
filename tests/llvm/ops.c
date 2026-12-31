@@ -282,12 +282,6 @@ static void float_cases(void) {
       out(op2(F, IR_FMUL, ty, fconst(F, ty, -2.5), b));
       end();
     }
-  begin("math", IR_RT, T_F64, 0);
-  uint32_t x = in(T_F64), y = in(T_F64);
-  static const uint8_t ONE[] = {RT_sin, RT_cos, RT_tan, RT_exp, RT_log}, TWO[] = {RT_atan2, RT_pow, RT_fmod};
-  for (int i = 0; i < 5; i++) out(rt1(F, ONE[i], T_F64, &x, 1));
-  for (int i = 0; i < 3; i++) out(rt1(F, TWO[i], T_F64, ARGS(x, y)));
-  end();
 }
 
 static void memory_cases(void) {

@@ -105,6 +105,7 @@ struct Module {
   const char *src; // NUL-padded by 64 bytes
   u32 len;
   u32 index;
+  bool lib; // part of the compiler: compiled as far as it is used
   VEC(Module *) uses;
 };
 
@@ -631,4 +632,6 @@ extern u32 g_nmods;
 extern Decl **g_decls; // in source order
 extern u32 g_ndecls;
 extern Module *g_prelude;
+
+void math_files(const Module *m);                  // math.c
 extern bool g_test_mode, g_check_only, g_optimise; // g_optimise: LLVM comes next

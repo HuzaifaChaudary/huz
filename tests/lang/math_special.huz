@@ -1,0 +1,34 @@
+# What sin, cos, tan, atan2, exp, log, pow and % give for zeros, infinities, numbers that are none, the largest and the
+# smallest numbers. These are the results that C (annex F) and IEEE 754 ask for.
+fun number(s: str) f64  # not known to the compiler
+  if s == "inf": ret 1.0 / number("0")
+  if s == "-inf": ret -1.0 / number("0")
+  if s == "nan": ret number("0") / number("0")
+  ret must(s.to_f64())
+
+fun one(xs: str)
+  for t in xs.split(" ")
+    x := number(t)
+    say "{t}: sin {sin(x)} cos {cos(x)} tan {tan(x)} exp {exp(x)} log {log(x)}"
+
+fun two(name: str, xs: str, ys: str)
+  say name
+  for s in xs.split(" ")
+    row := "{s}:"
+    for t in ys.split(" ")
+      x := number(s)
+      y := number(t)
+      r := 0.0
+      if name == "pow": r = pow(x, y)
+      elif name == "atan2": r = atan2(x, y)
+      else: r = x % y
+      row += " {r}"
+    say row
+
+one("0 -0 5e-324 -5e-324 2.2250738585072014e-308 1e-300 -1e-20 1e-9 1.7976931348623157e308 inf -inf nan -1")
+one("709.782712893384 709.7827128933841 -708.3964185322641 -708.3964185322642 -745.1332191019411 -745.1332191019412")
+two("pow", "0 -0 1 -1 0.5 -0.5 2 -2 inf -inf nan", "0 -0 1 -1 2 -2 3 -3 0.5 -0.5 inf -inf nan")
+two("pow", "5e-324 2.2250738585072014e-308 0.9999999999999999 1.0000000000000002 1.7976931348623157e308", "1 -1 0.5 1e300 -1e300 1e-300")
+two("pow", "-3 -2.5", "1e15 9007199254740991 9007199254740992 4503599627370497.5 1e300 -1e300")
+two("atan2", "0 -0 1 -1 5e-324 1.7976931348623157e308 inf -inf nan", "0 -0 1 -1 5e-324 -5e-324 1.7976931348623157e308 inf -inf nan")
+two("%", "0 -0 1 -1 7.5 -7.5 5e-324 1.7976931348623157e308 inf -inf nan", "0 -0 1 -1 2 0.1 5e-324 2.2250738585072014e-308 1.7976931348623157e308 inf nan")

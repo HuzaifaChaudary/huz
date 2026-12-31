@@ -48,15 +48,7 @@
   X(arg_count, "i", "")                                                                          \
   X(arg, "pi", "i")                                                                              \
   X(clock_ns, "i", "")                                                                           \
-  X(exit, "", "i") /* never returns                                                 */           \
-  X(sin, "d", "d")                                                                               \
-  X(cos, "d", "d")                                                                               \
-  X(tan, "d", "d")                                                                               \
-  X(atan2, "d", "dd")                                                                            \
-  X(exp, "d", "d")                                                                               \
-  X(log, "d", "d")                                                                               \
-  X(pow, "d", "dd")                                                                              \
-  X(fmod, "d", "dd")                                                                             \
+  X(exit, "", "i")      /* never returns                                                 */      \
   X(sort_i64, "", "pi") /* ascending, in place                                           */      \
   X(sort_u64, "", "pi")                                                                          \
   X(sort_f64, "", "pi")                                                                          \
@@ -159,8 +151,6 @@ int64_t huz_arg_count(void);
 HuzPN huz_arg(int64_t i);
 int64_t huz_clock_ns(void);
 void huz_exit(int64_t code) __attribute__((noreturn));
-double huz_sin(double), huz_cos(double), huz_tan(double), huz_atan2(double, double);
-double huz_exp(double), huz_log(double), huz_pow(double, double), huz_fmod(double, double);
 void huz_sort_i64(int64_t *p, int64_t n);
 void huz_sort_u64(uint64_t *p, int64_t n);
 void huz_sort_f64(double *p, int64_t n);

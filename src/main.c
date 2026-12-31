@@ -86,7 +86,7 @@ static const IrFunc *small_fn(u32 buf, u32 fn) { // the result is shared by all 
     Worker *w = &g_workers[buf];
     if (!w->small) w->small = lower_new(&w->quiet); // mistakes are reported where the function itself is compiled
     const FnInst *fi = fn_at(fn);
-    if (fi->kind == FK_USER && fi->d->kind == D_FUN && fi->d->end - fi->d->body <= SMALL_BODY)
+    if (fi->kind == FK_USER && fi->d->kind == D_FUN && (fi->d->inl || fi->d->end - fi->d->body <= SMALL_BODY))
       f = lower_fn(w->small, fn, true);
     if (!f) f = &not_small;
     atomic_store_explicit(&g_small[fn], f, memory_order_release);
@@ -251,7 +251,7 @@ static int run_tests(NativeCode *code) {
   double t0 = now_ms();
   for (u32 i = 0; i < g_ndecls; i++) {
     Decl *d = g_decls[i];
-    if (d->kind != D_TEST || d->m == g_prelude) continue;
+    if (d->kind != D_TEST || d->m->lib) continue;
     jmp_buf jb;
     huz_test_jmp = &jb;
     volatile u32 at = i;
@@ -399,7 +399,7 @@ int main(int argc, char **argv) {
   double t2 = now_ms();
   u64 bytes = 0;
   for (u32 k = 0; k < g_nmods; k++)
-    if (g_mods[k] != g_prelude) bytes += g_mods[k]->len;
+    if (!g_mods[k]->lib) bytes += g_mods[k]->len;
   u32 threads = compile_all(&w0, bytes);
   if (w0.dg.list.n) {
     report(&w0.dg);

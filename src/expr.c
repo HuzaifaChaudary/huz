@@ -576,6 +576,31 @@ static Val fold_int(Lower *L, Node *n, int op, Val a, Val b) {
   return v;
 }
 
+static u32 fn_of(Decl *d) { // library functions are compiled when first used
+  static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+  u32 f = __atomic_load_n(&d->fn, __ATOMIC_ACQUIRE);
+  if (LIKELY(f)) return f;
+  pthread_mutex_lock(&mu);
+  if (!(f = d->fn)) {
+    FnInst fi = {.kind = FK_USER, .d = d, .ret = d->ret};
+    size_t z = d->name->len + 9;
+    char *nm = malloc(z);
+    snprintf(nm, z, "prelude.%.*s", SV(d->name));
+    fi.name = nm;
+    f = fn_add(&fi);
+    __atomic_store_n(&d->fn, f, __ATOMIC_RELEASE);
+  }
+  pthread_mutex_unlock(&mu);
+  return f;
+}
+
+static u32 call_math(Lower *L, Decl *d, u32 n, u32 x, u32 y) { // a library function on f64
+  u32 r = vr(L, T_F64);
+  call_ir(L, IR_CALL, fn_of(d), (u32[]){x, y}, n, &r, 1);
+  L->code.p[L->code.n - 1].x = CALL_QUIET;
+  return r;
+}
+
 static bool fits_imm(Val *v) { return v->cat == C_INT && v->i == (i32)v->i && !v->big; }
 
 static Val int_op(Lower *L, int op, Type *t, Val *a, Val *b, int fl, i128 lo, i128 hi) {
@@ -645,7 +670,7 @@ Val arith(Lower *L, Node *n, int op, Val a, Val b) {
         x = recast(L, x, T_F32, T_F64);
         y = recast(L, y, T_F32, T_F64);
       }
-      u32 d = rt1(L, RT_fmod, T_F64, 2, x, y);
+      u32 d = call_math(L, find_decl(sym_c("fmod_"), g_prelude), 2, x, y);
       return scalar_val(L, t, t->ir == T_F32 ? recast(L, d, T_F64, T_F32) : d);
     }
     default: err(L, n, "%s does not work on floats", op_text(op));
@@ -2501,24 +2526,6 @@ static void match_args(Lower *L, Node *n, Decl *d, Node *recv, Node **at, u32 *o
   *norder = no;
 }
 
-static u32 fn_of(Decl *d) { // library functions are compiled when first used
-  static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
-  u32 f = __atomic_load_n(&d->fn, __ATOMIC_ACQUIRE);
-  if (LIKELY(f)) return f;
-  pthread_mutex_lock(&mu);
-  if (!(f = d->fn)) {
-    FnInst fi = {.kind = FK_USER, .d = d, .ret = d->ret};
-    size_t z = d->name->len + 9;
-    char *nm = malloc(z);
-    snprintf(nm, z, "prelude.%.*s", SV(d->name));
-    fi.name = nm;
-    f = fn_add(&fi);
-    __atomic_store_n(&d->fn, f, __ATOMIC_RELEASE);
-  }
-  pthread_mutex_unlock(&mu);
-  return f;
-}
-
 static Val call_fun(Lower *L, Node *n, Decl *d, Node *recv, Type *want) {
   if (d->bad) longjmp(*L->d->out, 1); // already reported
   if (d->nparams > 32) err(L, n, "too many parameters");
@@ -2652,6 +2659,7 @@ static Val call_fun(Lower *L, Node *n, Decl *d, Node *recv, Type *want) {
   }
   L->line = n->line;
   call_ir(L, IR_CALL, fn, args, na, res, nr);
+  if (d->inl) L->code.p[L->code.n - 1].x = CALL_INLINE;
   for (u32 i = 0; i < d->nparams; i++)
     if (d->params[i].mode == M_MUT && v[i].cat != C_REG) store(L, &v[i], back[i]);
   if (ret->kind == TY_VOID) return (Val){.ty = ty_void, .cat = C_VOID, .root = -1};
@@ -2879,6 +2887,21 @@ static Val maybe_block(Lower *L, Type *t, u32 *q) { // an owned text or list, or
   return v;
 }
 
+static Val float_arg(Lower *L, Node *n, Type *h, Sym *name) { // an f64, or an f32 if there is a hint or it is one
+  Type *t = h && h->kind == TY_FLOAT ? h : g_prim[P_F64];
+  Val v = ex(L, n, t);
+  if (!v.ty) v = coerce(L, v, t, n);
+  if (v.ty->kind != TY_FLOAT)
+    err(L, n, "%.*s works on floats, not on %s; convert with f64(...)", SV(name), ty_name(v.ty));
+  return v;
+}
+
+static Val literal_result(Type *t, int bi, const double *x, u32 n) { // a math function in the value of a constant
+  Decl *d = math_fun(bi);
+  double r = math_now(d, fn_of(d), x, n);
+  return (Val){.ty = t, .cat = C_FLT, .root = -1, .f = t->ir == T_F32 ? (float)r : r};
+}
+
 static Val builtin(Lower *L, Node *n, int bi, Node *recv, Type *want) {
   Node *a[4] = {0};
   u32 na = 0;
@@ -2898,17 +2921,9 @@ static Val builtin(Lower *L, Node *n, int bi, Node *recv, Type *want) {
   case BI_SQRT:
   case BI_FLOOR:
   case BI_CEIL:
-  case BI_TRUNC:
-  case BI_SIN:
-  case BI_COS:
-  case BI_TAN:
-  case BI_EXP:
-  case BI_LOG: {
+  case BI_TRUNC: {
     NEED(1);
-    Val v = ex(L, a[0], h && h->kind == TY_FLOAT ? h : g_prim[P_F64]);
-    if (!v.ty) v = coerce(L, v, h && h->kind == TY_FLOAT ? h : g_prim[P_F64], a[0]);
-    if (v.ty->kind != TY_FLOAT)
-      err(L, a[0], "%.*s works on floats, not on %s; convert with f64(...)", SV(name), ty_name(v.ty));
+    Val v = float_arg(L, a[0], h, name);
     if (v.cat == C_FLT) {
       double f = v.f;
       switch (bi) {
@@ -2916,30 +2931,26 @@ static Val builtin(Lower *L, Node *n, int bi, Node *recv, Type *want) {
       case BI_FLOOR: f = floor(f); break;
       case BI_CEIL: f = ceil(f); break;
       case BI_TRUNC: f = trunc(f); break;
-      case BI_SIN: f = sin(f); break;
-      case BI_COS: f = cos(f); break;
-      case BI_TAN: f = tan(f); break;
-      case BI_EXP: f = exp(f); break;
-      default: f = log(f);
       }
       v.f = v.ty->ir == T_F32 ? (float)f : f;
       return v;
     }
+    static const u8 OP[] = {[BI_SQRT] = IR_FSQRT, [BI_FLOOR] = IR_FFLOOR, [BI_CEIL] = IR_FCEIL, [BI_TRUNC] = IR_FTRUNC};
+    u32 x = to_reg(L, &v), d = vr(L, v.ty->ir);
+    emit(L, OP[bi], v.ty->ir, d, x, 0, 0);
+    return scalar_val(L, v.ty, d);
+  }
+  case BI_SIN:
+  case BI_COS:
+  case BI_TAN:
+  case BI_EXP:
+  case BI_LOG: {
+    NEED(1);
+    Val v = float_arg(L, a[0], h, name);
+    if (v.cat == C_FLT && L->constant) return literal_result(v.ty, bi, &v.f, 1);
     u32 x = to_reg(L, &v);
-    int ir = bi == BI_SQRT    ? IR_FSQRT
-             : bi == BI_FLOOR ? IR_FFLOOR
-             : bi == BI_CEIL  ? IR_FCEIL
-             : bi == BI_TRUNC ? IR_FTRUNC
-                              : 0;
-    if (ir) {
-      u32 d = vr(L, v.ty->ir);
-      emit(L, ir, v.ty->ir, d, x, 0, 0);
-      return scalar_val(L, v.ty, d);
-    }
-    int fn = bi == BI_SIN ? RT_sin : bi == BI_COS ? RT_cos : bi == BI_TAN ? RT_tan : bi == BI_EXP ? RT_exp : RT_log;
-    if (v.ty->ir == T_F32)
-      return scalar_val(L, v.ty, recast(L, rt1(L, fn, T_F64, 1, recast(L, x, T_F32, T_F64)), T_F64, T_F32));
-    return scalar_val(L, v.ty, rt1(L, fn, T_F64, 1, x));
+    if (v.ty->ir == T_F64) return scalar_val(L, v.ty, call_math(L, math_fun(bi), 1, x, 0));
+    return scalar_val(L, v.ty, recast(L, call_math(L, math_fun(bi), 1, recast(L, x, T_F32, T_F64), 0), T_F64, T_F32));
   }
   case BI_ATAN2:
   case BI_POW: {
@@ -2948,8 +2959,10 @@ static Val builtin(Lower *L, Node *n, int bi, Node *recv, Type *want) {
     x = protect(L, x, a[1]);
     if (x.cat == C_MEM) x = snapshot(L, x);
     Val y = ex_to(L, a[1], g_prim[P_F64]);
+    if (x.cat == C_FLT && y.cat == C_FLT && L->constant)
+      return literal_result(g_prim[P_F64], bi, (double[]){x.f, y.f}, 2);
     u32 xr = to_reg(L, &x), yr = to_reg(L, &y);
-    return scalar_val(L, g_prim[P_F64], rt1(L, bi == BI_POW ? RT_pow : RT_atan2, T_F64, 2, xr, yr));
+    return scalar_val(L, g_prim[P_F64], call_math(L, math_fun(bi), 2, xr, yr));
   }
   case BI_ABS: {
     NEED(1);
@@ -3834,6 +3847,8 @@ Decl *const_ready(Lower *L, Decl *d, Node *n) {
   atomic_store(&d->const_state, 1); // only while the driver evaluates constants, on one thread
   Module *m = L->m;
   TyCtx tc = L->tc;
+  bool constant = L->constant;
+  L->constant = true;
   L->m = d->m;
   L->tc = (TyCtx){d->m, L->d, NULL, 0};
   Type *t = d->tyn ? ty_resolve(&L->tc, d->tyn) : NULL;
@@ -3878,6 +3893,7 @@ Decl *const_ready(Lower *L, Decl *d, Node *n) {
   }
   L->m = m;
   L->tc = tc;
+  L->constant = constant;
   atomic_store_explicit(&d->const_state, 2, memory_order_release);
   return d;
 }

@@ -296,7 +296,9 @@ static Module *add_module(const char *path, Sym *name, const char *src, u32 len)
 Module *module_text(const char *name, const char *src, u32 len) {
   char *b = calloc(1, len + 64);
   memcpy(b, src, len);
-  return add_module(name, sym_c(name), b, len);
+  Module *m = add_module(name, sym_c(name), b, len);
+  m->lib = true;
+  return m;
 }
 
 Module *module_load(Diags *d, const char *path, Sym *name, Module *user, u32 line, u32 col) {
@@ -776,6 +778,7 @@ void program_declare(Lower *L, Diags *dg) {
   static jmp_buf jb;
   for (u32 mi = 0; mi < g_nmods; mi++) { // `use` adds files while this runs
     u32 from = g_ndecls;
+    if (!g_mods[mi]->lib) math_files(g_mods[mi]);
     split(g_mods[mi]);
     for (u32 i = from; i < g_ndecls; i++)
       if (g_decls[i]->kind != D_STMT) parse_header(L, dg, &tk, g_decls[i]);
@@ -800,6 +803,7 @@ void program_declare(Lower *L, Diags *dg) {
     Decl *d = g_decls[i];
     if ((d->kind == D_REC || d->kind == D_KIND) && !d->ntparams && !d->bad) ty_need(ty_nominal(d, NULL, 0));
   }
+  fn_add(&(FnInst){.kind = g_test_mode ? FK_TESTS : FK_MAIN, .name = "(main)"});
   for (u32 i = 0; i < g_ndecls; i++) {
     Decl *d = g_decls[i];
     if (d->kind != D_CONST || d->bad) continue;
@@ -810,10 +814,9 @@ void program_declare(Lower *L, Diags *dg) {
     dg->out = &jb;
     lower_const(L, d);
   }
-  fn_add(&(FnInst){.kind = g_test_mode ? FK_TESTS : FK_MAIN, .name = "(main)"});
   for (u32 i = 0; i < g_ndecls; i++) {
     Decl *d = g_decls[i];
-    if (d->m == g_prelude || d->bad) continue;
+    if (d->m->lib || d->bad) continue;
     if (d->kind == D_FUN && !d->ntparams) {
       u32 z = d->name->len + (d->m->index ? d->m->name->len + 1 : 0) + 1;
       char *b = arena_alloc(&keep, z);

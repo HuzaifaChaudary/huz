@@ -184,3 +184,29 @@ fun sort_part_[T](xs!: [T], lo: int, hi: int)
       swap(xs[k]!, left[i]!)
       i += 1
     k += 1
+
+# x % y on floats, always exact
+fun fmod_(x: f64, y: f64) f64
+  a := abs(x)
+  b := abs(y)
+  if a < b: ret x
+  q := trunc(a / b)
+  if not (q < 9007199254740992.0): ret fmod_far_(x, y)
+  r := a - q * b # exact; q may be 1 too large
+  if r < 0.0: r += b
+  ret if x < 0.0 then -r else r
+
+fun fmod_far_(x: f64, y: f64) f64
+  if x - x != 0.0 or y != y or y == 0.0: ret (x - x) / (y - y)
+  a := bits(abs(x))
+  b := bits(abs(y))
+  e := max(int%(b >> 52), 1)
+  d := if b >> 52 > 0 then b & 0xfffffffffffff | 0x10000000000000 else b
+  left := int%(a >> 52) - e
+  m := (a & 0xfffffffffffff | 0x10000000000000) % d
+  while left > 0
+    k := min(left, 11)
+    m = (m << k) % d
+    left -= k
+  r := f64(m) * from_bits(u64(e) << 52) * 2.220446049250313e-16
+  ret if x < 0.0 then -r else r

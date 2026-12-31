@@ -333,14 +333,9 @@ static void p_stack(Fn *f) { // endless recursion that is not a loop in disguise
 
 static void p_math(Fn *f) {
   Loop l = loop(f, 1, var(f, T_I64, 6), 0);
-  uint32_t x = vreg(f, T_F64), y;
+  uint32_t x = vreg(f, T_F64);
   with_x(ins(f, IR_CAST, T_F64, x, l.i, 0, 0), T_I64);
-  static const uint8_t ONE[] = {RT_sin, RT_cos, RT_tan, RT_exp, RT_log};
-  for (int i = 0; i < 5; i++) show(f, rt1(f, ONE[i], T_F64, &x, 1));
-  y = op2(f, IR_FDIV, T_F64, x, fconst(f, T_F64, 7));
-  show(f, rt1(f, RT_pow, T_F64, ARGS(x, y)));
-  show(f, rt1(f, RT_atan2, T_F64, ARGS(x, y)));
-  show(f, rt1(f, RT_fmod, T_F64, ARGS(x, y)));
+  show(f, op2(f, IR_FDIV, T_F64, x, fconst(f, T_F64, 7)));
   show(f, op2(f, IR_FSQRT, T_F64, x, 0));
   newline(f);
   loop_end(f, l);

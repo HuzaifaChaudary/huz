@@ -1,0 +1,19 @@
+# Used by accuracy.py: reads lines "function x y", the numbers as the whole numbers with the same bits, and prints
+# the bits of the result.
+fun number(s: str) f64
+  ret from_bits(must(s.to_u64()))
+
+for line in input().lines()
+  p := line.split(" ")
+  x := number(p[1])
+  y := number(p[2])
+  r := 0.0
+  if p[0] == "sin": r = sin(x)
+  elif p[0] == "cos": r = cos(x)
+  elif p[0] == "tan": r = tan(x)
+  elif p[0] == "exp": r = exp(x)
+  elif p[0] == "log": r = log(x)
+  elif p[0] == "pow": r = pow(x, y)
+  elif p[0] == "atan2": r = atan2(x, y)
+  elif p[0] == "fmod": r = x % y
+  say bits(r)

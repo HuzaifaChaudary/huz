@@ -3,8 +3,9 @@
 // The driver hands out the other functions through native_callee (backend.h). Their vregs and labels are
 // moved behind those of the caller, parameters and results become MOVs, and a return becomes a jump to
 // the end. Calls inside the copied code are looked at in the same way. Only calls in loops count, because
-// the driver may have to lower the function first and elsewhere there is little to win, and calls of a
-// small function to itself: with two levels of it in one frame, a third of the calls are left.
+// the driver may have to lower the function first and elsewhere there is little to win, calls of an `inline
+// fun`, and calls of a small function to itself: with two levels of it in one frame, a third of the calls are
+// left.
 
 const IrFunc *(*native_callee)(uint32_t buf_index, uint32_t fn);
 u32 native_test_inline; // tests: size limit; every call counts, and loops may be copied too
@@ -129,7 +130,8 @@ static const IrFunc *expand(Inl *t, const IrFunc *f, u32 buf) { // f itself if t
       cold -= cold > 0;
       continue;
     }
-    if (in->op != IR_CALL || cold || !(loops || native_test_inline || (in->a && in->a == f->index))) continue;
+    bool wanted = loops || in->x & CALL_INLINE || native_test_inline || (in->a && in->a == f->index);
+    if (in->op != IR_CALL || cold || !wanted) continue;
     const IrFunc *g = worth(t, in->a);
     if (!g) continue;
     if (!done) {

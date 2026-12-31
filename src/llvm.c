@@ -28,11 +28,9 @@ __asm__(".section __HUZ,__text,regular,pure_instructions\n"
         ".p2align 4\n_huz_main: b _huz_main\n" // becomes a jump to the real program
         ".p2align 4\n_huz_files: .long 0\n"    // the file names of the program go here
         ".text\n.globl _huz_imports\n.p2align 2\n"
-        "_huz_imports:\n" // library functions that LLVM may call on its own, or that we ask for
+        "_huz_imports:\n" // library functions that LLVM may call on its own
         "bl _memcpy\nbl _memmove\nbl _memset\nbl _bzero\nbl _memcmp\nbl _bcmp\nbl _memchr\nbl _strlen\n"
-        "bl _memset_pattern4\nbl _memset_pattern8\nbl _memset_pattern16\n"
-        "bl _sin\nbl _cos\nbl _tan\nbl _atan2\nbl _exp\nbl _log\nbl _pow\nbl _fmod\nbl _fmodf\n"
-        "bl _exp2\nbl _ldexp\nbl _cbrt\nbl _log2\nbl _log10\nbl ___exp10\nbl ___sincos_stret\n");
+        "bl _memset_pattern4\nbl _memset_pattern8\nbl _memset_pattern16\n");
 #else
 #include "backend.h"
 #include "embed.h"
@@ -233,7 +231,6 @@ static const char *const RT_ARG[RT_COUNT] = {
 // only computes stays pure although it has checks, and equal calls of it are made once. It is sound as
 // long as no function with a visible effect is marked willreturn: LLVM may move something that might
 // not come back above a call only if that call is sure to return, so output still precedes the trap.
-#define PURE "nounwind willreturn nosync nofree memory(none)"
 #define READS "nounwind willreturn nosync nofree memory(argmem: read)"
 #define PRINTS "nounwind memory(inaccessiblemem: readwrite)"
 static const char *const RT_ATTR[RT_COUNT] = {
@@ -271,11 +268,6 @@ static const char *const RT_ATTR[RT_COUNT] = {
     [RT_write_file] = "nounwind memory(argmem: read, inaccessiblemem: readwrite)",
     [RT_arg_count] = "nounwind willreturn nosync nofree memory(inaccessiblemem: read)",
     [RT_arg] = "nounwind willreturn nosync nofree memory(inaccessiblemem: read)",
-};
-// Runtime functions that only forward to an LLVM or libm function: skip the detour.
-static const char *const RT_MATH[RT_COUNT] = {
-    [RT_sin] = "llvm.sin.f64", [RT_cos] = "llvm.cos.f64", [RT_exp] = "llvm.exp.f64", [RT_log] = "llvm.log.f64",
-    [RT_pow] = "llvm.pow.f64", [RT_tan] = "tan",          [RT_atan2] = "atan2",
 };
 
 static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id == RT_check_fail || id == RT_exit; }
@@ -1639,10 +1631,6 @@ static void rt_call(Em *e, const Ins *n) {
     P(TV(arg[0]), ", ", TV(arg[1]), ", ", TV(arg[2]), ", i1 false), !tbaa " MD_HEAP "\n");
     return;
   }
-  if (id == RT_fmod) {
-    if (nr) def(e, x[na], bin(e, "frem", arg[0], arg[1]));
-    return;
-  }
   if (id == RT_str_eq) {
     Val k = arg[1].k == V_INT ? arg[1] : arg[3];
     if (k.k == V_INT && k.v <= SAME_MAX && nr) {
@@ -1673,7 +1661,7 @@ static void rt_call(Em *e, const Ins *n) {
   if (id == RT_free)
     P(" @free.at"), e->used.frees = true;
   else
-    P(RT_MATH[id] ? " @" : " @huz_", RT_MATH[id] ? RT_MATH[id] : RT_NAME[id]);
+    P(" @huz_", RT_NAME[id]);
   put_args(e, arg, want);
   // Allocating touches allocator state but never memory that the program owns.
   P(id == RT_alloc || id == RT_zalloc ? ", !tbaa " MD_RT "\n" : "\n");
@@ -2203,12 +2191,12 @@ static void put_declarations(Em *e) {
     if (!u->rt[id]) continue;
     uint8_t at[8], rt[2];
     uint32_t na = rt_types(RT_ARG[id], at), nr = rt_types(RT_RES[id], rt);
-    const char *attr = RT_ATTR[id] ? RT_ATTR[id] : RT_MATH[id] ? PURE : "nounwind";
+    const char *attr = RT_ATTR[id] ? RT_ATTR[id] : "nounwind";
     if ((id == RT_trap || id == RT_check_fail) && !merge) attr = "cold noreturn nounwind";
     P(id == RT_alloc || id == RT_zalloc || id == RT_dup || id == RT_items ? "declare noalias noundef nonnull align 16 "
                                                                           : "declare ");
     put_result_ty(e, rt, nr);
-    P(RT_MATH[id] ? " @" : " @huz_", RT_MATH[id] ? RT_MATH[id] : RT_NAME[id], "(");
+    P(" @huz_", RT_NAME[id], "(");
     // Functions whose memory effects are listed never keep a pointer they are given.
     for (uint32_t i = 0; i < na; i++)
       P(i ? ", " : "", TY(at[i]), at[i] == T_PTR && RT_ATTR[id] && id != RT_grow ? " nocapture" : "");
@@ -2427,6 +2415,11 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
                      "/dev/null", NULL},
           NULL, 0, &out, &msg))
     snprintf(t->flags + n, sizeof t->flags - n, "%s\n", WHOLE);
+  // For these processors LLVM builds every float constant from up to four instructions in a whole register and
+  // moves it over, again in each round of a loop. Without this feature it loads most of them once, in front of it.
+  n = strlen(t->flags);
+  if (ok && !strncmp(t->triple, "arm64", 5) && n < sizeof t->flags - 40)
+    strcpy(t->flags + n, "-target-feature\n-fuse-literals\n");
   out.n = msg.n = 0;
   static const char NEW[] = "define i8 @f(i64 range(i64 0, 9) %0) {\n  %2 = trunc nuw i64 %0 to i8\n  ret i8 %2\n}\n",
                     OLD[] = "define i64 @f(ptr nocapture %0) {\n  ret i64 0\n}\n";

@@ -176,6 +176,14 @@ static void call(B *b, int op, u32 fn, const u32 *args, u32 na, const u32 *res, 
   put(b, op, 0, 0, fn, at, na | nr << 16);
 }
 
+static u32 text_len(B *b, u32 d) { // a call of C with an f64: how long its text is, again as an f64
+  static char room[64];
+  u32 n = reg(b, T_I64), r = reg(b, T_F64);
+  call(b, IR_RT, RT_fmt_f64, (u32[]){ptr(b, room), d}, 2, &n, 1);
+  put(b, IR_CAST, T_F64, r, n, 0, 0)->x = T_I64;
+  return r;
+}
+
 // ---------------------------------------------------------------- reference evaluator
 typedef struct {
   IrFunc **funcs;

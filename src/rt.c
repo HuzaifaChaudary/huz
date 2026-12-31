@@ -2,7 +2,6 @@
 #include "rt.h"
 #include "ir.h"
 #include "simd.h"
-#include <math.h>
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -720,22 +719,6 @@ void huz_exit(int64_t code) {
   huz_rt_flush();
   sys_exit((int)code);
 }
-
-double huz_sin(double x) { return sin(x); }
-
-double huz_cos(double x) { return cos(x); }
-
-double huz_tan(double x) { return tan(x); }
-
-double huz_atan2(double y, double x) { return atan2(y, x); }
-
-double huz_exp(double x) { return exp(x); }
-
-double huz_log(double x) { return log(x); }
-
-double huz_pow(double x, double y) { return pow(x, y); }
-
-double huz_fmod(double x, double y) { return fmod(x, y); }
 
 // ---------------------------------------------------------------- sorting
 #define SHORT 20 // lists up to this length

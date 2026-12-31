@@ -2,8 +2,9 @@
 ifeq ($(SYSTEM),Darwin)
 STUB_FLAGS = -mno-outline -mmacosx-version-min=12.0 -Wl,-segprot,__HUZ,rx,rx -Wl,-no_data_const -Wl,-dead_strip -Wl,-x -Wl,-S
 else
-STUB_FLAGS = -DHUZ_NO_LIBC -nostartfiles -static -fno-stack-protector -O3 -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,--build-id -Wl,-x \
-  -Wl,-u,exp2 -Wl,-u,exp10 -Wl,-u,sincos -Wl,-u,log2 -Wl,-u,log10 -Wl,-u,cbrt -Wl,-u,ldexp -Wl,-u,fmodf -lm
+# No C library: the runtime has what it needs, and what clang calls on its own (memcpy and the like).
+STUB_FLAGS = -DHUZ_NO_LIBC -nostdlib -static -fno-stack-protector -O3 -ffunction-sections -fdata-sections \
+  -Wl,--gc-sections -Wl,--build-id -Wl,-x
 endif
 
 $(B)/stub: src/stub.c src/rt.c src/rt_num.h src/rt_text.h src/pow10.h src/rt.h src/ir.h src/simd.h src/rt_mem.h src/rt_os.h src/rt_win.h | $(B)
