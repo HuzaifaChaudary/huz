@@ -44,16 +44,16 @@ The same programs on the machines that GitHub rents out. "On average" is the geo
 | machine | huz against C: faster, level, slower | on average | huz against Python, on average |
 |---|---:|---:|---:|
 | Apple M5, macOS (the table above) | 14, 7, 0 | 1.69× | 30× |
-| Apple M1, macOS | 15, 4, 2 | 1.62× | 36× |
-| AMD EPYC 9V74, Linux | 19, 2, 0 | 1.91× | 61× |
-| AMD EPYC (family 26, model 2), Windows | 14, 6, 1 | 1.76× | 45× |
-| Neoverse N2 (ARM), Linux | 18, 3, 0 | 1.50× | 33× |
+| Apple M1, macOS | 15, 4, 2 | 1.64× | 29× |
+| Intel Xeon 6975P-C, Linux | 17, 3, 1 | 1.64× | 38× |
+| AMD EPYC (family 25, model 17), Windows | 14, 4, 3 | 1.70× | 47× |
+| Neoverse N2 (ARM), Linux | 18, 2, 1 | 1.51× | 32× |
 
-C was faster in `dijkstra` on two of them (by 12% on the M1 and 7% on Windows) and in `unionfind` on the M1 (14%). These
-are virtual machines that others use at the same time, and GitHub does not always give the same model, so in another run
-one or two programs may change sides. On Windows even a copy of the same file can take 20% longer or shorter, because
-Windows loads every file at another random address. Anyone can repeat it with
-[this workflow](../.github/workflows/benchmarks.yml).
+C was faster in seven of these 84 races, by 5 to 9%: in `knapsack` on two machines, and once each in `dijkstra`,
+`fannkuch`, `jacobi`, `queens` and `unionfind`. These are virtual machines that others use at the same time, and GitHub
+does not always give the same model, so in another run one or two programs may change sides. On Windows even a copy of the
+same file can take 20% longer or shorter, because Windows loads every file at another random address. Anyone can repeat it
+with [this workflow](../.github/workflows/benchmarks.yml).
 
 The version of clang matters for both languages. On ARM Linux in a virtual machine on the M5, `nbody` took 117 ms with
 clang 18 and 102 ms with clang 20.

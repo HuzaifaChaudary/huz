@@ -41,7 +41,7 @@ test "blank text has no words"
 | runs on | [five systems](#where-it-runs) | everything | everything |
 
 Measured on an Apple M5, where huz is faster than C in 14 of 21 programs and level in 7. On
-[Linux, Windows and an older Mac](benchmarks/README.md#on-other-systems) it is faster in 14 to 19 and slower in 0 to 2.
+[Linux, Windows and an older Mac](benchmarks/README.md#on-other-systems) it is faster in 14 to 18 and slower in 1 to 3.
 
 ## For AI agents
 
