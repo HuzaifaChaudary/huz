@@ -1219,7 +1219,7 @@ static Rng exactly(int op, Rng a, Rng b) {
   default: {
     i128 e[4];
     bool big = false;
-    for (int i = 0; i < 4; i++) big |= __builtin_mul_overflow(i & 1 ? a.hi : a.lo, i & 2 ? b.hi : b.lo, &e[i]);
+    for (int i = 0; i < 4; i++) big |= mul_wide(i & 1 ? a.hi : a.lo, i & 2 ? b.hi : b.lo, &e[i]);
     if (big) return (Rng){a.lo >= 0 && b.lo >= 0 ? 0 : -(U_MAX << 60), U_MAX << 60};
     Rng r = {e[0], e[0]};
     for (int i = 1; i < 4; i++) {

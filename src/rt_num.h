@@ -491,11 +491,11 @@ __attribute__((no_sanitize("address"))) HuzII huz_parse_f64(const char *text, in
   // Of the four digits abcd the first three become one number in one step. So 8 digits are abc * 10^5 + d * 10^4 + efg * 10 + h.
   static const uint8x16_t THREE = {100, 10, 1, 0, 100, 10, 1, 0, 100, 10, 1, 0, 100, 10, 1, 0};
   static const uint32x4_t OF_THREE = {100000, 10, 100000, 10}, OF_ONE = {10000, 1, 10000, 1};
-  uint32x4_t three = vdotq_u32(vdupq_n_u32(0), low, THREE), one = vshrq_n_u32(vreinterpretq_u32_u8(low), 24);
+  uint32x4_t three = dot4(vdupq_n_u32(0), low, THREE), one = vshrq_n_u32(vreinterpretq_u32_u8(low), 24);
   uint32x4_t part = vmlaq_u32(vmulq_u32(one, OF_ONE), three, OF_THREE);
   uint64_t eight = vgetq_lane_u64(vreinterpretq_u64_u32(vpaddq_u32(part, part)), 0);
   uint32x2_t first = vmla_u32(vmul_u32(vshr_n_u32(vreinterpret_u32_u8(high), 24), vget_low_u32(OF_ONE)),
-                              vdot_u32(vdup_n_u32(0), high, vget_low_u8(THREE)), vget_low_u32(OF_THREE));
+                              dot2(vdup_n_u32(0), high, vget_low_u8(THREE)), vget_low_u32(OF_THREE));
   uint64_t top = vget_lane_u32(vpadd_u32(first, first), 0);
   if (UNLIKELY(top > 1843)) return parse_any(text, len);
   uint64_t w = top * TEN[16] + ((uint64_t)(uint32_t)eight * 100000000 + (eight >> 32));

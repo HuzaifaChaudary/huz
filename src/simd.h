@@ -26,6 +26,33 @@ static inline uint64_t equal64(const uint8_t *p, uint8_t c) {
 
 static inline int all_zero(uint8x16_t v) { return vmaxvq_u32(vreinterpretq_u32_u8(v)) == 0; }
 
+// a + the sums of four products each. Processors before ARMv8.2 (a Raspberry Pi 4) have no instruction for it.
+static inline uint32x4_t dot4(uint32x4_t a, uint8x16_t b, uint8x16_t c) {
+#ifdef __ARM_FEATURE_DOTPROD
+  return vdotq_u32(a, b, c);
+#else
+  uint16x8_t low = vmull_u8(vget_low_u8(b), vget_low_u8(c)), high = vmull_high_u8(b, c);
+  return vaddq_u32(a, vpaddq_u32(vpaddlq_u16(low), vpaddlq_u16(high)));
+#endif
+}
+
+static inline uint32x2_t dot2(uint32x2_t a, uint8x8_t b, uint8x8_t c) {
+#ifdef __ARM_FEATURE_DOTPROD
+  return vdot_u32(a, b, c);
+#else
+  uint32x4_t s = vpaddlq_u16(vmull_u8(b, c));
+  return vadd_u32(a, vpadd_u32(vget_low_u32(s), vget_high_u32(s)));
+#endif
+}
+
+static inline uint8x16_t xor3(uint8x16_t a, uint8x16_t b, uint8x16_t c) {
+#ifdef __ARM_FEATURE_SHA3
+  return veor3q_u8(a, b, c);
+#else
+  return veorq_u8(veorq_u8(a, b), c);
+#endif
+}
+
 #elif defined __x86_64__
 #include <immintrin.h>
 
@@ -115,7 +142,7 @@ SIMD uint8x16_t veorq_u8(uint8x16_t a, uint8x16_t b) { return a ^ b; }
 
 SIMD uint8x8_t veor_u8(uint8x8_t a, uint8x8_t b) { return a ^ b; }
 
-SIMD uint8x16_t veor3q_u8(uint8x16_t a, uint8x16_t b, uint8x16_t c) { return a ^ b ^ c; }
+SIMD uint8x16_t xor3(uint8x16_t a, uint8x16_t b, uint8x16_t c) { return a ^ b ^ c; }
 
 SIMD uint8x16_t vbicq_u8(uint8x16_t a, uint8x16_t b) { return a & ~b; }
 
@@ -193,12 +220,12 @@ SIMD uint32x4_t vpaddlq_u16(uint16x8_t v) { return ((uint32x4_t)v & 0xffff) + ((
 SIMD uint64x2_t vpaddlq_u32(uint32x4_t v) { return ((uint64x2_t)v & 0xffffffff) + ((uint64x2_t)v >> 32); }
 
 // a + the sums of four products. The bytes of c are digits, or at least below 128, and the sums fit 15 bits.
-SIMD uint32x4_t vdotq_u32(uint32x4_t a, uint8x16_t c, uint8x16_t b) {
+SIMD uint32x4_t dot4(uint32x4_t a, uint8x16_t c, uint8x16_t b) {
   return a + (uint32x4_t)_mm_madd_epi16(_mm_maddubs_epi16(V_(b), V_(c)), _mm_set1_epi16(1));
 }
 
-SIMD uint32x2_t vdot_u32(uint32x2_t a, uint8x8_t c, uint8x8_t b) {
-  return a + vget_low_u32(vdotq_u32((uint32x4_t){0}, vcombine_u8(c, (uint8x8_t){0}), vcombine_u8(b, (uint8x8_t){0})));
+SIMD uint32x2_t dot2(uint32x2_t a, uint8x8_t c, uint8x8_t b) {
+  return a + vget_low_u32(dot4((uint32x4_t){0}, vcombine_u8(c, (uint8x8_t){0}), vcombine_u8(b, (uint8x8_t){0})));
 }
 
 SIMD uint8_t vmaxvq_u8(uint8x16_t v) { return __builtin_reduce_max(v); }

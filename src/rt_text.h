@@ -108,7 +108,7 @@ static inline Lanes utf8_wrong128(const char *p, bool *plain) {
         first4 = vandq_u8(first3, d); // of 2 to 4, 3 to 4, 4 bytes
   // Two of the three can only ask for the same further byte if the one between them is missing. Then the
   // mistake shows there, so "exclusive or" does for "or".
-  Lanes asked = veor3q_u8(BEFORE(first2, 1), BEFORE(first3, 2), BEFORE(first4, 3));
+  Lanes asked = xor3(BEFORE(first2, 1), BEFORE(first3, 2), BEFORE(first4, 3));
   Lanes wrong = veorq_u8(vbicq_u8(a, b), asked);
   // The number of a character of 4 bytes starts with the 5 bits fghcd, c and d from the second byte. Right is
   // 1 to 16: f is set if and only if the others are not. And e must not be set.
@@ -122,7 +122,7 @@ static inline Lanes utf8_wrong128(const char *p, bool *plain) {
   Lanes wrong2 = vbicq_u8(both, vorrq_u8(c, e));
   *plain = !vgetq_lane_u64(vreinterpretq_u64_u8(vpmaxq_u8(a, a)), 0);
   static const uint8_t INSIDE[16] = {127, 127, 127, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 254};
-  return vandq_u8(vorrq_u8(wrong, veor3q_u8(wrong2, wrong3, wrong4)),
+  return vandq_u8(vorrq_u8(wrong, xor3(wrong2, wrong3, wrong4)),
                   LOAD(INSIDE)); // each byte breaks one rule at most
 #undef BEFORE
 #undef AFTER

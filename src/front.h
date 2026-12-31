@@ -19,6 +19,20 @@ typedef int32_t i32;
 typedef int64_t i64;
 typedef __int128 i128;
 
+// *r = a * b. True if that takes more than 128 bits. __builtin_mul_overflow would need a library that GCC does not have.
+static inline bool mul_wide(i128 a, i128 b, i128 *r) {
+  const unsigned __int128 x = a < 0 ? -(unsigned __int128)a : (unsigned __int128)a,
+                          y = b < 0 ? -(unsigned __int128)b : (unsigned __int128)b, p = x * y;
+  const u64 xh = (u64)(x >> 64), yh = (u64)(y >> 64);
+  const int nx = xh ? 128 - __builtin_clzll(xh) : (u64)x ? 64 - __builtin_clzll((u64)x) : 0,
+            ny = yh ? 128 - __builtin_clzll(yh) : (u64)y ? 64 - __builtin_clzll((u64)y) : 0;
+  const bool down = (a < 0) != (b < 0);
+  *r = (i128)(down ? -p : p);
+  if (nx + ny < 128 || !nx || !ny) return false; // the product is less than 2 ^ (nx + ny), and at least a quarter of that
+  if (nx + ny == 128) return p >> 127 > (down && p << 1 == 0);
+  return !(nx + ny == 129 && down && !(x & (x - 1)) && !(y & (y - 1))); // only -2^127 fits
+}
+
 #define LIKELY(x) __builtin_expect(!!(x), 1)
 #define UNLIKELY(x) __builtin_expect(!!(x), 0)
 #define NORETURN __attribute__((noreturn))

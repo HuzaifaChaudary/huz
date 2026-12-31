@@ -5,6 +5,7 @@
 # commands ignore CFLAGS on purpose: this is code for the compiled programs, which --portable promises
 # to run on every Apple silicon Mac. -mno-outline: clang otherwise saves space by moving common
 # instructions of the busiest functions into helpers.
+ifeq ($(SYSTEM),Darwin)
 HUZ_RT_FILES := $(B)/rt_llvm.o $(B)/rt_llvm.image
 HUZ_RT_FLAGS := -mno-outline -mcpu=apple-m1 -mmacosx-version-min=13.0 $(CHECK_FLAGS)
 
@@ -22,5 +23,6 @@ $(B)/image_stub.o: src/llvm.c
 $(B)/rt_llvm.image: $(B)/rt_llvm.o $(B)/image_stub.o
 	$(CC) $(HUZ_RT_FLAGS) $(B)/rt_llvm.o $(B)/image_stub.o -o $@
 
+endif
 $(B)/llvm.o: CFLAGS += -DHUZ_RT_DIR='"$(B)"'
 

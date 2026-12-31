@@ -649,7 +649,13 @@ HuzPN huz_arg(int64_t i) {
 
 int64_t huz_clock_ns(void) {
   huz_outside = 1;
+#ifdef __APPLE__
   return (int64_t)clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+#else
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return t.tv_sec * 1000000000ll + t.tv_nsec;
+#endif
 }
 
 void huz_exit(int64_t code) {

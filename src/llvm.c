@@ -45,6 +45,7 @@ __asm__(".section __HUZ,__text,regular,pure_instructions\n"
 #include <limits.h>
 #include <poll.h>
 #include <pthread.h>
+#include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -2308,14 +2309,20 @@ typedef struct {
 
 static bool proc_start(Proc *p, char *const argv[]) {
   int fd[6] = {-1, -1, -1, -1, -1, -1};
+  // Other threads start processes too: a child must not inherit their pipes, or nobody sees the end.
+#ifdef __APPLE__
   bool ok = pipe(fd) == 0 && pipe(fd + 2) == 0 && pipe(fd + 4) == 0;
+#else
+  bool ok = pipe2(fd, O_CLOEXEC) == 0 && pipe2(fd + 2, O_CLOEXEC) == 0 && pipe2(fd + 4, O_CLOEXEC) == 0;
+#endif
   if (ok) {
     posix_spawn_file_actions_t fa;
     posix_spawnattr_t at;
     posix_spawn_file_actions_init(&fa);
     posix_spawnattr_init(&at);
-    // Other threads start processes too: a child must not inherit their pipes, or nobody sees the end.
+#ifdef __APPLE__
     posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT);
+#endif
     posix_spawn_file_actions_adddup2(&fa, fd[0], 0);
     posix_spawn_file_actions_adddup2(&fa, fd[3], 1);
     posix_spawn_file_actions_adddup2(&fa, fd[5], 2);
@@ -2334,7 +2341,12 @@ static bool proc_start(Proc *p, char *const argv[]) {
 
 // Feed the process its input, collect what it prints, and wait for it. True if it succeeded.
 static bool proc_finish(Proc *p, const void *in, size_t nin, Bytes *out, Bytes *err) {
-  fcntl(p->in, F_SETNOSIGPIPE, 1); // it may stop reading early, for example at an error
+  // It may stop reading early, for example at an error.
+#ifdef __APPLE__
+  fcntl(p->in, F_SETNOSIGPIPE, 1);
+#else
+  signal(SIGPIPE, SIG_IGN);
+#endif
   fcntl(p->in, F_SETFL, O_NONBLOCK);
   size_t done = 0;
   if (!nin) close(p->in), p->in = -1;
@@ -2791,6 +2803,8 @@ static void compile_all(Pool *p) {
 // ================================================================ linking
 #ifdef __APPLE__
 #include "link_macho.h"
+#else
+#include "link_elf.h"
 #endif
 
 // ================================================================ parts

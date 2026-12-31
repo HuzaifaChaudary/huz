@@ -13,7 +13,7 @@ import argparse, concurrent.futures, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-OBJECTS = [os.path.join(ROOT, "build", f"{name}.o") for name in ("ir", "ir_check", "a64", "native", "rt")]
+OBJECTS = [os.path.join(ROOT, "build", f"{name}.o") for name in ("ir", "ir_check", "os", "a64", "native", "rt")]
 
 
 def main():
