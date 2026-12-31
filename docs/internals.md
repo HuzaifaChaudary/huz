@@ -133,6 +133,7 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 | `tiny` | A very small loop that jumps about in memory does four rounds between two tests of its end. | `llvm.c` |
 | `place` | Functions move by a few bytes, so that their loops do not lie across the lines that the processor fetches. | `llvm.c` |
 | `whole` | A loop that writes records of four numbers is kept from being cut into pairs. | `llvm.c` |
+| `tables` | On x86-64, a loop that looks up in a table what it has just read is not run in vectors. | `llvm.c` |
 | `inline`, `tidy` | For instant builds, which have no LLVM: small functions go into their callers, values are reused, and what stays the same in a loop is computed before it. | `native_inline.h`, `native_tidy.h` |
 
 **The language itself.** The rest cannot be turned off, because it is how huz works:

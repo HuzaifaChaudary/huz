@@ -287,6 +287,7 @@ static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id ==
   X(tiny)    /* a tiny loop that jumps about in memory does four rounds between two tests of its end */  \
   X(place)   /* functions are moved a little so that their loops do not lie in bad places */             \
   X(whole)   /* a loop that writes whole records of four 8-byte fields is not run in vectors of two */   \
+  X(tables)  /* x86-64: a loop that looks up what it has just read is not run in vectors */              \
   X(vectors) /* loops over lists run on vectors although they have checks, see llvm_vectors.h */         \
   X(small)   /* LLVM is told to inline small functions, see looks_large() */
 
@@ -427,7 +428,7 @@ typedef struct {
   uint32_t cls[256];            // metadata number of the scope lists of an alias class, 0 = none
   uint32_t nmd;                 // next metadata number
   uint32_t cold_loops;          // how many of the loops around the current instruction are cold copies
-  bool whole;                   // the loop around it is one that writes_whole_records
+  bool whole;                   // the loop around it is one that writes_whole_records or looks_up
   bool tiny;                    // or one that jumps_about
   bool counts;                  // the innermost of them is one that LLVM may make work on vectors
   bool open;                    // the current LLVM block still needs a terminator
@@ -1063,6 +1064,40 @@ static bool writes_whole_records(const IrFunc *f, uint32_t i) {
   }
   return whole && floats <= ENOUGH;
 }
+
+// Does the loop that starts at instruction i, without a loop in it, read from places that depend on what it has read,
+// as in text[i] = digits[data[i] >> 2]? The vectors of x86-64 have an instruction for that, but it reads one element
+// after the other and is slower than plain code on most processors. LLVM thinks well of it. Measured with base64: 74 ms
+// without vectors and 99 ms with them on an Intel Xeon 8573C, 58 and 67 on an AMD EPYC 9V74.
+#ifdef __x86_64__
+static bool looks_up(const IrFunc *f, uint32_t i) {
+  enum { OUTSIDE, INSIDE, SAME, READ }; // where a value comes from; SAME: inside, but it is the same in every round
+
+  uint32_t end = i + 1, loads = 0;
+  for (; f->code[end].op != IR_ENDLOOP; end++) {
+    if (f->code[end].op == IR_LOOP) return false;
+    loads += f->code[end].op == IR_LD || f->code[end].op == IR_LDX;
+  }
+  if (loads < 2) return false;
+  uint8_t *from = xzalloc(f->nvreg);
+  bool found = false;
+  for (uint32_t k = i + 1; k < end; k++)
+    if (OPND[f->code[k].op] & DD) from[f->code[k].dst] = INSIDE;
+  for (uint32_t k = i + 1; k < end && !found; k++) {
+    const Ins *n = &f->code[k];
+    const uint32_t o = OPND[n->op];
+    const uint8_t a = o & UA ? from[n->a] : OUTSIDE, b = o & UB && !(n->fl & F_IMM) ? from[n->b] : OUTSIDE,
+                  c = o & UC ? from[n->c] : OUTSIDE;
+    const bool load = n->op == IR_LD || n->op == IR_LDX, varies = a == INSIDE || b == INSIDE || c == INSIDE;
+    if (load && (a == READ || b == READ)) found = true;
+    if (o & DD) from[n->dst] = a == READ || b == READ || c == READ || (load && varies) ? READ : varies ? INSIDE : SAME;
+  }
+  free(from);
+  return found;
+}
+#else
+static bool looks_up(const IrFunc *f, uint32_t i) { return (void)f, (void)i, false; } // others have no such instruction
+#endif
 
 // Metadata with what LLVM shall do with one loop; returns its number.
 static uint32_t loop_rules(Em *e, const char *rules) {
@@ -2046,7 +2081,8 @@ static void emit_code(Em *e, uint32_t from, uint32_t to) {
       e->cur = b;
       if (n->op == IR_LOOP) {
         cold_bits = cold_bits << 1 | (n->a == 1), e->cold_loops += n->a == 1;
-        e->whole = enabled(e->mod, OPT_whole) && writes_whole_records(f, i);
+        e->whole = (enabled(e->mod, OPT_whole) && writes_whole_records(f, i)) ||
+                   (enabled(e->mod, OPT_tables) && looks_up(f, i));
         e->counts = e->mod->fuses && only_counts(e, i);
         e->tiny = !e->cold_loops && enabled(e->mod, OPT_tiny) && jumps_about(e, i);
         for (uint32_t q = 0; q < e->nnest; q++)
