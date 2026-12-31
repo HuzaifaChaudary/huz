@@ -10,30 +10,30 @@ huz is built with `huz build -O`, C with `clang -O3 -mcpu=native`. Python is the
 <!-- results -->
 | program | huz | C | Python | huz against C | huz against Python |
 |---|---:|---:|---:|---:|---:|
-| [base64](programs/base64) | 36 ms | 36 ms |  | level |  |
-| [bintrees](programs/bintrees) | 40 ms | 202 ms |  | 5.09× faster |  |
-| [csv](programs/csv) | 30 ms | 40 ms | 582 ms | 1.33× faster | 19.2× faster |
-| [dijkstra](programs/dijkstra) | 28 ms | 26 ms |  | 1.08× slower |  |
-| [expr](programs/expr) | 18 ms | 49 ms |  | 2.66× faster |  |
-| [fannkuch](programs/fannkuch) | 79 ms | 91 ms | 2.0 s | 1.14× faster | 25.4× faster |
-| [hashmap](programs/hashmap) | 36 ms | 140 ms |  | 3.87× faster |  |
-| [jacobi](programs/jacobi) | 58 ms | 58 ms |  | level |  |
-| [knapsack](programs/knapsack) | 52 ms | 33 ms |  | 1.57× slower |  |
-| [lu](programs/lu) | 40 ms | 39 ms |  | level |  |
-| [mandelbrot](programs/mandelbrot) | 40 ms | 182 ms |  | 4.54× faster |  |
-| [matmul](programs/matmul) | 34 ms | 111 ms |  | 3.29× faster |  |
-| [nbody](programs/nbody) | 86 ms | 128 ms | 12.1 s | 1.48× faster | 141× faster |
-| [queens](programs/queens) | 105 ms | 108 ms |  | level |  |
+| [base64](programs/base64) | 37 ms | 37 ms |  | level |  |
+| [bintrees](programs/bintrees) | 40 ms | 224 ms |  | 5.63× faster |  |
+| [csv](programs/csv) | 31 ms | 42 ms | 584 ms | 1.33× faster | 18.6× faster |
+| [dijkstra](programs/dijkstra) | 27 ms | 26 ms |  | level |  |
+| [expr](programs/expr) | 19 ms | 51 ms |  | 2.62× faster |  |
+| [fannkuch](programs/fannkuch) | 81 ms | 93 ms | 2.0 s | 1.14× faster | 24.8× faster |
+| [hashmap](programs/hashmap) | 36 ms | 136 ms |  | 3.8× faster |  |
+| [jacobi](programs/jacobi) | 59 ms | 59 ms |  | level |  |
+| [knapsack](programs/knapsack) | 34 ms | 34 ms |  | level |  |
+| [lu](programs/lu) | 41 ms | 41 ms |  | level |  |
+| [mandelbrot](programs/mandelbrot) | 42 ms | 180 ms |  | 4.32× faster |  |
+| [matmul](programs/matmul) | 35 ms | 116 ms |  | 3.33× faster |  |
+| [nbody](programs/nbody) | 90 ms | 129 ms | 12.3 s | 1.43× faster | 137× faster |
+| [queens](programs/queens) | 108 ms | 112 ms |  | level |  |
 | [quicksort](programs/quicksort) | 153 ms | 161 ms |  | 1.05× faster |  |
-| [sieve](programs/sieve) | 116 ms | 127 ms | 470 ms | 1.1× faster | 4.05× faster |
-| [sortwords](programs/sortwords) | 31 ms | 86 ms | 603 ms | 2.75× faster | 19.3× faster |
-| [spectral](programs/spectral) | 50 ms | 115 ms | 5.8 s | 2.3× faster | 117× faster |
-| [strbuild](programs/strbuild) | 85 ms | 109 ms | 4.5 s | 1.29× faster | 52.9× faster |
-| [unionfind](programs/unionfind) | 38 ms | 40 ms |  | level |  |
-| [wordcount](programs/wordcount) | 29 ms | 120 ms | 665 ms | 4.08× faster | 22.6× faster |
+| [sieve](programs/sieve) | 104 ms | 119 ms | 450 ms | 1.15× faster | 4.32× faster |
+| [sortwords](programs/sortwords) | 31 ms | 90 ms | 586 ms | 2.87× faster | 18.8× faster |
+| [spectral](programs/spectral) | 52 ms | 118 ms | 6.0 s | 2.28× faster | 117× faster |
+| [strbuild](programs/strbuild) | 84 ms | 110 ms | 4.7 s | 1.3× faster | 55.6× faster |
+| [unionfind](programs/unionfind) | 38 ms | 38 ms |  | level |  |
+| [wordcount](programs/wordcount) | 30 ms | 123 ms | 686 ms | 4.07× faster | 22.7× faster |
 
 Medians of 8 runs, for Python of 3. Apple M5, macOS 26.5.2, Apple clang version 21.0.0 (clang-2100.1.1.101), Python 3.15.0, 2026-12-31.
-Against C: faster in 14, level in 5, slower in 2 of 21 programs.
+Against C: faster in 14, level in 7, slower in 0 of 21 programs.
 Against Python: faster in 8, level in 0, slower in 0 of 8 programs.
 <!-- end -->
 
@@ -42,8 +42,9 @@ Against Python: faster in 8, level in 0, slower in 0 of 8 programs.
 These are small programs on one machine. They show what the compilers do with certain loops, not how large
 applications behave.
 
-- **huz checks, C does not.** huz stops on overflow and on a bad index. In `knapsack` that costs a lot, because the check
-  of each sum keeps the inner loop from running in vectors.
+- **huz checks, C does not.** huz stops on overflow and on a bad index. The compiler proves many checks needless and
+  makes others for eight numbers at a time, as in `knapsack`. What is left costs a few percent, for example in
+  `unionfind`, where every index comes from memory.
 - **Python** versions are written the way a Python programmer would, with its fast built-in functions where they fit. In
   `sieve`, `sortwords` and `wordcount` those do most of the work. Libraries like numpy would make `nbody` and
   `spectral` much faster.

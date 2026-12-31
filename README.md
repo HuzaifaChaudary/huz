@@ -39,7 +39,7 @@ test "blank text has no words"
 | libraries | none yet | very many | very many |
 | runs on | [five systems](#where-it-runs) | everything | everything |
 
-Of 21 programs in huz and C, huz is faster in 14, level in 5 and slower in 2. Measured on an Apple M5.
+Of 21 programs in huz and C, huz is faster in 14 and level in 7. Measured on an Apple M5.
 
 ## For AI agents
 
