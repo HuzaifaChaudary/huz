@@ -1,4 +1,5 @@
 # The standard 5-body simulation (Sun and the four giant planets), symplectic step of 0.01 days.
+# v = v - d * m rounds once, as C does here by default; v -= d * m would round twice.
 const STEPS = 5000000
 const PI = 3.141592653589793
 const SOLAR_MASS = 4.0 * PI * PI
@@ -54,16 +55,16 @@ fun advance(b!: [Body], dt: f64)
       mag := dt / (d2 * sqrt(d2))
       mi := b[i].mass * mag
       mj := b[j].mass * mag
-      b[i].vx -= dx * mj
-      b[i].vy -= dy * mj
-      b[i].vz -= dz * mj
-      b[j].vx += dx * mi
-      b[j].vy += dy * mi
-      b[j].vz += dz * mi
+      b[i].vx = b[i].vx - dx * mj
+      b[i].vy = b[i].vy - dy * mj
+      b[i].vz = b[i].vz - dz * mj
+      b[j].vx = b[j].vx + dx * mi
+      b[j].vy = b[j].vy + dy * mi
+      b[j].vz = b[j].vz + dz * mi
   for i in 0..5
-    b[i].x += dt * b[i].vx
-    b[i].y += dt * b[i].vy
-    b[i].z += dt * b[i].vz
+    b[i].x = b[i].x + dt * b[i].vx
+    b[i].y = b[i].y + dt * b[i].vy
+    b[i].z = b[i].z + dt * b[i].vz
 
 bodies := planets()
 offset_momentum(bodies!)
