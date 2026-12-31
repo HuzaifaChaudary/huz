@@ -290,6 +290,7 @@ static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id ==
   X(tables)  /* x86-64: a loop that looks up what it has just read is not run in vectors */              \
   X(lines)   /* x86-64: a loop that fills a list starts its writes at a 64-byte line, see llvm_lines.h */ \
   X(vectors) /* loops over lists run on vectors although they have checks, see llvm_vectors.h */         \
+  X(kept)    /* what a function gives back as it got it, the caller does not take from the result */  \
   X(small)   /* LLVM is told to inline small functions, see looks_large() */
 
 enum {
@@ -366,6 +367,7 @@ typedef struct { // facts about the module, shared by the parts it is split into
   uint8_t *plain;           // see plain() in llvm_inline.h
   IrFunc **flat;            // the function with small calls in its nests replaced or its own calls ordered, or NULL
   uint8_t *ordered;         // it is the latter
+  uint8_t **kept;           // which parameter each result always is, plus 1: see find_kept
   uint32_t nparts;
   uint32_t off;  // optimisations that are switched off, one bit per OPT_*
   bool any_nest; // for tests: run nests in step even if that does not pay
@@ -1604,10 +1606,16 @@ static void put_result_ty(Em *e, const uint8_t *ty, uint32_t n) {
   P(" }");
 }
 
-static void define_results(Em *e, uint32_t r, const uint8_t *ty, uint32_t n, const uint32_t *dst, uint32_t ndst) {
+// kept[i]: result i is argument kept[i] - 1 as it went in (see find_kept), so nothing is taken out of the result
+static void define_results(Em *e, uint32_t r, const uint8_t *ty, uint32_t n, const uint32_t *dst, uint32_t ndst,
+                           const uint8_t *kept, const Val *arg) {
   if (ndst > n) ndst = n;
-  if (n == 1 && ndst) def(e, dst[0], v_ssa(r, ty[0]));
+  if (n == 1 && ndst) def(e, dst[0], kept && kept[0] ? arg[kept[0] - 1] : v_ssa(r, ty[0]));
   for (uint32_t i = 0; n > 1 && i < ndst; i++) {
+    if (kept && kept[i]) {
+      def(e, dst[i], arg[kept[i] - 1]);
+      continue;
+    }
     room(&e->t, 512 + n * 12);
     uint32_t x = ssa(e);
     P("extractvalue ");
@@ -1651,9 +1659,9 @@ static void call(Em *e, const Ins *n) {
   put_level_name(e, name, n->a == e->fi && e->level < e->levels ? e->level + 1 : 0);
   put_args(e, arg, na);
   P(length && e->mod->old ? ", !range " MD_LENGTH "\n" : "\n");
-  if (arg != few) free(arg);
   mention(e, n->a);
-  define_results(e, r, g->rets, g->nrets, x + na, nr);
+  define_results(e, r, g->rets, g->nrets, x + na, nr, enabled(e->mod, OPT_kept) ? e->mod->kept[n->a] : NULL, arg);
+  if (arg != few) free(arg);
 }
 
 static uint32_t rt_types(const char *sig, uint8_t *ty) {
@@ -1721,7 +1729,7 @@ static void rt_call(Em *e, const Ins *n) {
     e->open = false;
     return;
   }
-  define_results(e, r, rt, nres, x + na, nr);
+  define_results(e, r, rt, nres, x + na, nr, NULL, NULL);
 }
 
 static void ret(Em *e, const Ins *n) {
@@ -3126,6 +3134,58 @@ static void cut(Mod *mod) {
   mod->nparts = part + 1;
 }
 
+// ---------------------------------------------------------------- what comes back as it went in
+// quicksort(a!, from, to) changes numbers in the list, not the list: where it lies, how long it is and how much
+// room it has come back as they went in. A caller that knows this goes on with its own values and takes nothing out
+// of the result. LLVM then sees that the length is the same behind the call (an index that was tested against it
+// need not be tested again), and it drops results that nobody reads and arguments that were only handed on for
+// them. That frees registers: Windows passes four arguments in registers, and a list alone takes three.
+// kept[f][k] - 1 is the parameter that result k of function f always is, 0 if it may be something else.
+static void find_kept(Mod *mod) {
+  const IrModule *m = mod->m;
+  mod->kept = xzalloc(m->nfuncs * sizeof *mod->kept);
+  for (uint32_t x = 0; x < mod->n; x++) { // every `ret` gives the same parameter back ...
+    const IrFunc *f = m->funcs[mod->order[x]];
+    if (!f->nrets || f->nparams > 254) continue;
+    uint8_t *kept = mod->kept[mod->order[x]] = xzalloc(f->nrets);
+    bool first = true;
+    for (uint32_t i = 0; i < f->ncode; i++) {
+      const Ins *n = &f->code[i];
+      if (n->op != IR_RET) continue;
+      for (uint32_t k = 0; k < f->nrets; k++) {
+        uint32_t p = 0, v = k < n->c ? f->extra[n->b + k] : 0;
+        while (p < f->nparams && f->params[p] != v) p++;
+        const uint8_t now = p < f->nparams && f->vty[v] == f->rets[k] ? (uint8_t)(p + 1) : 0;
+        kept[k] = first || kept[k] == now ? now : 0;
+      }
+      first = false;
+    }
+  }
+  for (bool more = true; more;) { // ... and nothing writes it but a call that gives it back itself
+    more = false;
+    for (uint32_t x = 0; x < mod->n; x++) {
+      const IrFunc *f = m->funcs[mod->order[x]];
+      uint8_t *kept = mod->kept[mod->order[x]];
+      for (uint32_t i = 0; kept && i < f->ncode; i++) {
+        const Ins *n = &f->code[i];
+        const uint8_t *theirs = n->op == IR_CALL ? mod->kept[n->a] : NULL;
+        uint32_t v[64], na = n->c & 0xffff, nw = n->op == IR_CALL ? n->c >> 16 : writes(f, n, v, 64);
+        for (uint32_t k = 0; k < f->nrets; k++) {
+          if (!kept[k]) continue;
+          const uint32_t mine = f->params[kept[k] - 1];
+          bool fine = n->op == IR_CALL || nw <= 64;
+          for (uint32_t j = 0; fine && j < nw; j++)
+            if (n->op != IR_CALL)
+              fine = v[j] != mine;
+            else if (f->extra[n->b + na + j] == mine)
+              fine = theirs && j < m->funcs[n->a]->nrets && theirs[j] && f->extra[n->b + theirs[j] - 1] == mine;
+          if (!fine) kept[k] = 0, more = true;
+        }
+      }
+    }
+  }
+}
+
 static void prepare(Mod *mod, const IrModule *m) {
   uint32_t nf = m->nfuncs, sp = 0;
   mod->m = m, mod->off = switched_off(), mod->any_nest = getenv("HUZ_LLVM_NESTS") != NULL;
@@ -3149,6 +3209,7 @@ static void prepare(Mod *mod, const IrModule *m) {
       if (!mod->reach[k->a]) mod->reach[k->a] = 1, stack[sp++] = k->a;
     }
   }
+  find_kept(mod);
   for (uint32_t k = 0; enabled(mod, OPT_order) && k < mod->n; k++) {
     const uint32_t i = order[k];
     if (mod->levels[i]) mod->ordered[i] = (mod->flat[i] = order_calls(m->funcs[i], i)) != NULL;
@@ -3224,6 +3285,8 @@ static void pool_free(Pool *p) {
     em_free(&p->job[k].em), free(p->job[k].obj.p), free(p->job[k].msg.p);
   free(p->job), free(p->rank), free(p->argv), free(p->flags), free((void *)p->tools);
   for (uint32_t i = 0; m->flat && i < m->m->nfuncs; i++) free_copy(m->flat[i]);
+  for (uint32_t i = 0; m->kept && i < m->m->nfuncs; i++) free(m->kept[i]);
+  free(m->kept);
   free(m->flat), free(m->plain), free(m->ordered);
   free(m->order), free(m->name), free(m->name_arena), free(m->symbol), free(m->symbol_arena), free(m->line),
       free(m->line_at);
