@@ -16,7 +16,7 @@ RUNS = [  # arguments, standard input, a text that the output must contain
     (["json.huz"], '{"a":[1,true]}', '{\n  "a": [\n    1,\n    true\n  ]\n}\n'),
     (["markdown.huz"], "# Hi\n", "<h1>Hi</h1>\n"),
     (["with_python/primes.huz"], "10\n1000\n", "4\n168\n"),
-    (["ai_search/search.huz", "Xcode command line tools", "1", "../README.md"], "", '"text": "## Getting started'),
+    (["ai_search/search.huz", "Xcode command line tools", "1", "../README.md"], "", '"text": "### Build it yourself'),
 ]
 
 
@@ -86,7 +86,7 @@ def main():
         start([sys.executable, "with_python/report.py"], "", " 664,579 primes up to 10,000,000\n")
         done += 1
         said = web_app()
-        if "Getting started" not in said:
+        if "Build it yourself" not in said:
             bad += 1
             print(f"FAIL ai_search/server.py: {said}")
     for args, stdin, wanted in RUNS:

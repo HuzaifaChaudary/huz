@@ -2,7 +2,7 @@
 
 huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x version may change the language.
 
-## Not released yet
+## 0.2.0
 
 - huz runs on Linux (ARM, Intel and AMD) and on Windows (Intel and AMD), with both back ends. On Macs with Intel processors
   everything but `build -O` works

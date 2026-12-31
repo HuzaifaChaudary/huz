@@ -87,6 +87,24 @@ that it was built on.
 
 ## Getting started
 
+macOS and Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/HuzaifaChaudary/huz/main/install.sh | sh
+```
+
+Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/HuzaifaChaudary/huz/main/install.ps1 | iex
+```
+
+This downloads one file from the [releases](https://github.com/HuzaifaChaudary/huz/releases), checks it and needs no
+administrator rights. Save `say "hello, world"` as `hello.huz`, then: `huz run hello.huz`.
+Only `huz build -O` needs another program, clang 16 or newer.
+
+### Build it yourself
+
 You need clang, make and xxd:
 
 | system | |

@@ -7,7 +7,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define HUZ_VERSION "0.1.0"
+#define HUZ_VERSION "0.2.0"
 extern const unsigned char prelude_huz[];
 extern const unsigned int prelude_huz_len;
 
