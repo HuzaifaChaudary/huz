@@ -1,0 +1,113 @@
+# Loops over lists whose sums are checked. build -O runs many of them on eight or more elements at once: the results are
+# those of one round after the other, for all lengths and distances.
+fun slow(i: int)  # a call that stays in the loop, so that this loop has nothing to do with vectors
+  if i < 0: say "below 0"
+fun numbers(n, first, by: int) [int] = [first + (i * by) % 1000 for i in 0..n]
+
+fun add[T](a!: [T], b, c: [T], k: T)
+  for i in 0..a.len: a[i] = b[i] + c[i] - k
+fun add_slowly[T](a!: [T], b, c: [T], k: T)
+  for i in 0..a.len
+    slow(i)
+    a[i] = b[i] + c[i] - k
+fun backwards[T](a!: [T], b: [T], k: T)
+  for i in rev 0..a.len: a[i] = b[i] * k + 1
+fun backwards_slowly[T](a!: [T], b: [T], k: T)
+  for i in rev 0..a.len
+    slow(i)
+    a[i] = b[i] * k + 1
+fun compare[T](n: int, b, c: [T], k: T) int
+  x, y := [T(0): n], [T(0): n]
+  add(x!, b, c, k)
+  add_slowly(y!, b, c, k)
+  check x == y
+  backwards(x!, c, k)
+  backwards_slowly(y!, c, k)
+  check x == y
+  sum := 0
+  for v in x: sum += int(v)
+  ret sum
+total := 0
+for n in 0..=70
+  a, b := numbers(n, -300, 7), numbers(n, 200, 11)
+  total += compare(n, a, b, 5)
+  total += compare(n, [i32(x) for x in a], [i32(x) for x in b], 5)
+  total += compare(n, [i16(x) for x in a], [i16(x) for x in b], 5)
+  total += compare(n, [i8(x % 50) for x in a], [i8(x % 60) for x in b], 2)
+  total += compare(n, [u8(x % 100) for x in b], [u8(x % 80) for x in b], 2)
+  total += compare(n, [u16(x) for x in b], [u16(x) for x in b], 5)
+  total += compare(n, [u32(x) for x in b], [u32(x) for x in b], 5)
+  total += compare(n, [u64(x) for x in b], [u64(x) for x in b], 5)
+say total
+
+# One list, read and written at places that are d apart. A round sees what the rounds before it have stored.
+fun shift(xs!: [int], from, to, n: int)
+  for i in 0..n: xs[to + i] = xs[from + i] + 1
+fun shift_back(xs!: [int], from, to, n: int)
+  for i in rev 0..n: xs[to + i] = xs[from + i] + 1
+fun shift_slowly(xs!: [int], from, to, n: int, back: bool)
+  for i in 0..n
+    j := if back then n - 1 - i else i
+    slow(j)
+    xs[to + j] = xs[from + j] + 1
+fun next(xs!: [int])
+  for i in 0..xs.len - 1: xs[i] = xs[i + 1] + 3
+fun previous(xs!: [int])
+  for i in 1..xs.len: xs[i] = xs[i - 1] + 3
+for from in 0..20
+  for to in 0..20
+    x, y := numbers(60, 0, 13), numbers(60, 0, 13)
+    shift(x!, from, to, 40)
+    shift_slowly(y!, from, to, 40, false)
+    check x == y
+    shift_back(x!, from, to, 37)
+    shift_slowly(y!, from, to, 37, true)
+    check x == y
+xs := numbers(30, 5, 3)
+next(xs!)
+say xs
+previous(xs!)
+say xs
+
+# Sums, also those that come close to the limits and back. The largest and the smallest number.
+fun sums[T](xs: [T], low: T)
+  sum, less, most, least, over, last := 0, 0, xs[0], xs[0], 0, xs[0]
+  for x in xs: sum += int(x)
+  for x in xs: less -= int(x)
+  for x in xs
+    if x > most: most = x
+    if x < least: least = x
+  for i in 0..xs.len
+    if xs[i] > low: over += int(xs[i])
+    last = xs[i]
+  say "{sum} {less} {most} {least} {over} {last}"
+fun evens(xs: [int]) int
+  n := 0
+  for i in 0..xs.len
+    if xs[i] % 2 == 0: n += xs[i] + 1
+  ret n
+for n in [1, 7, 8, 9, 31, 64, 65]
+  ys := numbers(n, -400, 37)
+  sums(ys, 100)
+  sums([i32(y) for y in ys], 100)
+  sums([i8(y % 100) for y in ys], 10)
+  sums([u16(y + 400) for y in ys], 500)
+  say evens(ys)
+big := 9223372036854775807
+sums([big - 100, 50, 50, -big, -50, -51, 100, big - 5, -big, -1, 7, 8, 9, 10, 11, 12, 13], big - 50)
+sums([if i == 0 then big else if i > 40 then -big + i else 0 for i in 0..42], big - 1)
+sums([if i == 0 then -big else 1 for i in 0..42], 0)
+
+# Two lists in one loop, conditions, other types, counters that something needs after the loop.
+fun mixed(a: [int], b: [i32], c!: [u8], d!: [int]) int
+  i := 0
+  while i < a.len
+    d[i] = a[i] + int(b[i])
+    c[i] = u8(a[i] % 200) + 50
+    if d[i] > 100: d[i] -= 100
+    i += 1
+  ret i
+for n in [0, 1, 16, 17, 50]
+  c, d := [u8(0): n], [0: n]
+  say mixed([i * 5 for i in 0..n], [i32(i) for i in 0..n], c!, d!)
+  say "{c} {d}"

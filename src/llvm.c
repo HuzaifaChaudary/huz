@@ -4,6 +4,7 @@
 //   analysis   blocks, dominators, which vregs need a stack slot
 //   emission   one function at a time, then the module around it
 //   nests      outer loops that run eight rounds in step (llvm_inline.h, llvm_lanes.h)
+//   loops      inner loops that are written anew (llvm_jam.h, llvm_chains.h, llvm_vectors.h)
 //   processes  clang behind pipes
 //   tools      where clang lives and which flags fit this machine (cached)
 //   cache      object files by the hash of what they were made from
@@ -275,17 +276,18 @@ static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id ==
 // ================================================================ switches
 // HUZ_NO=name,name (or all) turns optimisations off, so that a benchmark can show what each of them
 // brings. backend.h has those of the front end.
-#define SWITCHES(X)                                                                                     \
-  X(merge)  /* a function that only computes is pure although it may trap: equal calls are made once */ \
-  X(order)  /* f(n - 2) + f(n - 1) calls f(n - 1) first, see order_calls */                             \
-  X(unroll) /* recursive functions are inlined into themselves a few levels deep */                     \
-  X(jam)    /* an outer loop runs four rounds at once around its inner loop */                          \
-  X(wide)   /* four rounds of the loop around such a nest go together, see llvm_jam.h */                \
-  X(lanes)  /* eight rounds of an outer loop run in step, one in each lane of the vectors */            \
-  X(chains) /* h = h * 31 + x: several rounds are made at a time and then joined, see llvm_chains.h */  \
-  X(tiny)   /* a tiny loop that jumps about in memory does four rounds between two tests of its end */  \
-  X(place)  /* functions are moved a little so that their loops do not lie in bad places */             \
-  X(whole)  /* a loop that writes whole records of four 8-byte fields is not run in vectors of two */
+#define SWITCHES(X)                                                                                      \
+  X(merge)   /* a function that only computes is pure although it may trap: equal calls are made once */ \
+  X(order)   /* f(n - 2) + f(n - 1) calls f(n - 1) first, see order_calls */                             \
+  X(unroll)  /* recursive functions are inlined into themselves a few levels deep */                     \
+  X(jam)     /* an outer loop runs four rounds at once around its inner loop */                          \
+  X(wide)    /* four rounds of the loop around such a nest go together, see llvm_jam.h */                \
+  X(lanes)   /* eight rounds of an outer loop run in step, one in each lane of the vectors */            \
+  X(chains)  /* h = h * 31 + x: several rounds are made at a time and then joined, see llvm_chains.h */  \
+  X(tiny)    /* a tiny loop that jumps about in memory does four rounds between two tests of its end */  \
+  X(place)   /* functions are moved a little so that their loops do not lie in bad places */             \
+  X(whole)   /* a loop that writes whole records of four 8-byte fields is not run in vectors of two */   \
+  X(vectors) /* loops over lists run on vectors although they have checks, see llvm_vectors.h */
 
 enum {
 
@@ -330,6 +332,7 @@ enum { MEM_COPY, MEM_MOVE, MEM_FILL };
 typedef struct {
   bool ovf[6][4], bitop[3][4], fun1[5][2], fuse[2][2], sat[2][4][2], mem[3], prefetch, rt[RT_COUNT];
   bool assume, lanes_any, lanes_ovf[6][4], lanes_fun1[5][2], lanes_fuse[2][2]; // the same on vectors
+  uint16_t reduce[8], stop[2];                                                 // see vl_shape()
   bool minus0[2], fence[2];                                                    // see find_sums()
   bool traps, fails; // the functions that look up the line and call huz_trap or huz_check_fail
   bool frees;        // the function that releases a block of unknown size
@@ -388,7 +391,7 @@ typedef struct { // a constant
   uint32_t at, n; // n = 0: free entry
 } Item;
 
-enum { MAX_NESTS = 16 };
+enum { MAX_NESTS = 16, MAX_VLOOPS = 64 };
 
 enum {           // what is known about a vreg
   IS_SUM = 1,    // it may hold a float sum with one rounding or something made of it, see find_sums()
@@ -432,8 +435,15 @@ typedef struct {
   char prefix[24];              // of labels
   struct Nest *nest[MAX_NESTS]; // loops of the current function that run in step
   uint32_t nnest, bail;         // bail: the nest that a failing check leaves, or NONE
-  uint8_t mask;                 // the nest that is printed: type of the elements of masks
-  bool word;                    // and whether they are whole numbers
+
+  struct {
+    uint32_t loop, end;
+    bool last;         // the last round runs in the old loop
+  } vloop[MAX_VLOOPS]; // loops of the current function that also run on vectors
+
+  uint32_t nvloop;
+  uint8_t mask; // the nest that is printed: type of the elements of masks
+  bool word;    // and whether they are whole numbers
   Used used;
   uint8_t *seen; // by function: SEEN_* bits
   Txt data;      // constants
@@ -1053,17 +1063,21 @@ static bool writes_whole_records(const IrFunc *f, uint32_t i) {
   return whole && floats <= ENOUGH;
 }
 
-// Metadata for the back edge of a loop that LLVM should leave as it is. Of a cold one it should not even make copies.
+// Metadata with what LLVM shall do with one loop; returns its number.
+static uint32_t loop_rules(Em *e, const char *rules) {
+  const uint32_t id = e->nmd++;
+  Txt body = e->t;
+  room(&e->md, 128);
+  e->t = e->md;
+  P("!", id, " = distinct !{!", id, rules, "}\n");
+  e->md = e->t;
+  e->t = body;
+  return id;
+}
+
+// For the back edge of a loop that LLVM should leave as it is. Of a cold one it should not even make copies.
 static void put_latch(Em *e, uint32_t l) {
-  if (!e->labmd[l]) {
-    uint32_t id = e->labmd[l] = e->nmd++;
-    Txt body = e->t;
-    room(&e->md, 128);
-    e->t = e->md;
-    P("!", id, " = distinct !{!", id, e->cold_loops ? ", !8, !9}\n" : e->tiny ? ", !15, !9}\n" : ", !9}\n");
-    e->md = e->t;
-    e->t = body;
-  }
+  if (!e->labmd[l]) e->labmd[l] = loop_rules(e, e->cold_loops ? ", !8, !9" : e->tiny ? ", !15, !9" : ", !9");
   P(", !llvm.loop !", e->labmd[l]);
 }
 
@@ -1933,6 +1947,7 @@ static void alias_metadata(Em *e, const uint32_t *classes) {
 #include "llvm_lanes.h"
 #include "llvm_jam.h"
 #include "llvm_chains.h"
+#include "llvm_vectors.h"
 
 // Might LLVM make this loop work on vectors: it holds no other loop, and only its counter ends it?
 static bool only_counts(const Em *e, uint32_t loop) {
@@ -2035,10 +2050,14 @@ static void emit_code(Em *e, uint32_t from, uint32_t to) {
         e->tiny = !e->cold_loops && enabled(e->mod, OPT_tiny) && jumps_about(e, i);
         for (uint32_t q = 0; q < e->nnest; q++)
           if (e->nest[q]->loop == i) put_nest(e, e->nest[q]);
+        for (uint32_t q = 0; q < e->nvloop && e->prefix[0] == 'L'; q++)
+          if (e->vloop[q].loop == i) put_vectors(e, q);
       } else if (n->op == IR_ENDLOOP) {
         e->whole = e->tiny = false, e->cold_loops -= cold_bits & 1, cold_bits >>= 1, e->counts = false;
         for (uint32_t q = 0; q < e->nnest; q++)
           if (e->nest[q]->end == i) end_nest(e, e->nest[q]);
+        for (uint32_t q = 0; q < e->nvloop && e->prefix[0] == 'L'; q++)
+          if (e->vloop[q].end == i) end_vectors(e, q);
       } else if (k->order) {
         emit_ins(e, n);
       }
@@ -2081,6 +2100,8 @@ static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, u
     analyse(e, f = cut, classes);
     if (enabled(e->mod, OPT_lanes)) find_nests(e);
   }
+  e->nvloop = 0;
+  if (enabled(e->mod, OPT_vectors)) find_vectors(e);
   memset(e->is, 0, f->nvreg);
   for (uint32_t k = 0; k < f->nlens; k++) e->is[f->lens[k]] = IS_LENGTH;
   if (e->mod->fuses) find_sums(e);
@@ -2112,6 +2133,7 @@ static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, u
   }
 
   put_nest_slots(e);
+  put_vector_slots(e);
   e->open = true;
   e->bail = NONE;
   strcpy(e->prefix, "L");
@@ -2169,6 +2191,19 @@ static void put_declarations(Em *e) {
   if (u->fence[1]) P("declare float @llvm.arithmetic.fence.f32(float)\n");
   if (u->assume) P("declare void @llvm.assume(i1)\n");
   if (u->lanes_any) P("declare i64 @llvm.vector.reduce.or.v8i64(<8 x i64>)\n");
+  for (int k = 0; k < 8 * 16; k++) {
+    const uint32_t lanes = 8u << k % 16 / 4;
+    TyArg t = TY(W[k % 4]);
+    if (!(u->reduce[k / 16] >> k % 16 & 1) || (u->lanes_any && k == VL_OR * 16)) continue;
+    P("declare ", t, " @llvm.vector.reduce.", VL_SUM[k / 16], ".v", lanes, t, "(<", lanes, " x ", t, ">)\n");
+  }
+  for (int k = 0; k < 2 * 16; k++) {
+    const uint32_t lanes = 8u << k % 16 / 4;
+    TyArg t = TY(W[k % 4]);
+    if (!(u->stop[k / 16] >> k % 16 & 1)) continue;
+    P("declare <", lanes, " x ", t, "> @llvm.", k < 16 ? "sadd" : "ssub", ".sat.v", lanes, t);
+    P("(<", lanes, " x ", t, ">, <", lanes, " x ", t, ">)\n");
+  }
   if (u->mem[MEM_COPY]) P("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n");
   if (u->mem[MEM_MOVE]) P("declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n");
   if (u->mem[MEM_FILL]) P("declare void @llvm.memset.p0.i64(ptr, i8, i64, i1 immarg)\n");
@@ -2369,7 +2404,8 @@ static bool find_clang(char *path, size_t cap) {
   for (size_t i = 0; i < sizeof NAME / sizeof *NAME; i++)
     for (const char *s = folders ? folders : "/usr/local/bin:/usr/bin:/bin", *end; *s; s = *end ? end + 1 : end) {
       end = s + strcspn(s, PATH_SEPARATORS);
-      if (end > s && (size_t)snprintf(path, cap, "%.*s/%s" PROGRAM_ENDING, (int)(end - s), s, NAME[i]) < cap && os_is_program(path))
+      if (end > s && (size_t)snprintf(path, cap, "%.*s/%s" PROGRAM_ENDING, (int)(end - s), s, NAME[i]) < cap &&
+          os_is_program(path))
         return true;
     }
 #ifdef _WIN32 // the installer of LLVM does not add its folder to PATH unless it is told to
@@ -2417,17 +2453,19 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
   char mcpu[128];
   snprintf(mcpu, sizeof mcpu, CPU_FLAG "%s", cpu ? cpu : "native");
   Bytes out = {0}, msg = {0};
-  bool ok = os_run((char *[]){t->clang, TARGET_FLAG "-###", "-O3", mcpu, "-x", "ir", "-c", NO_FILE, "-o", NO_FILE, NULL}, NULL,
-                0, &out, &msg);
+  bool ok =
+      os_run((char *[]){t->clang, TARGET_FLAG "-###", "-O3", mcpu, "-x", "ir", "-c", NO_FILE, "-o", NO_FILE, NULL},
+             NULL, 0, &out, &msg);
   trim(&msg);
   ok = ok && parse_driver_line((char *)msg.p, t);
-  if (!ok) snprintf(err, errcap, "%s does not accept " CPU_FLAG "%s: %.300s", t->clang, cpu ? cpu : "native", (char *)msg.p);
+  if (!ok)
+    snprintf(err, errcap, "%s does not accept " CPU_FLAG "%s: %.300s", t->clang, cpu ? cpu : "native", (char *)msg.p);
   out.n = msg.n = 0;
   size_t n = strlen(t->flags);
   if (ok && n + sizeof WHOLE + 1 < sizeof t->flags &&
       os_run((char *[]){t->clang, "-cc1", "-triple", t->triple, (char *)WHOLE, "-emit-obj", "-x", "ir", NO_FILE, "-o",
-                     NO_FILE, NULL},
-          NULL, 0, &out, &msg))
+                        NO_FILE, NULL},
+             NULL, 0, &out, &msg))
     snprintf(t->flags + n, sizeof t->flags - n, "%s\n", WHOLE);
   // For these processors LLVM builds every float constant from up to four instructions in a whole register and
   // moves it over, again in each round of a loop. Without this feature it loads most of them once, in front of it.
@@ -2447,7 +2485,7 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
   out.n = msg.n = 0;
   t->layout[0] = 0; // optional: without it clang fills in its own
   if (ok && os_run((char *[]){t->clang, "-target", t->triple, "-S", "-emit-llvm", "-x", "c", NO_FILE, "-o", "-", NULL},
-                NULL, 0, &out, &msg)) {
+                   NULL, 0, &out, &msg)) {
     const char *a = strstr(trim(&out), "target datalayout = \"");
     if (a) sscanf(a, "target datalayout = \"%255[^\"]\"", t->layout);
   }
@@ -2710,8 +2748,19 @@ static bool compile_text(const Pool *p, const char *text, size_t n, Bytes *obj, 
   char mcpu[128];
   snprintf(mcpu, sizeof mcpu, CPU_FLAG "%s", p->opt->cpu ? p->opt->cpu : "native");
   bool whole = strstr(p->tools->flags, WHOLE);
-  char *drv[] = {(char *)p->tools->clang,  TARGET_FLAG (char *)p->level, mcpu, "-w", "-x", "ir", "-c", "-", "-o", "-",
-                 whole ? "-Xclang" : NULL, (char *)WHOLE,    NULL};
+  char *drv[] = {(char *)p->tools->clang,
+                 TARGET_FLAG(char *) p->level,
+                 mcpu,
+                 "-w",
+                 "-x",
+                 "ir",
+                 "-c",
+                 "-",
+                 "-o",
+                 "-",
+                 whole ? "-Xclang" : NULL,
+                 (char *)WHOLE,
+                 NULL};
   Bytes said = {0};
   obj->n = 0;
   bool ok = os_run(drv, text, n, obj, &said) && obj->n;

@@ -1,0 +1,165 @@
+add-0: integer overflow at loop_vector_traps.huz:11
+add-7: integer overflow at loop_vector_traps.huz:11
+add-8: integer overflow at loop_vector_traps.huz:11
+add-31: integer overflow at loop_vector_traps.huz:11
+add-64: integer overflow at loop_vector_traps.huz:11
+add-72: integer overflow at loop_vector_traps.huz:11
+add-76: integer overflow at loop_vector_traps.huz:11
+subtract-0: integer overflow at loop_vector_traps.huz:14
+subtract-7: integer overflow at loop_vector_traps.huz:14
+subtract-8: integer overflow at loop_vector_traps.huz:14
+subtract-31: integer overflow at loop_vector_traps.huz:14
+subtract-64: integer overflow at loop_vector_traps.huz:14
+subtract-72: integer overflow at loop_vector_traps.huz:14
+subtract-76: integer overflow at loop_vector_traps.huz:14
+add_the_same-0: integer overflow at loop_vector_traps.huz:17
+add_the_same-7: integer overflow at loop_vector_traps.huz:17
+add_the_same-8: integer overflow at loop_vector_traps.huz:17
+add_the_same-31: integer overflow at loop_vector_traps.huz:17
+add_the_same-64: integer overflow at loop_vector_traps.huz:17
+add_the_same-72: integer overflow at loop_vector_traps.huz:17
+add_the_same-76: integer overflow at loop_vector_traps.huz:17
+add_less-0: integer overflow at loop_vector_traps.huz:17
+add_less-7: integer overflow at loop_vector_traps.huz:17
+add_less-8: integer overflow at loop_vector_traps.huz:17
+add_less-31: integer overflow at loop_vector_traps.huz:17
+add_less-64: integer overflow at loop_vector_traps.huz:17
+add_less-72: integer overflow at loop_vector_traps.huz:17
+add_less-76: integer overflow at loop_vector_traps.huz:17
+subtract_the_same-0: integer overflow at loop_vector_traps.huz:20
+subtract_the_same-7: integer overflow at loop_vector_traps.huz:20
+subtract_the_same-8: integer overflow at loop_vector_traps.huz:20
+subtract_the_same-31: integer overflow at loop_vector_traps.huz:20
+subtract_the_same-64: integer overflow at loop_vector_traps.huz:20
+subtract_the_same-72: integer overflow at loop_vector_traps.huz:20
+subtract_the_same-76: integer overflow at loop_vector_traps.huz:20
+subtract_less-0: integer overflow at loop_vector_traps.huz:20
+subtract_less-7: integer overflow at loop_vector_traps.huz:20
+subtract_less-8: integer overflow at loop_vector_traps.huz:20
+subtract_less-31: integer overflow at loop_vector_traps.huz:20
+subtract_less-64: integer overflow at loop_vector_traps.huz:20
+subtract_less-72: integer overflow at loop_vector_traps.huz:20
+subtract_less-76: integer overflow at loop_vector_traps.huz:20
+add_a_constant-0: integer overflow at loop_vector_traps.huz:22
+add_a_constant-7: integer overflow at loop_vector_traps.huz:22
+add_a_constant-8: integer overflow at loop_vector_traps.huz:22
+add_a_constant-31: integer overflow at loop_vector_traps.huz:22
+add_a_constant-64: integer overflow at loop_vector_traps.huz:22
+add_a_constant-72: integer overflow at loop_vector_traps.huz:22
+add_a_constant-76: integer overflow at loop_vector_traps.huz:22
+negative-0: integer overflow at loop_vector_traps.huz:25
+negative-7: integer overflow at loop_vector_traps.huz:25
+negative-8: integer overflow at loop_vector_traps.huz:25
+negative-31: integer overflow at loop_vector_traps.huz:25
+negative-64: integer overflow at loop_vector_traps.huz:25
+negative-72: integer overflow at loop_vector_traps.huz:25
+negative-76: integer overflow at loop_vector_traps.huz:25
+backwards-7: integer overflow at loop_vector_traps.huz:28
+backwards-8: integer overflow at loop_vector_traps.huz:28
+backwards-31: integer overflow at loop_vector_traps.huz:28
+backwards-64: integer overflow at loop_vector_traps.huz:28
+backwards-72: integer overflow at loop_vector_traps.huz:28
+backwards-76: integer overflow at loop_vector_traps.huz:28
+double-0: integer overflow at loop_vector_traps.huz:30
+double-7: integer overflow at loop_vector_traps.huz:30
+double-8: integer overflow at loop_vector_traps.huz:30
+double-31: integer overflow at loop_vector_traps.huz:30
+double-64: integer overflow at loop_vector_traps.huz:30
+double-72: integer overflow at loop_vector_traps.huz:30
+double-76: integer overflow at loop_vector_traps.huz:30
+bytes-0: integer overflow at loop_vector_traps.huz:33
+bytes-7: integer overflow at loop_vector_traps.huz:33
+bytes-8: integer overflow at loop_vector_traps.huz:33
+bytes-31: integer overflow at loop_vector_traps.huz:33
+bytes-64: integer overflow at loop_vector_traps.huz:33
+bytes-72: integer overflow at loop_vector_traps.huz:33
+bytes-76: integer overflow at loop_vector_traps.huz:33
+bytes_below_0-0: integer overflow at loop_vector_traps.huz:36
+bytes_below_0-7: integer overflow at loop_vector_traps.huz:36
+bytes_below_0-8: integer overflow at loop_vector_traps.huz:36
+bytes_below_0-31: integer overflow at loop_vector_traps.huz:36
+bytes_below_0-64: integer overflow at loop_vector_traps.huz:36
+bytes_below_0-72: integer overflow at loop_vector_traps.huz:36
+bytes_below_0-76: integer overflow at loop_vector_traps.huz:36
+convert-0: number does not fit the target type at loop_vector_traps.huz:39
+convert-7: number does not fit the target type at loop_vector_traps.huz:39
+convert-8: number does not fit the target type at loop_vector_traps.huz:39
+convert-31: number does not fit the target type at loop_vector_traps.huz:39
+convert-64: number does not fit the target type at loop_vector_traps.huz:39
+convert-72: number does not fit the target type at loop_vector_traps.huz:39
+convert-76: number does not fit the target type at loop_vector_traps.huz:39
+convert_negative-0: number does not fit the target type at loop_vector_traps.huz:39
+convert_negative-7: number does not fit the target type at loop_vector_traps.huz:39
+convert_negative-8: number does not fit the target type at loop_vector_traps.huz:39
+convert_negative-31: number does not fit the target type at loop_vector_traps.huz:39
+convert_negative-64: number does not fit the target type at loop_vector_traps.huz:39
+convert_negative-72: number does not fit the target type at loop_vector_traps.huz:39
+convert_negative-76: number does not fit the target type at loop_vector_traps.huz:39
+below_0-0: number does not fit the target type at loop_vector_traps.huz:42
+below_0-7: number does not fit the target type at loop_vector_traps.huz:42
+below_0-8: number does not fit the target type at loop_vector_traps.huz:42
+below_0-31: number does not fit the target type at loop_vector_traps.huz:42
+below_0-64: number does not fit the target type at loop_vector_traps.huz:42
+below_0-72: number does not fit the target type at loop_vector_traps.huz:42
+below_0-76: number does not fit the target type at loop_vector_traps.huz:42
+sum-0: integer overflow at loop_vector_traps.huz:45
+sum-7: integer overflow at loop_vector_traps.huz:45
+sum-8: integer overflow at loop_vector_traps.huz:45
+sum-31: integer overflow at loop_vector_traps.huz:45
+sum-64: integer overflow at loop_vector_traps.huz:45
+sum-72: integer overflow at loop_vector_traps.huz:45
+sum-76: integer overflow at loop_vector_traps.huz:45
+sum_and_back-0: integer overflow at loop_vector_traps.huz:45
+sum_and_back-7: integer overflow at loop_vector_traps.huz:45
+sum_and_back-8: integer overflow at loop_vector_traps.huz:45
+sum_and_back-31: integer overflow at loop_vector_traps.huz:45
+sum_and_back-64: integer overflow at loop_vector_traps.huz:45
+sum_and_back-72: integer overflow at loop_vector_traps.huz:45
+sum_and_back-76: integer overflow at loop_vector_traps.huz:45
+sum_below-0: integer overflow at loop_vector_traps.huz:45
+sum_below-7: integer overflow at loop_vector_traps.huz:45
+sum_below-8: integer overflow at loop_vector_traps.huz:45
+sum_below-31: integer overflow at loop_vector_traps.huz:45
+sum_below-64: integer overflow at loop_vector_traps.huz:45
+sum_below-72: integer overflow at loop_vector_traps.huz:45
+sum_below-76: integer overflow at loop_vector_traps.huz:45
+difference-0: integer overflow at loop_vector_traps.huz:49
+difference-7: integer overflow at loop_vector_traps.huz:49
+difference-8: integer overflow at loop_vector_traps.huz:49
+difference-31: integer overflow at loop_vector_traps.huz:49
+difference-64: integer overflow at loop_vector_traps.huz:49
+difference-72: integer overflow at loop_vector_traps.huz:49
+difference-76: integer overflow at loop_vector_traps.huz:49
+sum_of_u64-7: integer overflow at loop_vector_traps.huz:53
+sum_of_u64-8: integer overflow at loop_vector_traps.huz:53
+sum_of_u64-31: integer overflow at loop_vector_traps.huz:53
+sum_of_u64-64: integer overflow at loop_vector_traps.huz:53
+sum_of_u64-72: integer overflow at loop_vector_traps.huz:53
+sum_of_u64-76: integer overflow at loop_vector_traps.huz:53
+sum_of_some-0: integer overflow at loop_vector_traps.huz:58
+sum_of_some-7: integer overflow at loop_vector_traps.huz:58
+sum_of_some-8: integer overflow at loop_vector_traps.huz:58
+sum_of_some-31: integer overflow at loop_vector_traps.huz:58
+sum_of_some-64: integer overflow at loop_vector_traps.huz:58
+sum_of_some-72: integer overflow at loop_vector_traps.huz:58
+sum_of_some-76: integer overflow at loop_vector_traps.huz:58
+both_lines-0: integer overflow at loop_vector_traps.huz:63
+both_lines-7: integer overflow at loop_vector_traps.huz:63
+both_lines-8: integer overflow at loop_vector_traps.huz:63
+both_lines-31: integer overflow at loop_vector_traps.huz:63
+both_lines-64: integer overflow at loop_vector_traps.huz:63
+both_lines-72: integer overflow at loop_vector_traps.huz:63
+both_lines-76: integer overflow at loop_vector_traps.huz:63
+both_lines_second-0: integer overflow at loop_vector_traps.huz:64
+both_lines_second-7: integer overflow at loop_vector_traps.huz:64
+both_lines_second-8: integer overflow at loop_vector_traps.huz:64
+both_lines_second-31: integer overflow at loop_vector_traps.huz:64
+both_lines_second-64: integer overflow at loop_vector_traps.huz:64
+both_lines_second-72: integer overflow at loop_vector_traps.huz:64
+both_lines_second-76: integer overflow at loop_vector_traps.huz:64
+next_to_each_other-7: integer overflow at loop_vector_traps.huz:66
+next_to_each_other-8: integer overflow at loop_vector_traps.huz:66
+next_to_each_other-31: integer overflow at loop_vector_traps.huz:66
+next_to_each_other-64: integer overflow at loop_vector_traps.huz:66
+next_to_each_other-72: integer overflow at loop_vector_traps.huz:66
+next_to_each_other-76: integer overflow at loop_vector_traps.huz:66

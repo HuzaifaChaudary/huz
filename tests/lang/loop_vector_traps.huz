@@ -1,0 +1,99 @@
+# Checks that fail in loops over lists. build -O runs such loops on eight or more elements at once, so the mistake is put
+# at the first and last element of a vector, into the second vector and into the rest. It is reported at the line where
+# one round after the other would find it. An argument is the name of a case and that place, as in add-17.
+const BIG = 9223372036854775807
+name := args()[0].split("-")[0]
+at := args()[0].split("-")[1].to_int() or -1
+fun list(at, special: int) [int] = [if i == at then special else i % 50 for i in 0..77]
+
+fun add(b, c: [int])
+  a := [0: b.len]
+  for i in 0..b.len: a[i] = b[i] + c[i]
+fun subtract(b, c: [int])
+  a := [0: b.len]
+  for i in 0..b.len: a[i] = b[i] - c[i]
+fun add_the_same(b: [int], k: int)
+  a := [0: b.len]
+  for i in 0..b.len: a[i] = b[i] + k
+fun subtract_the_same(b: [int], k: int)
+  a := [0: b.len]
+  for i in 0..b.len: a[i] = b[i] - k
+fun add_a_constant(b!: [int])
+  for x! in b: x += 1000
+fun negative(b: [int])
+  a := [0: b.len]
+  for i in 0..b.len: a[i] = -b[i]
+fun backwards(b: [int])
+  a := [0: b.len]
+  for i in rev 0..b.len: a[i] = b[i] + i
+fun double(b!: [i32])
+  for i in 0..b.len: b[i] = b[i] * 2
+fun bytes(b: [u8], c: [u8])
+  a := [u8(0): b.len]
+  for i in 0..b.len: a[i] = b[i] + c[i]
+fun bytes_below_0(b: [u8], c: [u8])
+  a := [u8(0): b.len]
+  for i in 0..b.len: a[i] = b[i] - c[i]
+fun convert(b: [int])
+  a := [u16(0): b.len]
+  for i in 0..b.len: a[i] = u16(b[i])
+fun below_0(b: [int])
+  a := [u64(0): b.len]
+  for i in 0..b.len: a[i] = u64(b[i])
+fun sum(b: [int]) int
+  s := 0
+  for x in b: s += x
+  ret s
+fun difference(b: [int]) int
+  s := -2
+  for x in b: s -= x
+  ret s
+fun sum_of_u64(b: [u64]) u64
+  s: u64 = 0
+  for x in b: s += x
+  ret s
+fun sum_of_some(b: [int]) int
+  s := 0
+  for x in b
+    if x > 40: s += x
+  ret s
+fun first_of_two(b, c: [int])
+  x, y := [0: b.len], [0: b.len]
+  for i in 0..b.len
+    x[i] = b[i] + 1
+    y[i] = c[i] - 1
+fun next_to_each_other(xs!: [int])
+  for i in 0..xs.len - 1: xs[i] = xs[i + 1] + 1
+
+pick name
+  "add": add(list(at, BIG - 3), [4: 77])
+  "subtract": subtract(list(at, -BIG), [3: 77])
+  "add_the_same": add_the_same(list(at, BIG - 3), 4)
+  "add_less": add_the_same(list(at, -BIG), -3)
+  "subtract_the_same": subtract_the_same(list(at, -BIG), 3)
+  "subtract_less": subtract_the_same(list(at, BIG), -3)
+  "add_a_constant"
+    xs := list(at, BIG - 999)
+    add_a_constant(xs!)
+  "negative": negative(list(at, -BIG - 1))
+  "backwards": backwards(list(at, BIG))
+  "double"
+    xs := [i32(x) for x in list(at, 1073741824)]
+    double(xs!)
+  "bytes": bytes([u8(x) for x in list(at, 251)], [u8(5): 77])
+  "bytes_below_0": bytes_below_0([u8(x) + 6 for x in list(at, 0)], [u8(if i == at then 7 else 5) for i in 0..77])
+  "convert": convert(list(at, 65536))
+  "convert_negative": convert(list(at, -1))
+  "below_0": below_0(list(at, -1))
+  "sum": say sum([if i == at then BIG else if i > at then 1 else 0 for i in 0..90])
+  "sum_and_back": say sum([if i == at then BIG else if i > at + 1 then -1000 else 1 for i in 0..90])
+  "sum_below": say sum([if i == at then -BIG else -1 for i in 0..90])
+  "difference": say difference(list(at, BIG))
+  "sum_of_u64": say sum_of_u64([if i == at or i == 0 then u64(BIG) + 1 else 1 for i in 0..90])
+  "sum_of_some": say sum_of_some(list(at, BIG))
+  "both_lines": first_of_two(list(at, BIG), list(at + 1, -BIG - 1))
+  "both_lines_second": first_of_two(list(at + 1, BIG), list(at, -BIG - 1))
+  "next_to_each_other"
+    xs := list(at, BIG)
+    next_to_each_other(xs!)
+  _: panic("unknown case")

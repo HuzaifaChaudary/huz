@@ -6,6 +6,7 @@
   random   random programs with loops, branches, calls, lists and blocks, against the same evaluator
   nests    random loops around loops, most of which run eight rounds in step (src/llvm_lanes.h)
   jams     random loops around loops, many of which run four rounds at once (src/llvm_jam.h)
+  vectors  random loops over lists, most of which run on vectors (src/llvm_vectors.h)
   signs    random programs whose float sums often cancel: the sign of zero
   e2e      whole programs: output, exit code, trap message, build id; linked by llvm.c, by the system
            linker and from several parts; the same bytes with any number of jobs and with the cache
@@ -144,13 +145,14 @@ def main():
         "nests": lambda: operations(out, "nests", 20, {**loops, "HUZ_TEST_NESTS": f"{o.seed} {o.random // 2}"}),
         "signs": lambda: operations(out, "signs", 100, {**jobs, "HUZ_TEST_SIGNS": f"{o.seed} {2 * o.random}"}),
         "jams": lambda: operations(out, "jams", 20, {**loops, "HUZ_TEST_JAMS": f"{o.seed} {o.random // 2}"}),
+        "vectors": lambda: operations(out, "vectors", 20, {**jobs, "HUZ_LLVM_VERIFY": "1", "HUZ_TEST_VECTORS": f"{o.seed} {o.random}"}),
         "e2e": lambda: (lambda r: (r[0] == 0, r[1].strip()))(sh([f"{out}/e2e", f"{out}/exe"], jobs)),
         "builds": lambda: builds(o, out),
     }
     unknown = [s for s in o.steps if s not in steps]
     if unknown:
         sys.exit(f"no such step: {' '.join(unknown)}; there are {', '.join(steps)}")
-    wanted = o.steps or ["e2e", "random", "nests", "jams", "ops", "signs", "builds"]
+    wanted = o.steps or ["e2e", "random", "nests", "jams", "vectors", "ops", "signs", "builds"]
     if set(wanted) != {"builds"}:
         build(out, o.j, os.path.dirname(os.path.abspath(o.compiler)))
     def one(name):

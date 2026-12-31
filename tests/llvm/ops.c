@@ -370,6 +370,7 @@ static void runtime_cases(void) {
 #include "nests.h"
 #include "jams.h"
 #include "signs.h"
+#include "vectors.h"
 
 // To shrink a failing program: HUZ_TEST_CUT="i j ..." makes these instructions of the last case harmless.
 // A result becomes 0; what has none goes, unless it is part of the structure.
@@ -426,24 +427,26 @@ static void cut_instructions(void) {
 }
 
 // HUZ_TEST_RANDOM="<seed> <count>" replaces everything by that many random programs, HUZ_TEST_NESTS and
-// HUZ_TEST_JAMS by random nests of loops, HUZ_TEST_SIGNS by programs with many zeros. With a third
-// number, only that one is built.
+// HUZ_TEST_JAMS by random nests of loops, HUZ_TEST_SIGNS by programs with many zeros, HUZ_TEST_VECTORS by
+// loops over lists. With a third number, only that one is built.
 static IrModule *make_module(void) {
   mb = mb_new();
   Fn *main = fn_new(mb, "main", -1);
   const char *random = getenv("HUZ_TEST_RANDOM"), *nests = getenv("HUZ_TEST_NESTS"), *jams = getenv("HUZ_TEST_JAMS"),
-             *signs = getenv("HUZ_TEST_SIGNS");
-  if (random || nests || jams || signs) {
+             *signs = getenv("HUZ_TEST_SIGNS"), *vectors = getenv("HUZ_TEST_VECTORS");
+  if (random || nests || jams || signs || vectors) {
     unsigned count = 100;
-    sscanf(random ? random : nests ? nests : jams ? jams : signs, "%u %u %u", &rseed, &count, &ronly);
+    sscanf(random ? random : nests ? nests : jams ? jams : signs ? signs : vectors, "%u %u %u", &rseed, &count, &ronly);
     if (random)
       random_cases(count);
     else if (nests)
       nest_cases(count);
     else if (jams)
       jam_cases(count);
-    else
+    else if (signs)
       sign_cases(count);
+    else
+      vector_cases(count);
   } else {
     int_cases();
     compare_cases();
@@ -455,6 +458,7 @@ static IrModule *make_module(void) {
     nest_cases(60);
     jam_cases(60);
     sign_cases(200);
+    vector_cases(60);
   }
   // main: p = the block, a number in word 0 selects the case
   uint32_t two[2] = {vreg(main, T_PTR), vreg(main, T_I64)};
@@ -491,7 +495,7 @@ int main(int argc, char **argv) { // argv[1]: prefix of the object files, or not
   Pool *p = xzalloc(sizeof *p);
   double t0 = now_ms();
   bool ok = pool_run(p, make_module(), &opt, err, sizeof err);
-  size_t text = 0, nests = 0, jams = 0, words = 0;
+  size_t text = 0, nests = 0, jams = 0, words = 0, vectors = 0;
   char name[1000], why[100];
   for (uint32_t k = 0; !ok && p->job && k < p->mod.nparts; k++) // to look at what clang does not like
     snprintf(name, sizeof name, "%s.%u.ll", argv[1], k), write_text(name, 0, &p->job[k].em.t, why, sizeof why);
@@ -504,15 +508,16 @@ int main(int argc, char **argv) { // argv[1]: prefix of the object files, or not
     write_text(name, 0, &p->job[k].em.t, err, sizeof err);
     text += (size_t)(p->job[k].em.t.p - p->job[k].em.t.base);
     room(&p->job[k].em.t, 1), *p->job[k].em.t.p = 0;
-    for (const char *s = p->job[k].em.t.base; (s = strstr(s, ".go:\n")); s++) nests++;
+    for (const char *s = p->job[k].em.t.base; (s = strstr(s, ".active = alloca <")); s++) nests++;
     for (const char *s = p->job[k].em.t.base; (s = strstr(s, ".active = alloca i")); s++) words++;
     for (const char *s = p->job[k].em.t.base; (s = strstr(s, "; four rounds")); s++) jams++;
+    for (const char *s = p->job[k].em.t.base; (s = strstr(s, " rounds of a loop at once\n  %")); s++) vectors++;
     snprintf(name, sizeof name, "%s.%u.o", argv[1], k);
     if (!write_exe(name, &p->job[k].obj, err, sizeof err)) return puts(err), 1;
   }
-  printf("%u cases, %u parts, %zu nests in step (%zu with masks in one number), %zu four rounds at once, %zu KB of "
-         "LLVM IR, %.0f ms\n",
-         ncases, p->mod.nparts, nests, words, jams, text >> 10, now_ms() - t0);
+  printf("%u cases, %u parts, %zu nests in step (%zu with masks in one number), %zu four rounds at once, %zu loops on "
+         "vectors, %zu KB of LLVM IR, %.0f ms\n",
+         ncases, p->mod.nparts, nests, words, jams, vectors, text >> 10, now_ms() - t0);
   return 0;
 }
 #else

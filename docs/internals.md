@@ -110,6 +110,7 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 | `wide` | If the loop around such a nest only changes another row, four of its rounds go together too, with four or six rounds of the middle loop. This is the kernel that people write by hand for a matrix product. | `llvm_jam.h` |
 | `lanes` | Eight rounds of an outer loop run side by side in vectors, also if their inner loops end at different times. Results are the same to the last bit. | `llvm_lanes.h` |
 | `chains` | In `h = h * 31 + x` each round waits for the last. Several rounds are computed apart and then joined, which gives the same `h`. Only for wrapping arithmetic. | `llvm_chains.h` |
+| `vectors` | `a[i] = b[i] + k` and `sum += b[i]` with checks for overflow run on vectors, 64 bytes of each list at a time. All checks of these rounds come before their stores. If one fails, the loop goes on round by round from the first of them, and stops where it always would. For integers; LLVM does the same for loops without checks. | `llvm_vectors.h` |
 | `ahead` | A loop that looks up `map[key]` often knows its next keys. It computes the key of 32 rounds later and asks for that entry's memory. Only for maps above 20 MB, tested once per loop, and for integer keys. Loops that jump far through a large list do the same. | `ahead.c` |
 | `choose` | A small `if` becomes a choice between two results, without a jump that the processor could guess wrong. This also works where one way can fail or reads a list, which LLVM has to leave alone. | `choose.h` |
 
