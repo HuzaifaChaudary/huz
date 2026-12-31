@@ -7,6 +7,7 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
 - Linux: programs with large lists and maps are up to 1.4 times faster, because they ask for memory pages of 2 MB
 - Large lists do not start at the same place of a page any more. Loops over several of them are up to 1.6 times faster on
   Intel and AMD processors
+- `build -O` on Intel and AMD processors: loops that look things up in a table are up to 1.5 times faster
 
 ## 0.2.0
 
