@@ -94,7 +94,7 @@ program from there, with arguments, standard input and standard output.
   `*%` and `+%`.
 - **A line end ends the expression**, except inside brackets. Put long ones into `( )`.
 - **Braces in text** are escaped: `"\{\"a\": 1\}"`.
-- **Input from files:** `lines()` keeps the `\r` of Windows files, and `trim()` removes all bytes from 0 to 32.
+- **Input from files:** `lines()` also understands the `\r\n` of Windows files. `trim()` removes all bytes from 0 to 32.
 - **Skipping bad input in a loop:** put the parsing into a function that returns `T?`, then `if r := parse(line)` …
   `else` ….
 - **Error messages** go to standard output with `say`, followed by `ret 1` from `main`. Only `panic` writes to standard

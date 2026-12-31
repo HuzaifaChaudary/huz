@@ -10,6 +10,7 @@ nothing
 0x 1y 2z 
 0:6 1:4 3:6 
 one two none
+[1][1][0][3][2]
 true false
 p.q.r..q..p.q.r.s.u.v.
 ["p", "q", "r"]

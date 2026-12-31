@@ -176,7 +176,7 @@ A map may not change while a loop walks over it, and neither may a list.
 | `push(byte)`, `pop()`, `clear()`, `truncate(n)`, `reserve(n)` | |
 | `find(t)`, `t in s`, `starts(t)`, `ends(t)` | `find` gives `int?` |
 | `split(sep)`, `upper()`, `lower()`, `repeat(n)` | |
-| `lines()` | cuts at `\n`; a `\r` before it stays, and a `\n` at the end starts no further line |
+| `lines()` | cuts at `\n` and `\r\n`; one at the end starts no further line |
 | `trim()` | without the bytes 0 to 32 at both ends: spaces, tabs, line ends, but also control characters |
 | `to_int()`, `to_u64()`, `to_f64()` | `int?`, `u64?`, `f64?`; `none` unless the whole text is a number that fits. `+9` and `007` are numbers, `" 9"` and `0x10` are not |
 | `bytes()` | the same memory as a `[u8]` |

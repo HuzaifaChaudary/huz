@@ -302,7 +302,8 @@ def biggest_(xs, t):
 
 def lines(s):
     parts = s.split("\n")
-    return parts[:-1] if parts[-1] == "" else parts
+    last = parts.pop()
+    return [p[:-1] if p[-1:] == "\r" else p for p in parts] + [last] * (last != "")
 
 
 def find(s, t):

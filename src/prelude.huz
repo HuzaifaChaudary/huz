@@ -70,7 +70,7 @@ fun lines(s: str) [str]
   from := 0
   for i, c in s
     if c == '\n'
-      out.push(copy s[from..i])
+      out.push(copy s[from..if i > from and s[i - 1] == '\r' then i - 1 else i]) # \r\n in files from Windows
       from = i + 1
   if from < s.len: out.push(copy s[from..])
   ret out

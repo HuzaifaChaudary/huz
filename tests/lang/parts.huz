@@ -35,6 +35,8 @@ fun word(text: str, n: int) str
     if i == n: ret copy w
   ret "none"
 say "{word("zero one two", 1)} {word("zero one two", 2)} {word("zero one two", 3)}"
+for l in "a\r\nb\r\n\r\n\rc\r\r\nd\r".lines(): put "[{l.len}]"
+say ""
 fun has_line(text: str, line: str) bool
   for l in text.lines()
     if l == line: ret true
@@ -96,6 +98,7 @@ for n in 0..200
     compare(pattern(n, step, step - 1, ','))
     compare(pattern(n, step, 0, '\n'))
     compare(pattern(n, step, step - 1, '\n'))
+    compare(pattern(n, step, step - 1, '\n').split("\n").join("\r\n"))
 count := 0
 for p in "x,".split(","): count += 1
 say count

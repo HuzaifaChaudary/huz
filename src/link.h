@@ -16,7 +16,7 @@ static bool write_exe(const char *path, const Bytes *b, char *err, size_t errcap
   }
   bool ok = fd >= 0 && done == b->n;
   if (fd >= 0) ok = close(fd) == 0 && ok;
-  if (ok && rename(tmp, path) == 0) return true;
+  if (ok && os_replace(tmp, path)) return true;
   snprintf(err, errcap, "cannot write %s: %s", path, strerror(errno));
   unlink(tmp);
   return false;

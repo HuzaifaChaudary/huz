@@ -2738,14 +2738,22 @@ static void for_parts(Lower *L, Node *n, Val s, int byte, bool lines) {
   emit(L, IR_CTZ, T_U64, z, bits, 0, 0);
   emit(L, IR_ADD, T_I64, end, base, z, 0)->fl = F_SAFE;
   emit(L, IR_AND, T_U64, bits, bits, op2i(L, IR_SUBW, T_U64, bits, 1, 0), 0);
+  emit(L, IR_SUB, T_I64, size, end, from, 0)->fl = F_SAFE;
+  if (lines) { // files from Windows have \r\n at the end of a line
+    u32 last = vr(L, T_U8);
+    jcci(L, CC_LE, T_I64, size, 0, body, 0);
+    emit(L, IR_LDX, T_U8, last, p, op2i(L, IR_SUB, T_I64, end, 1, F_SAFE), 0);
+    jcci(L, CC_NE, T_U8, last, '\r', body, F_LIKELY);
+    mov(L, T_I64, size, op2i(L, IR_SUB, T_I64, size, 1, F_SAFE));
+  }
   jmp(L, body);
   label(L, tail); // the part behind the last separator; behind that, from is len + 1
   jcc(L, lines ? CC_GE : CC_GT, T_I64, from, len, out, 0);
   mov(L, T_I64, end, len);
+  emit(L, IR_SUB, T_I64, size, end, from, 0)->fl = F_SAFE;
   label(L, body);
   u32 at = vr(L, T_PTR);
   emit(L, IR_LEA, T_PTR, at, p, from, 1);
-  emit(L, IR_SUB, T_I64, size, end, from, 0)->fl = F_SAFE;
   emit(L, IR_ADD, T_I64, from, end, 1, 0)->fl = F_SAFE | F_IMM;
   u32 nv = L->vars.n, nh = L->holds.n, *part = regs(L, 3);
   part[0] = at;
