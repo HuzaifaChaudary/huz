@@ -14,10 +14,11 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { system: macos-15, make: make }
-          - { system: macos-15, make: 'make CC="clang -arch x86_64"' }
+          - { system: macos-15-intel, make: make }
           - { system: ubuntu-24.04-arm, make: make }
           - { system: ubuntu-24.04, make: make }
           - { system: windows-2025, make: 'mingw32-make CC="clang -target x86_64-w64-windows-gnu"' }
@@ -41,16 +42,12 @@ jobs:
           (python3 -m http.server 8123 --bind 127.0.0.1 || python -m http.server 8123 --bind 127.0.0.1) >/dev/null 2>&1 &
           cd ../.. && sleep 3
           export HUZ_FROM=http://127.0.0.1:8123 HUZ_BIN="$PWD/build/bin"
-          case "$RUNNER_OS-${{ matrix.make }}" in
-          Windows*) powershell -ExecutionPolicy Bypass -File install.ps1 ;;
-          *x86_64*) arch -x86_64 sh install.sh ;;
-          *) sh install.sh ;;
-          esac
+          if [ "$RUNNER_OS" = Windows ]; then powershell -ExecutionPolicy Bypass -File install.ps1; else sh install.sh; fi
           build/bin/huz run examples/hello.huz
           rm build/release/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.system }}-${{ strategy.job-index }}
+          name: ${{ matrix.system }}
           path: build/release/*
 
   publish:
