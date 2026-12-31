@@ -1,0 +1,13 @@
+fill 10 285
+grow 15 300
+shrink 12 294
+change 3 24 12 294
+through 6 40
+turn 6 17 12 2
+even 6 58
+odd 7 72
+same 12 317
+count 317
+untouched 329 317 12 329
+either 8 73 13 331
+big 100300 9099900

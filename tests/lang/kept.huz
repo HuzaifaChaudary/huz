@@ -1,0 +1,105 @@
+# What a function gives back as it got it, the caller keeps (see find_kept in src/llvm.c).
+# A list that is only written into comes back as it went in; one that grows, shrinks or is swapped does not.
+
+fun fill(xs!: [int], from, to: int)
+  if from >= to: ret
+  xs[from] = from * from
+  fill(xs!, from + 1, to)
+
+fun grow(xs!: [int], n: int)
+  if n == 0: ret
+  xs.push(n)
+  grow(xs!, n - 1)
+
+fun shrink(xs!: [int], n: int)
+  if n == 0 or xs.len == 0: ret
+  xs.pop()
+  shrink(xs!, n - 1)
+
+fun change(a!, b!: [int])
+  a, b = b, a
+
+fun sometimes(xs!: [int], n: int)
+  if n % 3 == 0: xs.push(n)
+
+fun through(xs!: [int], n: int)
+  xs[0] += 1
+  sometimes(xs!, n)
+
+fun turn(a!, b!: [int], n: int)
+  if n == 0: ret
+  a[0] += 1
+  turn(b!, a!, n - 1)
+
+fun even(xs!: [int], n: int)
+  if n == 0: ret
+  xs[0] += 2
+  odd(xs!, n - 1)
+
+fun odd(xs!: [int], n: int)
+  if n == 0
+    xs.push(-1)
+    ret
+  xs[1] += 3
+  even(xs!, n - 1)
+
+fun same(xs!: [int], n: int)
+  if n == 0: ret
+  xs[n % xs.len] += n
+  other(xs!, n - 1)
+
+fun other(xs!: [int], n: int)
+  if n == 0: ret
+  xs[0] -= 1
+  same(xs!, n - 1)
+
+fun count(total!: int, xs: [int], at: int)
+  if at == xs.len: ret
+  total += xs[at]
+  count(total!, xs, at + 1)
+
+fun untouched(total!: int, xs!: [int], at: int) int
+  if at == xs.len: ret 0
+  xs[at] += 1
+  ret xs[at] + untouched(total!, xs!, at + 1)
+
+fun either(a!, b!: [int], first: bool)
+  if first: a.push(1)
+  else: b.push(2)
+
+fun sum(xs: [int]) int
+  s := 0
+  for x in xs: s += x
+  ret s
+
+xs := [0: 10]
+fill(xs!, 0, 10)
+say "fill {xs.len} {sum(xs)}"
+grow(xs!, 5)
+say "grow {xs.len} {sum(xs)}"
+shrink(xs!, 3)
+say "shrink {xs.len} {sum(xs)}"
+ys := [7, 8, 9]
+change(xs!, ys!)
+say "change {xs.len} {sum(xs)} {ys.len} {sum(ys)}"
+for n in 0..7: through(xs!, n)
+say "through {xs.len} {sum(xs)}"
+turn(xs!, ys!, 5)
+say "turn {xs.len} {xs[0]} {ys.len} {ys[0]}"
+even(xs!, 6)
+say "even {xs.len} {sum(xs)}"
+odd(xs!, 6)
+say "odd {xs.len} {sum(xs)}"
+same(ys!, 9)
+say "same {ys.len} {sum(ys)}"
+total := 0
+count(total!, ys, 0)
+say "count {total}"
+say "untouched {untouched(total!, ys!, 0)} {total} {ys.len} {sum(ys)}"
+either(xs!, ys!, true)
+either(xs!, ys!, false)
+say "either {xs.len} {sum(xs)} {ys.len} {sum(ys)}"
+big := [1: 100000]
+fill(big!, 0, 300)
+grow(big!, 300)
+say "big {big.len} {sum(big)}"
