@@ -4,7 +4,7 @@ The programs in README.md and in the skill for AI agents have to work, too.
 
   python3 tests/examples.py [--compiler PATH]     default build/huz
 """
-import argparse, os, re, shutil, subprocess, sys, tempfile
+import argparse, json, os, re, shutil, socket, subprocess, sys, tempfile, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(ROOT, "examples")
@@ -18,6 +18,25 @@ RUNS = [  # arguments, standard input, a text that the output must contain
     (["with_python/primes.huz"], "10\n1000\n", "4\n168\n"),
     (["ai_search/search.huz", "Xcode command line tools", "1", "../README.md"], "", '"text": "## Getting started'),
 ]
+
+
+def web_app():
+    """Starts the web app of examples/ai_search, asks it a question, and returns what it says."""
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    server = subprocess.Popen([sys.executable, "-u", "ai_search/server.py", "--port", str(port)], cwd=EXAMPLES, stdout=subprocess.PIPE, encoding="utf-8")
+    try:
+        if "http://" not in server.stdout.readline():
+            return "it did not start"
+        question = json.dumps({"question": "Xcode command line tools"}).encode()
+        ask = urllib.request.Request(f"http://127.0.0.1:{port}/ask", question, {"Content-Type": "application/json"})
+        with urllib.request.urlopen(ask, timeout=30) as answer:
+            return answer.read().decode()
+    except OSError as e:
+        return str(e)
+    finally:
+        server.kill()
+        server.wait()
 
 
 def main():
@@ -63,6 +82,13 @@ def main():
         for flags in [], ["-O"]:
             huz_(["build", *flags, name + ".huz", "-o", name + ending])
             start([*under, name + ending, "世界"], "", "hello, 世界\n")
+    if not under and os.path.samefile(huz[0], os.path.join(ROOT, "build", "huz" + ending)):  # that one is used by both
+        start([sys.executable, "with_python/report.py"], "", " 664,579 primes up to 10,000,000\n")
+        done += 1
+        said = web_app()
+        if "Getting started" not in said:
+            bad += 1
+            print(f"FAIL ai_search/server.py: {said}")
     for args, stdin, wanted in RUNS:
         huz_(["run", *args], stdin, wanted)
     print(f"{done - bad} of {done} checks of {len(files)} examples passed")
