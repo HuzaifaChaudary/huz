@@ -27,8 +27,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version and Mac
-      description: The output of `huz --version` or the commit, and the kind of Mac
+      label: Version and system
+      description: The output of `huz --version` or the commit, the system and the kind of processor
     validations:
       required: true
   - type: checkboxes

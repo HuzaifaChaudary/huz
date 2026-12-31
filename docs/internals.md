@@ -6,8 +6,8 @@ dependencies, and everything is in `src/`.
 ## One front end, two back ends
 
 ```
-source ──► lexer, parser ──► checks and lowering ──► IR ──┬──► arm64 code ──► run it, or write a signed file
-           one function at a time, all cores              └──► LLVM ──► clang ──► linked and signed file (-O)
+source ──► lexer, parser ──► checks and lowering ──► IR ──┬──► machine code ──► run it, or write an executable
+           one function at a time, all cores              └──► LLVM ──► clang ──► linked executable (-O)
 ```
 
 `huz run`, `huz test` and `huz build` use the first way, `huz build -O` the second.
@@ -22,9 +22,12 @@ source ──► lexer, parser ──► checks and lowering ──► IR ──
 | `math_*.huz`, `math.c` | `sin`, `cos`, `tan`, `atan2`, `exp`, `log` and `pow` in huz, and how programs and constants get them |
 | `ir.h` | the intermediate code, IR: the contract between the front end and both back ends. **Read this first** |
 | `ranges.c`, `choose.h`, `ahead.c` | optimisations on the IR, for both back ends |
-| `a64.c`, `a64_*.h`, `native.c`, `stub.c` | the instant back end: IR to arm64 code, and the executable around it |
-| `llvm.c`, `llvm_*.h` | the optimising back end: IR to LLVM's language, clang, linking |
+| `a64.c`, `x64.c`, `native_*.h`, `native.c` | the instant back end: IR to code for arm64 or x86-64 |
+| `stub.c`, `exe*.h` | the executable around that code, for macOS, Linux and Windows |
+| `llvm.c`, `llvm_*.h`, `link*.h` | the optimising back end: IR to LLVM's language, clang, linking |
 | `rt.c`, `rt_*.h` | the runtime that every program contains: memory, output, text, sorting |
+| `os.c`, `os_*.h` | what the compiler needs from the operating system |
+| `simd.h` | vectors of 16 bytes under one name for both kinds of processor |
 | `ir.c`, `ir_check.c` | printing and checking IR |
 
 `huz run --emit-ir FILE` shows the IR of a program, `huz build -O --emit-ll OUT.ll FILE` the LLVM code, `--time` where
@@ -36,10 +39,9 @@ the instant build profits as well.
 
 ## Fast compiling
 
-**No tools, no library to load.** Without `-O`, huz writes machine code and the finished, signed
-executable itself (`a64.c`, `native.c`). `huz run` and `huz test` do not even write a file. That also
-avoids the check that macOS makes when a new executable starts for the first time, 0.35 to 0.42 s on our
-machine.
+**No tools, no library to load.** Without `-O`, huz writes machine code and the finished executable itself
+(`a64.c` or `x64.c`, `native.c`), signed where macOS wants that. `huz run` and `huz test` do not even write a file.
+On macOS that also avoids the check of an executable that starts for the first time, 0.35 to 0.42 s on our machine.
 
 **The runtime is part of the compiler.** It was compiled when huz itself was built. An executable is a copy
 of it with the program put in.
@@ -53,7 +55,7 @@ one go while its data is still in the processor's cache. All cores take function
 shared, and memory comes from arenas that are never freed (`lex.c`, `types.c`).
 
 **A few passes to machine code.** One clean-up, then live ranges, registers, output. Checks jump to code
-behind the function, so the normal path stays short (`a64.c`).
+behind the function, so the normal path stays short (`native_regs.h`, `a64.c`, `x64.c`).
 
 **Nothing to do is noticed early.** An executable carries the hash of everything it was made from. If it
 still matches, `huz build` ends there. `huz check` remembers the hashes of the last programs without
@@ -126,10 +128,36 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 
 - `a * b + c` in one expression is rounded once, not twice. Results can differ from C in the last digit; they
   are the same in all builds of huz.
-- `-O` makes code for the processor it runs on. Use `--portable` for other Macs.
+- `-O` makes code for the processor it runs on. Use `--portable` if the program has to run on others. It then needs an
+  Apple M1, any 64-bit ARM processor, or an Intel or AMD processor with AVX2.
 - Maps have no order.
 - When a program stops because of a mistake, the message has the line, but no list of callers.
 - Loops over small maps carry the test of `ahead` for nothing. With 30,000 entries that costs 2 to 5%.
+
+## Systems and processors
+
+The front end, the optimisations on the IR and most of the runtime do not know where they run. The rest is this:
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| the compiler and the system | `os_unix.h` | `os_unix.h` | `os_win.h` |
+| a program and the system | the C library, `rt_os.h` | the kernel itself, `rt_os.h` | `kernel32.dll`, `rt_win.h` |
+| executables | `exe_macho.h` | `exe_elf.h` | `exe_pe.h` |
+| linking with `-O` | `link_macho.h` | `link_elf.h` | `link_elf.h` |
+
+- **No C library on Linux and Windows.** A program contains its own start and the few functions that a compiler expects
+  (`rt_mem.h`). So it depends on nothing but the system, runs on every distribution, and hello world has about 70 KB.
+- **One way to call functions.** On Windows, huz code calls the way Linux does. Only the calls into the system use the
+  convention of Windows. That is why clang makes ELF objects there, too, and one linker is enough.
+- **Memory** is reserved as addresses and then taken in steps, because Windows wants to be asked for every piece.
+- **Paths, arguments and output** are UTF-8 everywhere. On Windows, `rt_win.h` translates for programs, and the manifest of
+  `huz.exe` for the compiler. `text.lines()` accepts the line ends of Windows.
+- **Old processors.** Code for x86-64 uses AVX2 and what came with it. `cpu.h` tests that once at the start and says so if
+  something is missing.
+
+**Another system** needs its own version of `rt_os.h` and `os_unix.h`, and an `exe_*.h` if it has its own file format.
+**Another processor** needs the counterpart of `a64.c`, `native_a64.h` and `simd.h`. `tests/backend` then checks every
+instruction of the IR.
 
 ## Math
 

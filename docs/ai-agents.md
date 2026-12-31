@@ -56,6 +56,6 @@ That is one agent with three small tasks, not a study. Reports of what goes wron
   [examples/ai_search](../examples/ai_search) is a complete web app with Python and Claude.
 - **Checked calculations:** a wrong index or an overflow stops the program instead of giving a wrong number.
 
-huz is not for everything. It has no network, no packages and no database access, it does not train or run models, and it
-only runs on Macs with Apple silicon. Agents also know Python far better, because they have seen so much of it. Use huz
-for the part where speed or certainty counts, and let the other language do the rest.
+huz is not for everything. It has no network, no packages and no database access, and it does not train or run models.
+Agents also know Python far better, because they have seen so much of it. Use huz for the part where speed or certainty
+counts, and let the other language do the rest.

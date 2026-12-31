@@ -24,7 +24,7 @@ test "blank text has no words"
   check count_words("  \n\n ").len == 0
 ```
 
-> **Status: experimental.** huz 0.1 runs on Macs with Apple silicon only, and the language may still change.
+> **Status: experimental.** It runs on macOS, Linux and Windows, and the language may still change.
 > Try it, learn from it, help build it. Do not put it into production yet.
 
 ## Compared with C and Python
@@ -37,7 +37,7 @@ test "blank text has no words"
 | from a changed file to [the result of its tests](docs/ai-agents.md#what-comes-back) | 3 ms | 37 ms | 53 ms |
 | of [eight typical mistakes](docs/ai-agents.md#what-comes-back), stay without a message | 0 | 5 | 5 |
 | libraries | none yet | very many | very many |
-| runs on | Macs with Apple silicon | everything | everything |
+| runs on | [five systems](#where-it-runs) | everything | everything |
 
 Of 21 programs in huz and C, huz is faster in 14, level in 5 and slower in 2. Measured on an Apple M5.
 
@@ -67,14 +67,36 @@ page, and Claude writes the answer if you want.
 - **Mistakes do not stay silent.** Overflow, a bad index or a failed conversion stop the program with file and line.
   Use of freed memory and forgotten `none` values do not compile.
 - **Little to learn.** [One page](docs/language.md) describes the whole language. Tests are part of it.
-- **Little to install.** The compiler is one file without dependencies. Only `-O` needs Apple's clang.
+- **Little to install.** The compiler is one file without dependencies, and so is every program it makes: hello world has
+  about 70 KB on Linux. Only `-O` needs clang.
+
+## Where it runs
+
+| | `run`, `test`, `build` | `build -O` | tested |
+|---|---|---|---|
+| macOS, Apple silicon | yes | yes | with every change |
+| Linux, Intel or AMD | yes | yes | with every change |
+| Linux, ARM | yes | yes | with every change |
+| Windows, Intel or AMD | yes | yes | with every change |
+| macOS, Intel | yes | no | by hand |
+
+Intel and AMD processors need AVX2, which came in 2013 to 2017, depending on the model. A program runs on the kind of system
+that it was built on.
 
 ## Getting started
 
-You need a Mac with Apple silicon and Apple's command line tools (`xcode-select --install`). In a copy of this repository:
+You need clang, make and xxd:
+
+| system | |
+|---|---|
+| macOS | `xcode-select --install`, Apple's command line tools |
+| Linux | clang 16 or newer, for example `sudo apt install clang make xxd` |
+| Windows | [LLVM](https://github.com/llvm/llvm-project/releases), [mingw-w64](https://www.mingw-w64.org) and [Git](https://git-scm.com). In Git's shell, say `mingw32-make CC="clang -target x86_64-w64-windows-gnu"` instead of `make` |
+
+In a copy of this repository:
 
 ```sh
-make                                              # builds build/huz
+make -j4                                          # builds build/huz
 build/huz run examples/hello.huz
 build/huz run examples/calc.huz "2 * (3 + 4)"
 build/huz test examples/calc.huz
@@ -97,7 +119,7 @@ make install PREFIX=$HOME/.local                  # optional: copies huz to ~/.l
 | working through text, logs, CSV and JSON | web pages with behaviour, phone and desktop apps |
 | calculations, simulations, puzzles | several threads |
 | generating files: reports, HTML, pictures | calling C libraries, packages from others, training or running AI models |
-| the slow part of a program in [another language](examples/with_python) | Windows, Linux and Intel Macs |
+| the slow part of a program in [another language](examples/with_python) | building for another system than your own |
 
 The [examples](examples/README.md) show most of the left column. This picture is from
 [raytrace.huz](examples/raytrace.huz), which writes the PNG file itself, in about 160 lines:

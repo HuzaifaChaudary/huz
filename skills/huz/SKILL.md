@@ -1,6 +1,6 @@
 ---
 name: huz
-description: Write, check and run programs in huz, a small compiled language with instant feedback. Use when a task asks for huz or a .huz file, or needs a fast command line tool, text or number crunching, or a fast part for a Python program on a Mac with Apple silicon.
+description: Write, check and run programs in huz, a small compiled language with instant feedback. Use when a task asks for huz or a .huz file, or needs a fast command line tool, text or number crunching, or a fast part for a Python program. Runs on macOS, Linux and Windows.
 ---
 
 # Writing huz

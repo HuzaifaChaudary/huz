@@ -5,8 +5,8 @@ fix in the documentation, code.
 
 ## Set up
 
-You need a Mac with Apple silicon, Apple's command line tools (`xcode-select --install`) and Python 3.9 or newer for
-the tests.
+You need clang, make and xxd, as [Getting started](README.md#getting-started) describes for each system, and Python 3.9 or
+newer for the tests.
 
 ```sh
 make -j4        # build/huz, a few seconds
@@ -42,8 +42,8 @@ make test       # everything, about a minute: run this before a pull request
 - **A better error message.** If a message did not help you, that is a bug. Search for its text in `src/`.
 - **Editor support:** there is no syntax highlighting for huz yet.
 
-Bigger ones, best discussed in an issue first: Linux on arm64, calling C functions, reading input piece by piece,
-threads.
+Bigger ones, best discussed in an issue first: calling C functions, reading input piece by piece, threads, building for
+another system than your own.
 
 ## Tests
 
@@ -59,7 +59,22 @@ threads.
 
 `make fuzz` writes random programs, runs each of them in several ways and compares the results with a model in Python.
 Use another `SEED` than the last person: `make fuzz SEED=4711 COUNT=1000`. It shortens what it finds before printing it.
-Run it for changes in `src/ranges.c`, `choose.h`, `ahead.c`, `a64*`, `llvm*` and `rt*`.
+Run it for changes in `src/ranges.c`, `choose.h`, `ahead.c`, `a64*`, `x64*`, `native*`, `llvm*` and `rt*`.
+
+## Other systems
+
+Every pull request is tested on macOS, Linux (ARM and Intel) and Windows, so you do not need all of them. What differs
+between systems is in a few files: `os_unix.h` and `os_win.h` for the compiler, `rt_os.h` and `rt_win.h` for the programs it
+makes, `exe_*.h` and `link_*.h` for the format of executables, `a64.c` and `x64.c` for the processors.
+
+If a test fails on a system that you do not have:
+
+- **Linux** runs in a virtual machine on a Mac, with [Lima](https://lima-vm.io) for example. Intel code then runs through
+  Rosetta, slower but right.
+- **Intel Macs:** `make B=build/intel CC="clang -arch x86_64"` on a Mac with Apple silicon.
+- **Windows** programs run in [Wine](https://www.winehq.org): build with
+  `make B=build/win CC="clang -target x86_64-w64-windows-gnu"` on Linux with mingw-w64, then
+  `python3 tests/run.py --compiler build/win/huz.exe --under wine`.
 
 ## Rules for code
 
