@@ -1,5 +1,5 @@
 # exp, log and pow. The tables at the end are made by tests/math/tables.py.
-const ROUND = 6755403737071616.0  # 1.5 * 2 ** 52: adding it rounds to a whole number, held in the lowest bits
+const ROUND = 6755403737071616.0  # like 1.5 * 2 ** 52: adding it rounds to a whole number, held in the lowest bits
 const INF = 1.0 / 0.0
 
 # e ** x is 2 ** (n / 128) * e ** r with a whole n and |r| at most ln(2) / 256. The table has 2 ** (i / 128) for

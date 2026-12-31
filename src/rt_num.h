@@ -241,11 +241,11 @@ static inline int64_t fmt_float(char *p, double v, bool single) {
 typedef struct {
   int n;
   uint32_t w[80]; // the lowest first, without zeros at the end
-} Wide;
+} Natural;
 
-static Wide wide(uint64_t v) { return (Wide){(v != 0) + (v >> 32 != 0), {(uint32_t)v, (uint32_t)(v >> 32)}}; }
+static Natural natural(uint64_t v) { return (Natural){(v != 0) + (v >> 32 != 0), {(uint32_t)v, (uint32_t)(v >> 32)}}; }
 
-static void wide_times(Wide *b, uint32_t k) {
+static void natural_times(Natural *b, uint32_t k) {
   uint64_t carry = 0;
   for (int i = 0; i < b->n; i++) {
     carry += (uint64_t)b->w[i] * k;
@@ -255,21 +255,21 @@ static void wide_times(Wide *b, uint32_t k) {
   if (carry) b->w[b->n++] = (uint32_t)carry;
 }
 
-static void wide_times_five(Wide *b, int power) { // b * 5^power
-  for (; power >= 13; power -= 13) wide_times(b, 1220703125);
-  for (; power > 0; power--) wide_times(b, 5);
+static void natural_times_five(Natural *b, int power) { // b * 5^power
+  for (; power >= 13; power -= 13) natural_times(b, 1220703125);
+  for (; power > 0; power--) natural_times(b, 5);
 }
 
-static void wide_double(Wide *b, int times) { // b * 2^times
+static void natural_double(Natural *b, int times) { // b * 2^times
   int words = times >> 5, bits = times & 31;
   if (!b->n) return;
-  wide_times(b, 1u << bits);
+  natural_times(b, 1u << bits);
   for (int i = b->n; i-- > 0;) b->w[i + words] = b->w[i];
   memset(b->w, 0, (size_t)words * 4);
   b->n += words;
 }
 
-static void wide_halve(Wide *b, int times) { // b / 2^times for times > 0, rounded, half to even
+static void natural_halve(Natural *b, int times) { // b / 2^times for times > 0, rounded, half to even
   int words = (times - 1) >> 5, bits = (times - 1) & 31, n = 0;
   uint32_t lost = 0; // anything below the last bit that is cut off?
   for (int i = 0; i < words && i < b->n; i++) lost |= b->w[i];
@@ -286,7 +286,7 @@ static void wide_halve(Wide *b, int times) { // b / 2^times for times > 0, round
   b->n = n;
 }
 
-static char *wide_digits(Wide *b, char *end) { // in front of end; gives their start and uses b up
+static char *natural_digits(Natural *b, char *end) { // in front of end; gives their start and uses b up
   while (b->n) {
     uint64_t rest = 0;
     for (int i = b->n; i-- > 0;) {
@@ -312,18 +312,18 @@ static const uint64_t FIVE[20] = {
 
 static __attribute__((noinline)) int64_t fix_any(char *p, uint64_t c, int q, int d) { // c * 2^q with d digits
   char room[400], *end = room + sizeof room, *s;
-  Wide b = wide(c);
+  Natural b = natural(c);
   int zeros = q >= 0 ? d : 0; // digits behind the point of a whole number
   if (q >= 0) {
-    wide_double(&b, q);
+    natural_double(&b, q);
   } else { // c * 5^d * 2^(d + q)
-    wide_times_five(&b, d);
+    natural_times_five(&b, d);
     if (d + q >= 0)
-      wide_double(&b, d + q);
+      natural_double(&b, d + q);
     else
-      wide_halve(&b, -(d + q));
+      natural_halve(&b, -(d + q));
   }
-  s = wide_digits(&b, end);
+  s = natural_digits(&b, end);
   while (end - s <= d - zeros) *--s = '0'; // at least one digit in front of the point
   int64_t whole = end - s - (d - zeros), n = whole;
   memcpy(p, s, (size_t)whole);
@@ -474,12 +474,12 @@ static uint64_t closer(uint64_t v, const char *s, const char *end, int x) {
   char room[800], *stop = room + sizeof room;
   int q = (int)(v >> 52), k = (q ? q : 1) - 1076; // the middle is m * 2^k
   uint64_t c = v & ((1ull << 52) - 1), m = (q ? c | 1ull << 52 : c) * 2 + 1;
-  Wide b = wide(m);
+  Natural b = natural(m);
   if (k >= 0)
-    wide_double(&b, k);
+    natural_double(&b, k);
   else
-    wide_times_five(&b, -k); // and that times 10^k
-  const char *mid = wide_digits(&b, stop);
+    natural_times_five(&b, -k); // and that times 10^k
+  const char *mid = natural_digits(&b, stop);
   int64_t top = stop - mid + (k < 0 ? k : 0), mine = x; // the powers of ten just above both numbers
   bool point = false, started = false;
   for (; s < end && (*s | 32) != 'e'; s++) {

@@ -1,0 +1,28 @@
+# Used by many.py: the bits of a function's results for COUNT arguments made from SEED. many.c makes the same ones.
+fun next(state!: u64) u64  # splitmix64
+  state = state +% 0x9e3779b97f4a7c15
+  z := (state ^ (state >> 30)) *% 0xbf58476d1ce4e5b9
+  z = (z ^ (z >> 27)) *% 0x94d049bb133111eb
+  ret z ^ (z >> 31)
+
+fun number(r: u64, usual: u64) f64  # half of them with one of the 16 exponents from `usual` on, the others any float
+  if r & 1024 == 0: ret from_bits(r)
+  ret from_bits((r & 0x800fffffffffffff) | ((usual + ((r >> 11) & 15)) << 52))
+
+a := args()
+seed := must(a[1].to_u64())
+usual: u64 = 1013
+if a[0] == "exp": usual = 1017
+for _ in 0..must(a[2].to_int())
+  x := number(next(seed!), usual)
+  y := number(next(seed!), usual)
+  r := 0.0
+  if a[0] == "sin": r = sin(x)
+  elif a[0] == "cos": r = cos(x)
+  elif a[0] == "tan": r = tan(x)
+  elif a[0] == "exp": r = exp(x)
+  elif a[0] == "log": r = log(x)
+  elif a[0] == "pow": r = pow(x, y)
+  elif a[0] == "atan2": r = atan2(x, y)
+  else: r = x % y
+  say bits(r)
