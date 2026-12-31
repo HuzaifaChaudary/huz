@@ -328,6 +328,16 @@ typedef struct Big {
   int64_t room, used;
 } Big; // everything behind `used` bytes is zero
 
+// If two lists lie at the same distance from the start of a page, a[i] and b[i] have the same last 12 bits in their
+// addresses. Processors compare those first: reading a[i + 1] waits for the write to b[i], and both want the same
+// places in the cache. So every block starts elsewhere in its first page.
+#define SHIFT_STEP (25 * 64)
+static int shifts;
+
+static inline char *big_start(const Big *b) { return (char *)((uintptr_t)b & ~(uintptr_t)4095); }
+
+static inline size_t big_range(const Big *b) { return (size_t)((char *)b + HEAD + b->room - big_start(b)); }
+
 static size_t chunk_size = 1 << 20;
 static void *free_medium[28];
 static Big *free_big[4]; // ranges of 1 MB, 64 MB, 4 GB and 256 GB (or more)
@@ -357,13 +367,15 @@ static void *big_alloc(int64_t n, bool zero) {
     if (zero) memset((char *)b + HEAD, 0, (size_t)(n < b->used ? n : b->used));
     return (char *)b + HEAD;
   }
-  const int64_t exact = n < 1ll << 46 ? (n + HEAD + 16383) & ~16383ll : 1ll << 62;
+  const int64_t shift = shifts++ * SHIFT_STEP & 4095;
+  const int64_t exact = n < 1ll << 46 ? (n + HEAD + shift + 16383) & ~16383ll : 1ll << 62;
   for (int64_t range = 1ll << (20 + 6 * c);; range = exact) {
     if (range < exact) range = exact;
-    b = sys_pages((size_t)range);
-    if (b) {
+    char *start = sys_pages((size_t)range);
+    if (start) {
+      b = (Big *)(void *)(start + shift);
       if (!sys_commit(b, (size_t)(HEAD + n))) huz_trap(TRAP_MEMORY, 0);
-      b->room = range - HEAD;
+      b->room = range - HEAD - shift;
       b->used = 0;
       return (char *)b + HEAD;
     }
@@ -378,15 +390,15 @@ static void big_free(void *p, int64_t n) {
     for (int c = 0; c < 4; c++)
       for (Big *x; (x = free_big[c]);) {
         free_big[c] = x->next;
-        sys_unpages(x, (size_t)x->room + HEAD);
+        sys_unpages(big_start(x), big_range(x));
       }
     kept = 0;
     if (b->used > KEEP) {
-      sys_unpages(b, (size_t)b->room + HEAD);
+      sys_unpages(big_start(b), big_range(b));
       return;
     }
   }
-  int c = (43 - __builtin_clzll((uint64_t)b->room + HEAD)) / 6;
+  int c = (43 - __builtin_clzll(big_range(b))) / 6;
   if (c > 3) c = 3;
   b->next = free_big[c];
   free_big[c] = b;
