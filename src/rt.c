@@ -2,17 +2,11 @@
 #include "rt.h"
 #include "ir.h"
 #include "simd.h"
-#include <fcntl.h>
 #include <math.h>
 #include <setjmp.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <time.h>
-#include <unistd.h>
 
 #define LIKELY(x) __builtin_expect(!!(x), 1)
 #define UNLIKELY(x) __builtin_expect(!!(x), 0)
@@ -25,6 +19,7 @@ HuzCtx huz_ctx = {.fn = {
 #ifdef HUZ_NO_LIBC
 #include "rt_mem.h"
 #endif
+#include "rt_os.h"
 #include "rt_num.h"
 #include "rt_text.h"
 
@@ -42,7 +37,7 @@ static int64_t out_len;
 static void write_all(int fd, const char *p, int64_t n) {
   while (n > 0) {
     huz_outside = 1;
-    ssize_t k = write(fd, p, (size_t)n);
+    int64_t k = sys_write(fd, p, n);
     if (k <= 0) return;
     p += k;
     n -= k;
@@ -118,24 +113,49 @@ static const char *TRAP_TEXT[TRAP_COUNT] = {
     [TRAP_STACK] = "stack overflow",
 };
 
+typedef struct { // a line of text for the standard error output
+  char s[512];
+  int64_t n;
+} Line;
+
+static void add_text(Line *l, const char *p, int64_t n) {
+  const int64_t left = (int64_t)sizeof l->s - 1 - l->n;
+  if (n > left) n = left;
+  memcpy(l->s + l->n, p, (size_t)n);
+  l->n += n;
+}
+
+static void add_word(Line *l, const char *p) { add_text(l, p, (int64_t)strlen(p)); }
+
+static void add_number(Line *l, int64_t v) {
+  char b[32];
+  add_text(l, b, huz_fmt_int(b, v));
+}
+
 static _Noreturn void die(const char *what, int64_t n, int64_t line) {
-  char buf[512];
-  const char *file = huz_ctx.files ? huz_ctx.files : "";
-  for (int64_t i = (uint32_t)line >> 22; i > 0 && *file; i--) file += strlen(file) + 1;
-  int ln = (int)(line & 0x3fffff);
-  if (n > 380) n = 380;
-  int k = ln ? snprintf(buf, sizeof buf, "%.*s at %s:%d", (int)n, what, file, ln)
-             : snprintf(buf, sizeof buf, "%.*s", (int)n, what);
-  if (k > (int)sizeof buf - 1) k = sizeof buf - 1;
+  Line l = {.n = 0};
+  add_text(&l, what, n < 380 ? n : 380);
+  if (line & 0x3fffff) {
+    const char *file = huz_ctx.files ? huz_ctx.files : "";
+    for (int64_t i = (uint32_t)line >> 22; i > 0 && *file; i--) file += strlen(file) + 1;
+    const int64_t name = (int64_t)strlen(file);
+    add_word(&l, " at ");
+    add_text(&l, file, name < 110 ? name : 110);
+    add_word(&l, ":");
+    add_number(&l, line & 0x3fffff);
+  }
+#ifndef HUZ_NO_LIBC
   if (huz_test_jmp) {
-    memcpy(huz_test_message, buf, (size_t)k + 1);
+    memcpy(huz_test_message, l.s, (size_t)l.n);
+    huz_test_message[l.n] = 0;
     longjmp(*(jmp_buf *)huz_test_jmp, 1);
   }
+#endif
   huz_rt_flush();
   write_all(2, "huz: ", 5);
-  write_all(2, buf, k);
+  write_all(2, l.s, l.n);
   write_all(2, "\n", 1);
-  _exit(101);
+  sys_exit(101);
 }
 
 void huz_trap(int64_t kind, int64_t line) {
@@ -145,13 +165,11 @@ void huz_trap(int64_t kind, int64_t line) {
 
 void huz_check_fail(const char *p, int64_t n, int64_t line) { die(p, n, line); }
 
-static void on_fault(int sig, siginfo_t *si, void *uc) {
-  (void)si;
-  (void)uc;
+static void on_fault(void) {
   static const char m[] = "huz: stack overflow or invalid memory access\n";
   huz_rt_flush();
   write_all(2, m, sizeof m - 1);
-  _exit(sig == SIGSEGV || sig == SIGBUS ? 101 : 102);
+  sys_exit(101);
 }
 
 // ---------------------------------------------------------------- memory
@@ -170,13 +188,45 @@ static const uint64_t LIVE = 0x4c49564542554c4bull, DEAD = 0x4445414442554c4bull
 static Block live = {.prev = &live, .next = &live}, dead = {.prev = &dead, .next = &dead};
 static int64_t dead_bytes, serial;
 
+#ifdef HUZ_NO_LIBC
+static void *debug_new(size_t n) { // tests are small: nothing is ever given back
+  static char *at, *end;
+  n = (n + 15) & ~(size_t)15;
+  if ((size_t)(end - at) < n) {
+    const size_t chunk = n > 16 << 20 ? n : 16 << 20;
+    if (!(at = sys_pages(chunk))) return at = end = NULL;
+    end = at + chunk;
+  }
+  return (at += n) - n;
+}
+
+static void debug_free(void *p) { (void)p; }
+#else
+static void *debug_new(size_t n) { return malloc(n); }
+static void debug_free(void *p) { free(p); }
+#endif
+
+static void add_block(Line *l, const Block *b) {
+  add_word(l, "block ");
+  add_number(l, b ? b->serial : -1);
+  add_word(l, " of ");
+  add_number(l, b ? b->size : -1);
+  add_word(l, " bytes, code near ");
+  add_number(l, b ? (int64_t)b->by : 0);
+}
+
 static _Noreturn void broken(const char *what, const Block *b, int64_t n) {
-  char m[256];
-  int k = snprintf(m, sizeof m, "huz-debug: %s: block %lld of %lld bytes, given size %lld, code near %p\n", what,
-                   b ? (long long)b->serial : -1, b ? (long long)b->size : -1, (long long)n, b ? b->by : NULL);
+  Line l = {.n = 0};
+  add_word(&l, "huz-debug: ");
+  add_word(&l, what);
+  add_word(&l, ": ");
+  add_block(&l, b);
+  add_word(&l, ", given size ");
+  add_number(&l, n);
+  add_word(&l, "\n");
   huz_rt_flush();
-  write_all(2, m, k);
-  abort();
+  write_all(2, l.s, l.n);
+  sys_exit(134);
 }
 
 static void link_in(Block *b, Block *head) {
@@ -200,7 +250,7 @@ static void check_dead(const Block *b) {
 void *huz_alloc(int64_t n) {
   if (n < 0) huz_trap(TRAP_NEGLEN, 0);
   if (!n) return (void *)HUZ_EMPTY;
-  Block *b = n < 1ll << 40 ? malloc(sizeof *b + (size_t)n + 8) : NULL;
+  Block *b = n < 1ll << 40 ? debug_new(sizeof *b + (size_t)n + 8) : NULL;
   if (!b) huz_trap(TRAP_MEMORY, 0);
   *b = (Block){.size = n, .serial = ++serial, .state = LIVE, .by = __builtin_return_address(0)};
   link_in(b, &live);
@@ -227,26 +277,32 @@ void huz_free(void *p, int64_t n) {
     check_dead(old);
     dead_bytes -= old->size;
     link_out(old);
-    free(old);
+    debug_free(old);
   }
 }
 
 int huz_rt_leaks(void) {
   for (Block *b = dead.next; b != &dead; b = b->next) check_dead(b);
   int64_t n = 0, bytes = 0;
-  char m[256];
   for (Block *b = live.next; b != &live; b = b->next) {
     if (memcmp((char *)(b + 1) + b->size, &GUARD, 8)) broken("write behind the end", b, b->size);
-    if (n++ < 5)
-      write_all(2, m,
-                snprintf(m, sizeof m, "huz-debug: never freed: block %lld of %lld bytes, code near %p\n",
-                         (long long)b->serial, (long long)b->size, b->by));
     bytes += b->size;
+    if (n++ >= 5) continue;
+    Line l = {.n = 0};
+    add_word(&l, "huz-debug: never freed: ");
+    add_block(&l, b);
+    add_word(&l, "\n");
+    write_all(2, l.s, l.n);
   }
-  if (n)
-    write_all(2, m,
-              snprintf(m, sizeof m, "huz-debug: %lld blocks (%lld bytes) were never freed\n", (long long)n,
-                       (long long)bytes));
+  if (n) {
+    Line l = {.n = 0};
+    add_word(&l, "huz-debug: ");
+    add_number(&l, n);
+    add_word(&l, " blocks (");
+    add_number(&l, bytes);
+    add_word(&l, " bytes) were never freed\n");
+    write_all(2, l.s, l.n);
+  }
   return n ? 99 : 0;
 }
 #else
@@ -298,8 +354,8 @@ static void *big_alloc(int64_t n, bool zero) {
   const int64_t exact = n < 1ll << 46 ? (n + HEAD + 16383) & ~16383ll : 1ll << 62;
   for (int64_t range = 1ll << (20 + 6 * c);; range = exact) {
     if (range < exact) range = exact;
-    b = mmap(NULL, (size_t)range, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-    if (b != MAP_FAILED) {
+    b = sys_pages((size_t)range);
+    if (b) {
       b->room = range - HEAD;
       b->used = 0;
       return (char *)b + HEAD;
@@ -315,11 +371,11 @@ static void big_free(void *p, int64_t n) {
     for (int c = 0; c < 4; c++)
       for (Big *x; (x = free_big[c]);) {
         free_big[c] = x->next;
-        munmap(x, (size_t)x->room + HEAD);
+        sys_unpages(x, (size_t)x->room + HEAD);
       }
     kept = 0;
     if (b->used > KEEP) {
-      munmap(b, (size_t)b->room + HEAD);
+      sys_unpages(b, (size_t)b->room + HEAD);
       return;
     }
   }
@@ -332,8 +388,8 @@ static void big_free(void *p, int64_t n) {
 
 static __attribute__((noinline)) void *fresh(size_t bytes) {
   if (UNLIKELY((size_t)(huz_ctx.bump_end - huz_ctx.bump) < bytes + 48)) {
-    char *p = mmap(NULL, chunk_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-    if (p == MAP_FAILED) huz_trap(TRAP_MEMORY, 0);
+    char *p = sys_pages(chunk_size);
+    if (!p) huz_trap(TRAP_MEMORY, 0);
     huz_ctx.bump = p;
     huz_ctx.bump_end = p + chunk_size;
     if (chunk_size < (64u << 20)) chunk_size *= 2;
@@ -581,7 +637,7 @@ static HuzPN slurp(int fd, int64_t hint) {
       b = g.p;
       cap = g.n;
     }
-    ssize_t k = read(fd, b + len, (size_t)(cap - len));
+    int64_t k = sys_read(fd, b + len, cap - len);
     if (k < 0) {
       huz_free(b, cap);
       return (HuzPN){NULL, 0};
@@ -607,11 +663,11 @@ HuzPN huz_read_file(const char *p, int64_t n) {
   huz_outside = 1;
   char path[4096];
   if (!c_path(path, sizeof path, p, n)) return (HuzPN){NULL, 0};
-  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  int64_t size;
+  int fd = sys_open(path, &size);
   if (fd < 0) return (HuzPN){NULL, 0};
-  struct stat st;
-  HuzPN r = fstat(fd, &st) == 0 && !S_ISDIR(st.st_mode) ? slurp(fd, st.st_size) : (HuzPN){NULL, 0};
-  close(fd);
+  HuzPN r = slurp(fd, size);
+  sys_close(fd);
   return r;
 }
 
@@ -619,18 +675,18 @@ int64_t huz_write_file(const char *p, int64_t n, const char *d, int64_t m) {
   huz_outside = 1;
   char path[4096];
   if (!c_path(path, sizeof path, p, n)) return 0;
-  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+  int fd = sys_create(path);
   if (fd < 0) return 0;
   while (m > 0) {
-    ssize_t k = write(fd, d, (size_t)m);
+    int64_t k = sys_write(fd, d, m);
     if (k <= 0) {
-      close(fd);
+      sys_close(fd);
       return 0;
     }
     d += k;
     m -= k;
   }
-  return close(fd) == 0;
+  return sys_close(fd);
 }
 
 HuzPN huz_read_in(void) {
@@ -652,18 +708,12 @@ HuzPN huz_arg(int64_t i) {
 
 int64_t huz_clock_ns(void) {
   huz_outside = 1;
-#ifdef __APPLE__
-  return (int64_t)clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-#else
-  struct timespec t;
-  clock_gettime(CLOCK_MONOTONIC, &t);
-  return t.tv_sec * 1000000000ll + t.tv_nsec;
-#endif
+  return sys_clock();
 }
 
 void huz_exit(int64_t code) {
   huz_rt_flush();
-  _exit((int)code);
+  sys_exit((int)code);
 }
 
 double huz_sin(double x) { return sin(x); }
@@ -1034,15 +1084,10 @@ void huz_sort_str(void *list, int64_t n) {
 
 // ---------------------------------------------------------------- start
 void huz_rt_init(int argc, char **argv, const char *files) {
-  static char alt[32768];
   g_argc = argc;
   g_argv = argv;
   huz_ctx.files = files;
-  stack_t ss = {.ss_sp = alt, .ss_size = sizeof alt};
-  sigaltstack(&ss, NULL);
-  struct sigaction sa = {.sa_sigaction = on_fault, .sa_flags = SA_SIGINFO | SA_ONSTACK};
-  sigaction(SIGSEGV, &sa, NULL);
-  sigaction(SIGBUS, &sa, NULL);
+  sys_on_fault(on_fault);
 }
 
 #ifdef HUZ_LLVM_MAIN // programs built with -O link this file and provide huz_main and huz_files

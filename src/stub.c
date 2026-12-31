@@ -38,5 +38,8 @@ int main(int argc, char **argv) {
   void (*enter)(const void *, HuzCtx *) = (void (*)(const void *, HuzCtx *))(uintptr_t)(base + im->enter);
   enter(base + im->entry, &huz_ctx);
   huz_rt_flush();
+#ifdef HUZ_RT_DEBUG
+  return huz_rt_leaks();
+#endif
   return 0;
 }
