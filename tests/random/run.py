@@ -36,7 +36,7 @@ def sh(cmd, folder, more=None, timeout=60, cpu=20, output=20):
     """Exit code, output, errors. A program that has gone mad is stopped before it hurts the machine:
     cpu: seconds of processor time, output: megabytes."""
     env = dict(os.environ, HUZ_CACHE="", **(more or {}))
-    limits = f'ulimit -t {cpu} -f {output * 2048}; exec "$0" "$@"'
+    limits = f'ulimit -t {cpu}; ulimit -f {output * 2048}; exec "$0" "$@"'
     with tempfile.TemporaryFile() as o, tempfile.TemporaryFile() as e:
         p = subprocess.Popen(["/bin/sh", "-c", limits, *cmd], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=o, stderr=e)
         end, why = time.time() + timeout, None

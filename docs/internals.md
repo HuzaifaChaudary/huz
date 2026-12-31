@@ -118,6 +118,7 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 
 | name | what it does | where |
 |---|---|---|
+| `small` | LLVM inlines functions that it finds small, but it counts their checks. Functions of a few lines get a hint, so that they are not left as calls where the same function in C would be inlined. | `llvm.c` |
 | `parts` | `for word in text.split(" ")` finds each word when it is its turn, 64 bytes at a time, and makes no list. | `lower.c` |
 | `twice` | A search in a map is not repeated if nothing has changed since: `if k in m: m[k] += 1` searches once. | `glue.c` |
 | `words` | A loop that copies up to 64 bytes becomes a few 8-byte moves. | `lower.c` |

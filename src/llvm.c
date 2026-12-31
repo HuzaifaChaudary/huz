@@ -287,7 +287,8 @@ static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id ==
   X(tiny)    /* a tiny loop that jumps about in memory does four rounds between two tests of its end */  \
   X(place)   /* functions are moved a little so that their loops do not lie in bad places */             \
   X(whole)   /* a loop that writes whole records of four 8-byte fields is not run in vectors of two */   \
-  X(vectors) /* loops over lists run on vectors although they have checks, see llvm_vectors.h */
+  X(vectors) /* loops over lists run on vectors although they have checks, see llvm_vectors.h */         \
+  X(small)   /* LLVM is told to inline small functions, see looks_large() */
 
 enum {
 
@@ -2079,6 +2080,12 @@ static void analyse(Em *e, const IrFunc *f, uint32_t classes[256]) {
   find_slots(e, classes);
 }
 
+// LLVM inlines what it finds small, and it counts the checks. So a function of a few lines may stay a call where the
+// same function in C would not.
+static bool looks_large(const Em *e, const IrFunc *f) {
+  return enabled(e->mod, OPT_small) && f->ncode <= 40 && !(f->flags & (FN_NOINLINE | FN_COLD));
+}
+
 static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, uint32_t levels) {
   const IrFunc *whole = e->mod->m->funcs[fi], *flat = e->mod->flat[fi], *f = flat ? flat : whole;
   uint32_t classes[256];
@@ -2108,9 +2115,9 @@ static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, u
   alias_metadata(e, classes);
 
   put_signature(e, fi, linkage, level);
-  P(level                  ? " alwaysinline"
-    : f->flags & FN_INLINE ? " inlinehint"
-                           : "",
+  P(level                                           ? " alwaysinline"
+    : f->flags & FN_INLINE || looks_large(e, whole) ? " inlinehint"
+                                                    : "",
     f->flags & FN_NOINLINE ? " noinline" : "", f->flags & FN_COLD ? " cold" : "", " #0 {\ne:\n");
   e->next = f->nparams;
   e->epoch = 1;
