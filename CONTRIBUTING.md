@@ -71,7 +71,7 @@ makes, `exe_*.h` and `link_*.h` for the format of executables, `a64.c` and `x64.
 If a test fails on a system that you do not have:
 
 - **Linux** runs in a virtual machine on a Mac, with [Lima](https://lima-vm.io) for example. Intel code then runs through
-  Rosetta, slower but right.
+  Rosetta, slower but right. Only `exit_stack` fails there now and then, as C programs do that run out of stack.
 - **Intel processors:** a Mac with Apple silicon runs that code, too:
 
   ```sh

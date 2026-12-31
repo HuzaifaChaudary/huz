@@ -2253,6 +2253,15 @@ static bool worth_copying(const IrFunc *f, bool near) {
   return f->ncode <= (f->flags & FN_INLINE ? 200 : near ? 24 : 10);
 }
 
+// On ARM servers the instructions of the very processor are used, but in the order that suits most of them. LLVM's order
+// for the Neoverse N2 made nbody 24% and dijkstra 22% slower (clang 18), and none of 21 programs more than 3% faster.
+// Clang ignores -mtune for code that is LLVM's already.
+#if defined __linux__ && defined __aarch64__
+#define TUNING " \"tune-cpu\"=\"generic\""
+#else
+#define TUNING ""
+#endif
+
 static void emit_module(Em *e) {
   const Mod *mod = e->mod;
   const IrModule *m = mod->m;
@@ -2301,7 +2310,7 @@ static void emit_module(Em *e) {
   }
   size_t n = (size_t)(e->md.p - e->md.base);
   room(&e->t, 256 + sizeof MD_FIXED + n);
-  P("attributes #0 = { nounwind }\nattributes #1 = { cold noinline noreturn nounwind }\n");
+  P("attributes #0 = { nounwind" TUNING " }\nattributes #1 = { cold noinline noreturn nounwind }\n");
   P(MD_FIXED);
   put(&e->t, e->md.base, n);
 }
@@ -2877,14 +2886,24 @@ static void make_names(Mod *mod) {
 // A function that calls itself spends much of its time on calls. Inlining copies of it into itself saves
 // most of them, and if the function is pure LLVM also finds the calls that compute the same thing.
 // Returns the number of levels that fit the budget; tail calls become loops anyway.
+// x86-64 has half as many registers. There, a copy in a loop costs more than its call: what both loops need no longer
+// fits. (queens on an AMD EPYC 7763: 184 ms without copies, 204 ms with them. On an Apple M5 they save 2%.)
+#ifdef __x86_64__
+#define COPIES_IN_LOOPS false
+#else
+#define COPIES_IN_LOOPS true
+#endif
+
 static uint32_t recursion_levels(const IrFunc *f, uint32_t fi) {
   enum { BUDGET = 170, MOST = 3 };
 
-  uint32_t calls = 0, tail = 0, levels = 0;
+  uint32_t calls = 0, tail = 0, levels = 0, loops = 0;
   if (f->flags & (FN_NOINLINE | FN_COLD) || f->ncode > BUDGET / 2) return 0;
   for (uint32_t i = 0; i < f->ncode; i++) {
     const Ins *n = &f->code[i], *r = n + 1;
+    loops += n->op == IR_LOOP, loops -= n->op == IR_ENDLOOP;
     if (n->op != IR_CALL || n->a != fi) continue;
+    if (loops && !COPIES_IN_LOOPS) return 0;
     calls++;
     tail += i + 1 < f->ncode && r->op == IR_RET && r->c == n->c >> 16 &&
             !memcmp(&f->extra[r->b], &f->extra[n->b + (n->c & 0xffff)], r->c * 4);
