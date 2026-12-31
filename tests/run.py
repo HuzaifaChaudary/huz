@@ -210,6 +210,7 @@ def main():
     if os.name == "nt" and not o.compiler.endswith(".exe"):
         o.compiler += ".exe"
     o.compiler = os.path.abspath(o.compiler)
+    os.environ["HUZ_LLVM_VERIFY"] = "1"  # LLVM checks what it gets, and huz may not fall back to the slower way to call clang
     o.ending = ".exe" if o.compiler.endswith(".exe") else ""  # of executables
     if o.memory:
         o.memory = os.path.abspath(o.memory + (".exe" if os.name == "nt" and not o.memory.endswith(".exe") else ""))

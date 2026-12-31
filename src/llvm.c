@@ -2378,8 +2378,8 @@ static void bytes_add(Bytes *b, const void *p, size_t n) {
 typedef struct {
   char clang[PATH_MAX], sdk[PATH_MAX];
   char triple[64], layout[256];
-  char flags[4096]; // machine flags for clang -cc1, one per line
-  char old[8];      // "old": see Mod.old
+  char flags[16 << 10]; // machine flags for clang -cc1, one per line. For x86-64 clang names 130 features and more
+  char old[8];          // "old": see Mod.old
 } Tools;
 
 static const char *trim(Bytes *b) { // as a string without the final newline
@@ -2723,8 +2723,8 @@ typedef struct {
 typedef struct {
   const Tools *tools;
   const LlvmOptions *opt;
-  char *argv[256], flags[4096], level[4];
-  uint8_t how[HASH]; // hash of clang and its flags
+  char **argv, *flags, level[4]; // the command; it points into flags
+  uint8_t how[HASH];             // hash of clang and its flags
   Cache cache;
   Mod mod;
   Job *job;
@@ -2735,8 +2735,8 @@ typedef struct {
 // clang -cc1 is the compiler behind the driver; calling it directly saves the driver's own time.
 static void set_command(Pool *p) {
   const Tools *t = p->tools;
-  int n = 0;
-  p->argv[n++] = (char *)t->clang;
+  size_t n = 0, lines = 0;
+  for (const char *c = t->flags; *c; c++) lines += *c == '\n';
   static const char *const FIXED[] = {
       "-cc1",
       "-emit-obj",
@@ -2771,32 +2771,40 @@ static void set_command(Pool *p) {
       "-ffunction-sections", // so that the linker can put each function where it wants (link.h)
 #endif
   };
-  for (size_t i = 0; i < sizeof FIXED / sizeof *FIXED; i++) p->argv[n++] = (char *)FIXED[i];
+  enum { COUNT = sizeof FIXED / sizeof *FIXED };
+
+  p->argv = xzalloc((COUNT + lines + 16) * sizeof *p->argv);
+  p->argv[n++] = (char *)t->clang;
+  for (size_t i = 0; i < COUNT; i++) p->argv[n++] = (char *)FIXED[i];
   snprintf(p->level, sizeof p->level, "-O%d", p->opt->opt);
   p->argv[n++] = "-triple", p->argv[n++] = (char *)t->triple, p->argv[n++] = p->level;
   if (p->opt->opt > 1) p->argv[n++] = "-vectorize-loops", p->argv[n++] = "-vectorize-slp";
   if (!getenv("HUZ_LLVM_VERIFY")) p->argv[n++] = "-disable-llvm-verifier";
+  p->flags = xrealloc(NULL, sizeof t->flags);
   strcpy(p->flags, t->flags);
-  for (char *w = p->flags; *w && n < 255;) { // one in each line
+  for (char *w = p->flags; *w;) { // one in each line
     char *end = w + strcspn(w, "\n");
     if (end > w) p->argv[n++] = w;
     w = *end ? end + 1 : end;
     *end = 0;
   }
-  p->argv[n] = NULL;
 
   uint64_t state[3];
   os_file_state(t->clang, state);
   Sha c;
   sha_start(&c);
   sha_add(&c, state, 16);
-  for (int i = 0; i < n; i++) sha_add(&c, p->argv[i], strlen(p->argv[i]) + 1);
+  for (size_t i = 0; i < n; i++) sha_add(&c, p->argv[i], strlen(p->argv[i]) + 1);
   sha_end(&c, p->how);
 }
 
 static bool compile_text(const Pool *p, const char *text, size_t n, Bytes *obj, Bytes *msg) {
   if (os_run(p->argv, text, n, obj, msg) && obj->n) return true;
-  // Perhaps this clang wants other -cc1 flags: the driver's interface is the stable one.
+  // Perhaps this clang wants other -cc1 flags: the driver's interface is the stable one. But it takes twice as long and
+  // knows less about huz's code, so the tests do not accept it.
+  if (getenv("HUZ_LLVM_VERIFY")) return false;
+  if (p->opt->verbose)
+    fprintf(stderr, "huz: clang -cc1 failed: %.*s\n", msg->n > 200 ? 200 : (int)msg->n, (char *)msg->p);
   char mcpu[128];
   snprintf(mcpu, sizeof mcpu, CPU_FLAG "%s", p->opt->cpu ? p->opt->cpu : "native");
   bool whole = strstr(p->tools->flags, WHOLE);
@@ -3198,7 +3206,7 @@ static void pool_free(Pool *p) {
   Mod *m = &p->mod;
   for (uint32_t k = 0; p->job && k < m->nparts; k++)
     em_free(&p->job[k].em), free(p->job[k].obj.p), free(p->job[k].msg.p);
-  free(p->job), free(p->rank), free((void *)p->tools);
+  free(p->job), free(p->rank), free(p->argv), free(p->flags), free((void *)p->tools);
   for (uint32_t i = 0; m->flat && i < m->m->nfuncs; i++) free_copy(m->flat[i]);
   free(m->flat), free(m->plain), free(m->ordered);
   free(m->order), free(m->name), free(m->name_arena), free(m->symbol), free(m->symbol_arena), free(m->line),
