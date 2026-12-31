@@ -124,7 +124,7 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 | `words` | A loop that copies up to 64 bytes becomes a few 8-byte moves. | `lower.c` |
 | `merge` | A function that only computes may be called once where the program calls it twice with the same arguments. Its checks do not prevent that: they would stop the program both times. | `llvm.c` |
 | `order` | `f(n - 2) + f(n - 1)` calls `f(n - 1)` first, so that `merge` works however the sum is written. | `llvm.c` |
-| `unroll` | A recursive function contains a few copies of itself, so it calls less often. | `llvm.c` |
+| `unroll` | A recursive function contains a few copies of itself, so it calls less often. On x86-64, which has fewer registers, not if it calls itself in a loop. | `llvm.c` |
 
 **Better machine code**
 

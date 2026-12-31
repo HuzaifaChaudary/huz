@@ -2,10 +2,11 @@
 
 **The world's fastest programming language? We raced it to find out.**
 
-huz reads like Python and beat C in 14 of 21 races. Eight programs that take Python 27 seconds take huz half a second.
-It also catches mistakes that C and Python let through, in 3 milliseconds, which makes it a good fit for AI agents.
+huz reads like Python and beat C in 14 of 21 races; the other seven were level. Eight programs that take Python 27 seconds
+take huz half a second. It also catches mistakes that C and Python let through, in 3 milliseconds, which makes it a good
+fit for AI agents.
 
-![A short film: huz, C and Python race through eight programs. huz needs 0.5 seconds, C 0.8 and Python 26.7. In 21 races against C, huz wins 14, five are level and C wins two.](docs/images/huz.gif)
+![A short film: huz, C and Python race through eight programs. huz needs 0.5 seconds, C 0.8 and Python 27.3. In 21 races against C, huz wins 14 and seven are level.](docs/images/huz.gif)
 
 *20 seconds, [with sound](docs/images/huz.mp4). The race is true to scale, and [the numbers](benchmarks/README.md) can be repeated.*
 
@@ -31,7 +32,7 @@ test "blank text has no words"
 
 | | huz | C | Python |
 |---|---:|---:|---:|
-| [eight programs](benchmarks/README.md) that exist in all three, total time | 0.5 s | 0.8 s | 26.7 s |
+| [eight programs](benchmarks/README.md) that exist in all three, total time | 0.5 s | 0.8 s | 27.3 s |
 | [search in 10 MB of documents](examples/ai_search) for an AI app | 20 ms | 20 ms | 191 ms |
 | lines of code for that search | 93 | 182 | 50 |
 | from a changed file to [the result of its tests](docs/ai-agents.md#what-comes-back) | 3 ms | 37 ms | 53 ms |
@@ -39,7 +40,8 @@ test "blank text has no words"
 | libraries | none yet | very many | very many |
 | runs on | [five systems](#where-it-runs) | everything | everything |
 
-Of 21 programs in huz and C, huz is faster in 14 and level in 7. Measured on an Apple M5.
+Measured on an Apple M5, where huz is faster than C in 14 of 21 programs and level in 7. On
+[Linux, Windows and an older Mac](benchmarks/README.md#on-other-systems) it is faster in 12 to 16 and slower in 1 or 2.
 
 ## For AI agents
 

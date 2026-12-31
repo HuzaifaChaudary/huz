@@ -37,6 +37,26 @@ Against C: faster in 14, level in 7, slower in 0 of 21 programs.
 Against Python: faster in 8, level in 0, slower in 0 of 8 programs.
 <!-- end -->
 
+## On other systems
+
+The same programs on the machines that GitHub rents out. "On average" is the geometric mean over all programs.
+
+| machine | huz against C: faster, level, slower | on average | huz against Python, on average |
+|---|---:|---:|---:|
+| Apple M5, macOS (the table above) | 14, 7, 0 | 1.71× | 31× |
+| Apple M1, macOS | 16, 4, 1 | 1.65× | 31× |
+| AMD EPYC 9V45, Linux | 14, 6, 1 | 1.65× | 46× |
+| Intel Xeon (family 6, model 207), Windows | 13, 6, 2 | 1.60× | 41× |
+| Neoverse N2 (ARM), Linux | 12, 7, 2 | 1.33× | 30× |
+
+C was faster in `unionfind` on three of them (by 11 to 22%), and once each in `base64` (25%, Windows), `nbody` (11%, ARM)
+and `dijkstra` (7%, AMD). These are virtual machines that others use at the same time, and GitHub does not always give the
+same model: in other runs one or two programs changed sides. Anyone can repeat it with
+[this workflow](../.github/workflows/benchmarks.yml).
+
+The version of clang matters for both languages. On ARM Linux in a virtual machine on the M5, `nbody` took 117 ms with
+clang 18 and 102 ms with clang 20.
+
 ## How to read this
 
 These are small programs on one machine. They show what the compilers do with certain loops, not how large
