@@ -77,7 +77,11 @@ static int sys_create(const char *path) {
 __attribute__((unused)) static void *sys_pages(size_t n) {
   int64_t p =
       kernel(__NR_mmap, 0, (int64_t)n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-  return p < 0 && p > -4096 ? NULL : (void *)p;
+  if (p < 0 && p > -4096) return NULL;
+  // Pages of 2 MB instead of 4 KB: the processor finds them without a detour, and there are fewer to ask for. Most
+  // systems give them only to programs that want them. Whether it works out does not matter.
+  if (n >= 4 << 20) kernel(__NR_madvise, p, (int64_t)n, MADV_HUGEPAGE, 0, 0, 0);
+  return (void *)p;
 }
 
 __attribute__((unused)) static inline bool sys_commit(void *p, size_t n) { return (void)p, (void)n, true; }
