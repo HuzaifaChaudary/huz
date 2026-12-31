@@ -510,9 +510,8 @@ static void deep_trap(void) {
 static u32 crooked;
 
 // These stand in for functions of the runtime
-static double check_stack(double x) {
-  crooked += (uintptr_t)__builtin_frame_address(0) % 16 != 0;
-  return x + 1;
+static void check_stack(double x) {
+  crooked += (uintptr_t)__builtin_frame_address(0) % 16 != 0 || x != 4.0;
 }
 
 static void (*real_trap)(i64, i64);
@@ -522,7 +521,7 @@ static void check_trap(i64 kind, i64 line) {
   real_trap(kind, line);
 }
 
-// f(n, x) = the sum of `live` products of n that are kept over a call
+// f(n, x) = the sum of `live` products of n that are kept over a call, and x
 static void frame_of(B *b, u32 live, bool deep) {
   b_init(b, "frame");
   u32 n = param(b, T_I64), x = param(b, T_F64), sum = reg(b, T_I64), *v = malloc(live * sizeof *v);
@@ -530,7 +529,7 @@ static void frame_of(B *b, u32 live, bool deep) {
   if (deep) // never comes back
     call(b, IR_CALL, 0, (u32[]){op2i(b, IR_ADDW, T_I64, n, 1), x}, 2, (u32[]){sum, x}, 2);
   else
-    call(b, IR_RT, RT_cos, &x, 1, &x, 1);
+    call(b, IR_RT, RT_out_f64, &x, 1, NULL, 0);
   put(b, deep ? IR_MOV : IR_ICONST, T_I64, sum, deep ? sum : 0, 0, 0);
   for (u32 k = 0; k < live; k++) put(b, IR_ADDW, T_I64, sum, sum, v[k], 0);
   ret(b, (u32[]){sum, x}, 2);
@@ -538,8 +537,8 @@ static void frame_of(B *b, u32 live, bool deep) {
 }
 
 static void aligned(void) { // C wants a multiple of 16
-  void *cosine = huz_ctx.fn[RT_cos];
-  huz_ctx.fn[RT_cos] = (void *)check_stack;
+  void *out_f64 = huz_ctx.fn[RT_out_f64];
+  huz_ctx.fn[RT_out_f64] = (void *)check_stack;
   for (u32 conf = 0; conf < 3; conf++)
     for (u32 live = 0; live < 30; live++) {
       B b, w;
@@ -555,14 +554,14 @@ static void aligned(void) { // C wants a multiple of 16
       u64 want = 0;
       for (u32 k = 0; k < live; k++) want += 3 * (k + 2) * 7;
       crooked = 0;
-      CHECK(nat_call(&nat, 1) && nat_out[0] == want && nat_out[1] == of_d(5.0), "frame with %u values", live);
+      CHECK(nat_call(&nat, 1) && nat_out[0] == want && nat_out[1] == of_d(4.0), "frame with %u values", live);
       CHECK(!crooked, "stack of a call with %u values is not aligned", live);
       nat_free(&nat);
       b_free(&b);
       b_free(&w);
     }
   native_test_regs[0] = native_test_regs[1] = ~0u;
-  huz_ctx.fn[RT_cos] = cosine;
+  huz_ctx.fn[RT_out_f64] = out_f64;
   real_trap = (void (*)(i64, i64))huz_ctx.fn[RT_trap];
   huz_ctx.fn[RT_trap] = (void *)check_trap;
   for (u32 live = 0; live < 20; live++) { // a function without calls, but it may trap
