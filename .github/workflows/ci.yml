@@ -60,9 +60,14 @@ jobs:
       - run: python tests/run.py --backend llvm
       - run: mingw32-make -j4 CC="clang -target x86_64-w64-windows-gnu" debug
       - run: python tests/run.py --memory build/debug/huz.exe
+      - run: python tests/math/accuracy.py --count 3000
 
-  fuzz:
-    runs-on: macos-15
+  fuzz: # one system for each kind of processor
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.system }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

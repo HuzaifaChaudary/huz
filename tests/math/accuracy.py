@@ -18,6 +18,7 @@ from fractions import Fraction
 import exact as X
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+EXE = ".exe" if os.name == "nt" else ""
 LIMIT = {"sin": 0.52, "cos": 0.52, "tan": 0.52, "exp": 0.52, "log": 0.52, "pow": 0.56, "atan2": 0.56, "fmod": 0}
 HUGE = 1.7976931348623157e308
 
@@ -143,13 +144,13 @@ def evaluate(program, tasks):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("functions", nargs="*", default=list(WHAT))
-    p.add_argument("--compiler", default=os.path.join(HERE, "..", "..", "build", "huz"))
+    p.add_argument("--compiler", default=os.path.join(HERE, "..", "..", "build", "huz" + EXE))
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--count", type=int, default=60000, help="how many values for each function")
     a = p.parse_args()
     failed = False
     with tempfile.TemporaryDirectory() as folder:
-        programs = [os.path.join(folder, n) for n in ("instant", "optimised")]
+        programs = [os.path.join(folder, n) for n in ("instant" + EXE, "optimised" + EXE)]
         source = os.path.join(HERE, "eval.huz")
         subprocess.run([a.compiler, "build", source, "-o", programs[0]], check=True)
         subprocess.run([a.compiler, "build", "-O", source, "-o", programs[1]], check=True)
