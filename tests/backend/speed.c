@@ -1,4 +1,4 @@
-// speed.c - how long a64_compile takes per IR instruction, and how much code it makes.
+// speed.c - how long native_compile takes per IR instruction, and how much code it makes.
 //   speed            on built-in functions shaped like the output of the front end
 //   speed FILE       on functions captured from the front end (6 counts, then the arrays, per function)
 #include "ir_test.h"
@@ -119,15 +119,15 @@ int main(int argc, char **argv) {
   u64 ins = 0, code = 0;
   for (u32 i = 0; i < nf; i++) ins += fs[i].ncode;
   // Whole passes over all functions; the fastest one counts, the first warms the tables up
-  A64Buf buf = {0};
-  A64Fn fn;
+  CodeBuf buf = {0};
+  CodeFn fn;
   double best = 1e30, sum = 0;
   u32 passes = argc > 2 ? (u32)atoi(argv[2]) : 2000, reps = (u32)(20000 / ins) + 1;
   for (u32 p = 0; p < passes; p++) {
     buf.len = buf.nrel = 0;
     u64 t = now();
     for (u32 r = 0; r < reps; r++)
-      for (u32 i = 0; i < nf; i++) a64_compile(&buf, &fs[i], 0, &fn);
+      for (u32 i = 0; i < nf; i++) native_compile(&buf, &fs[i], 0, &fn);
     double ns = (double)(now() - t) / (double)(ins * reps);
     code = buf.len / reps;
     if (p) sum += ns;
@@ -136,6 +136,6 @@ int main(int argc, char **argv) {
   printf("speed    %u functions, %llu IR instructions, %.2f machine instructions each: %.2f ns per IR instruction "
          "(mean %.2f)\n",
          nf, ins, (double)code / 4 / (double)ins, best, sum / (passes - 1));
-  a64_buf_free(&buf);
+  native_buf_free(&buf);
   return 0;
 }

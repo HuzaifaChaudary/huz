@@ -11,7 +11,7 @@
 
 extern char **environ;
 static u64 in_buf[64], nat_out[64];
-extern u32 a64_test_inline;
+extern u32 native_test_inline;
 
 // Run the last function of the module on both sides with these arguments
 static void both(const char *what, IrFunc **fs, u32 nf, const u64 *args) {
@@ -23,9 +23,9 @@ static void both(const char *what, IrFunc **fs, u32 nf, const u64 *args) {
   all[nf] = &w.f;
   for (int mode = 0; mode < 3; mode++)
     for (int few = 0; few < 2; few++) {
-      a64_test_mode = mode;
-      a64_test_regs[0] = few ? 0x00180007u : ~0u;
-      a64_test_regs[1] = few ? 0x00000303u : ~0u;
+      native_test_mode = mode;
+      native_test_regs[0] = few ? 0x00180007u : ~0u;
+      native_test_regs[1] = few ? 0x00000303u : ~0u;
       Nat nat;
       nat_make(&nat, all, nf + 1, 1 + (u32)few, NULL, 0);
       nat_load(&nat);
@@ -44,8 +44,8 @@ static void both(const char *what, IrFunc **fs, u32 nf, const u64 *args) {
             huz_test_message, nat_out[0]);
       nat_free(&nat);
     }
-  a64_test_mode = 0;
-  a64_test_regs[0] = a64_test_regs[1] = ~0u;
+  native_test_mode = 0;
+  native_test_regs[0] = native_test_regs[1] = ~0u;
   b_free(&w);
 }
 
@@ -427,8 +427,8 @@ static void unused(B *b) {
 
 static void recursion(void) {
   for (int round = 0; round < 3; round++) {
-    a64_callee = round ? offer : NULL;
-    a64_test_inline = round == 2 ? 1000 : 0;
+    native_callee = round ? offer : NULL;
+    native_test_inline = round == 2 ? 1000 : 0;
     B b[3];
     IrFunc *fs[3];
 #define RUN(what, n, ...)                            \
@@ -463,8 +463,8 @@ static void recursion(void) {
     parity(&b[2], 1, 0, 20);
     RUN("even and odd", 3, 101);
   }
-  a64_callee = NULL;
-  a64_test_inline = 0;
+  native_callee = NULL;
+  native_test_inline = 0;
 }
 
 // ---------------------------------------------------------------- traps out of deep calls

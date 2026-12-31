@@ -1,6 +1,6 @@
 // lex.c - arenas, names, errors and the lexer.
 #include "front.h"
-#include <arm_neon.h>
+#include "simd.h"
 #include <stdarg.h>
 #include <sys/mman.h>
 
@@ -158,7 +158,7 @@ static inline u32 ident_len(const char *p) {
     uint8x16_t ok = vcltq_u8(vsubq_u8(lower, vdupq_n_u8('a')), vdupq_n_u8(26));
     ok = vorrq_u8(ok, vcltq_u8(vsubq_u8(v, vdupq_n_u8('0')), vdupq_n_u8(10)));
     ok = vorrq_u8(ok, vceqq_u8(v, vdupq_n_u8('_')));
-    u64 bad = ~vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(ok), 4)), 0);
+    u64 bad = ~nibbles(ok);
     if (bad) return n + ((u32)__builtin_ctzll(bad) >> 2);
     n += 16;
   }

@@ -3,7 +3,7 @@
 // A line that starts at the left edge starts a new declaration. That makes splitting a file a
 // matter of finding line starts, and every declaration can then be handled on its own.
 #include "lower.h"
-#include <arm_neon.h>
+#include "simd.h"
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -339,7 +339,7 @@ static const char *next_use(const char *p, const char *end) { // the next line t
   for (; p < end; p += 16) {
     uint8x16_t a = vceqq_u8(vld1q_u8((const u8 *)p), vdupq_n_u8('\n')),
                b = vceqq_u8(vld1q_u8((const u8 *)p + 1), vdupq_n_u8('u'));
-    u64 m = vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(vandq_u8(a, b)), 4)), 0);
+    u64 m = nibbles(vandq_u8(a, b));
     for (; m; m &= ~(15ull << (__builtin_ctzll(m) & 60))) { // 4 bits for each byte
       const char *q = p + (__builtin_ctzll(m) >> 2) + 1;
       if (!memcmp(q, "use ", 4)) return q;
@@ -447,13 +447,8 @@ static void split(Module *m) {
   Split s = {m, NULL};
   u32 line = 1, n = m->len, i = 0;
   line_start(&s, 0, 1);
-  const uint8x16_t nl = vdupq_n_u8('\n'), w = {1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128};
   for (; i < n; i += 64) { // one bit per byte: is it a line end?
-    const u8 *p = (const u8 *)m->src + i;
-    uint8x16_t a = vandq_u8(vceqq_u8(vld1q_u8(p), nl), w), b = vandq_u8(vceqq_u8(vld1q_u8(p + 16), nl), w);
-    uint8x16_t c = vandq_u8(vceqq_u8(vld1q_u8(p + 32), nl), w), d = vandq_u8(vceqq_u8(vld1q_u8(p + 48), nl), w);
-    uint8x16_t t = vpaddq_u8(vpaddq_u8(a, b), vpaddq_u8(c, d));
-    u64 bits = vgetq_lane_u64(vreinterpretq_u64_u8(vpaddq_u8(t, t)), 0);
+    u64 bits = equal64((const u8 *)m->src + i, '\n');
     while (bits) {
       u32 at = i + (u32)__builtin_ctzll(bits) + 1;
       bits &= bits - 1;

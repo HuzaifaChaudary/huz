@@ -21,9 +21,9 @@ static void run_mem(B *f, const u64 *rows, u32 n, void *mem, size_t memsize) {
   u8 *before = mem ? malloc(memsize) : NULL, *after = mem ? malloc(memsize) : NULL;
   if (mem) memcpy(before, mem, memsize);
   for (u32 k = 0; k < sizeof CONF / sizeof *CONF; k++) {
-    a64_test_regs[0] = CONF[k].regs[0];
-    a64_test_regs[1] = CONF[k].regs[1];
-    a64_test_mode = CONF[k].mode;
+    native_test_regs[0] = CONF[k].regs[0];
+    native_test_regs[1] = CONF[k].regs[1];
+    native_test_mode = CONF[k].mode;
     Nat nat;
     nat_make(&nat, fs, 2, 1, NULL, 0);
     nat_load(&nat);
@@ -57,8 +57,8 @@ static void run_mem(B *f, const u64 *rows, u32 n, void *mem, size_t memsize) {
     nat_free(&nat);
   }
   if (mem) memcpy(mem, before, memsize);
-  a64_test_regs[0] = a64_test_regs[1] = ~0u;
-  a64_test_mode = 0;
+  native_test_regs[0] = native_test_regs[1] = ~0u;
+  native_test_mode = 0;
   free(before);
   free(after);
   b_free(&w);

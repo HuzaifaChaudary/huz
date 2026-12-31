@@ -57,6 +57,12 @@ static inline int64_t first_digits(char *p, uint64_t v) { // 1 to 8 of them
   return 8 - (z >> 3);
 }
 
+#ifdef __x86_64__
+static inline uint8x16_t digits16(uint64_t v) { // the 16 digits of v < 10^16 as numbers
+  uint64_t high = v / TEN[8];
+  return (uint8x16_t)(uint64x2_t){digits8(high), digits8(v - high * TEN[8])};
+}
+#else
 // The 16 digits of v < 10^16 as numbers: the same steps with twice as many digits in a vector. A quotient is the
 // upper half of twice a product (sqdmulh), and x * 2^16 + q * (1 - 100 * 2^16) puts it in front of the rest.
 static inline uint8x16_t digits16(uint64_t v) {
@@ -68,6 +74,7 @@ static inline uint8x16_t digits16(uint64_t v) {
       vreinterpretq_s16_s32(vmlaq_n_s32(vshlq_n_s32(four, 16), vqdmulhq_n_s32(four, 21474837), -6553599)); // / 100
   return vreinterpretq_u8_s16(vmlaq_n_s16(vshlq_n_s16(two, 8), vqdmulhq_n_s16(two, 3277), -2559));         // / 10
 }
+#endif
 
 int64_t huz_fmt_uint(char *p, uint64_t v) {
   if (v < TEN[8]) return first_digits(p, v);
@@ -146,7 +153,7 @@ static inline char *put_float(char *p, uint64_t m, uint64_t last, int e) {
   bool less = m < TEN[15]; // then all digits stand one place further back
   int x = e + 16 - less;   // the first digit stands for 10^x
   uint8x16_t digit = digits16(m);
-  uint64_t set = vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(vtstq_u8(digit, digit)), 4)), 0);
+  uint64_t set = nibbles(vtstq_u8(digit, digit));
   int zeros = last ? 0 : 1 + (int)(__builtin_clzll(set) >> 2);
   uint8x16x2_t from = {
       {vorrq_u8(digit, vdupq_n_u8('0')), vcombine_u8(vcreate_u8(0x2e2e30303030u + last), vdup_n_u8(0))}};
@@ -452,9 +459,7 @@ __attribute__((no_sanitize("address"))) HuzII huz_parse_f64(const char *text, in
   uint8x16_t a = veorq_u8(vld1q_u8((const uint8_t *)p), vdupq_n_u8('0'));
   uint8x8_t b = veor_u8(vld1_u8((const uint8_t *)p + 16), vdup_n_u8('0'));
   // 4 bits for each of the first 16 characters: is it a digit, is it a point? And 8 bits for each of the others.
-#define NIBBLES(x) vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(x), 4)), 0)
-  uint64_t points = NIBBLES(vceqq_u8(a, vdupq_n_u8('.' ^ '0'))), odd = ~(NIBBLES(vcleq_u8(a, vdupq_n_u8(9))) | points);
-#undef NIBBLES
+  uint64_t points = nibbles(vceqq_u8(a, vdupq_n_u8('.' ^ '0'))), odd = ~(nibbles(vcleq_u8(a, vdupq_n_u8(9))) | points);
   uint64_t odd8 = vget_lane_u64(vreinterpret_u64_u8(vcgt_u8(b, vdup_n_u8(9))), 0);
   int64_t end = odd ? __builtin_ctzll(odd) >> 2 : 16 + (odd8 ? __builtin_ctzll(odd8) >> 3 : 8);
   end = end < n ? end : n;

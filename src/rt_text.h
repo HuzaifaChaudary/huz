@@ -198,16 +198,15 @@ int64_t huz_utf8(const char *p, int64_t n) { // 1 if the text is UTF-8
 // at a time with one branch for all of them, where the C library has one for each 16.
 #define DIFFER(i) veorq_u8(LOAD(a + (i)), LOAD(b + (i)))
 #define DIFFER2(i) vorrq_u8(DIFFER(i), DIFFER((i) + 16))
-#define NONE(d) (vmaxvq_u32(vreinterpretq_u32_u8(d)) == 0)
 
 static __attribute__((noinline)) bool same_long(const char *a, const char *b, int64_t n) { // n > 32
   int64_t i = 0;
   for (; i + 128 < n; i += 128)
-    if (!NONE(vorrq_u8(vorrq_u8(DIFFER2(i), DIFFER2(i + 32)), vorrq_u8(DIFFER2(i + 64), DIFFER2(i + 96)))))
+    if (!all_zero(vorrq_u8(vorrq_u8(DIFFER2(i), DIFFER2(i + 32)), vorrq_u8(DIFFER2(i + 64), DIFFER2(i + 96)))))
       return false;
   for (; i + 32 < n; i += 32)
-    if (!NONE(DIFFER2(i))) return false;
-  return NONE(DIFFER2(n - 32));
+    if (!all_zero(DIFFER2(i))) return false;
+  return all_zero(DIFFER2(n - 32));
 }
 
 static inline bool same(const char *a, const char *b, int64_t n) {
@@ -229,7 +228,6 @@ static inline bool same(const char *a, const char *b, int64_t n) {
 
 #undef DIFFER
 #undef DIFFER2
-#undef NONE
 
 // ---------------------------------------------------------------- hexadecimal digits
 static const uint8_t HEX_DIGIT[17] = "0123456789abcdef";

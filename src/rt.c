@@ -1,7 +1,7 @@
 // rt.c - the huz runtime: memory, buffered output, text, sorting and traps.
 #include "rt.h"
 #include "ir.h"
-#include <arm_neon.h>
+#include "simd.h"
 #include <fcntl.h>
 #include <math.h>
 #include <setjmp.h>
@@ -507,12 +507,7 @@ int64_t huz_byte_mask(const char *p, int64_t n, int64_t c) {
     memcpy(tail, p, (size_t)n);
     p = tail;
   }
-  const uint8_t *q = (const uint8_t *)p;
-  const uint8x16_t v = vdupq_n_u8((uint8_t)c), bit = {1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128};
-  uint8x16_t a = vandq_u8(vceqq_u8(vld1q_u8(q), v), bit), b = vandq_u8(vceqq_u8(vld1q_u8(q + 16), v), bit);
-  uint8x16_t d = vandq_u8(vceqq_u8(vld1q_u8(q + 32), v), bit), e = vandq_u8(vceqq_u8(vld1q_u8(q + 48), v), bit);
-  uint8x16_t t = vpaddq_u8(vpaddq_u8(a, b), vpaddq_u8(d, e));
-  uint64_t m = vgetq_lane_u64(vreinterpretq_u64_u8(vpaddq_u8(t, t)), 0);
+  uint64_t m = equal64((const uint8_t *)p, (uint8_t)c);
   return (int64_t)(n < 64 ? m & ((1ull << n) - 1) : m);
 }
 
@@ -557,8 +552,7 @@ int64_t huz_str_find(const char *a, int64_t n, const char *b, int64_t m) {
   int64_t end = n - m, i = 0, vain = 4096; // compared in vain
   for (; i + 15 <= end; i += 16) {
     uint8x16_t e = vandq_u8(vceqq_u8(vld1q_u8(p + i), first), vceqq_u8(vld1q_u8(q + i), last));
-    uint64_t w =
-        vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(e), 4)), 0); // 4 bits for each place
+    uint64_t w = nibbles(e); // 4 bits for each place
     for (; w; w &= ~(15ull << (__builtin_ctzll(w) & 60))) {
       int64_t at = i + (__builtin_ctzll(w) >> 2), k = same_bytes(a + at, b, m);
       if (k == m) return at;

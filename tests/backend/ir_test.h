@@ -19,8 +19,8 @@ typedef int32_t i32;
 typedef int64_t i64;
 typedef __int128 i128;
 
-extern u32 a64_test_regs[2]; // registers a64.c may hand out, by class
-extern int a64_test_mode;
+extern u32 native_test_regs[2]; // registers a64.c may hand out, by class
+extern int native_test_mode;
 uint8_t g_build_id[16]; // the driver's hash of the inputs; 0 = none
 uint32_t g_off;         // see FRONT_SWITCHES in backend.h
 
@@ -737,8 +737,8 @@ out:
 
 // ---------------------------------------------------------------- the same module as machine code
 typedef struct {
-  A64Buf bufs[3];
-  A64Fn *fns;
+  CodeBuf bufs[3];
+  CodeFn *fns;
   NativeImage im;
   NativeCode *code;
 } Nat;
@@ -774,7 +774,7 @@ static void nat_make(Nat *n, IrFunc **funcs, u32 nf, u32 nbufs, const u8 *data, 
   for (u32 i = 0; i < nf; i++) {
     size_t size = 0;
     const IrFunc *f = i % 8 == 1 ? frozen(funcs[i], &size) : funcs[i];
-    a64_compile(&n->bufs[i % nbufs], f, i % nbufs, &n->fns[i]);
+    native_compile(&n->bufs[i % nbufs], f, i % nbufs, &n->fns[i]);
     if (size) munmap((void *)f, size);
   }
   n->im = (NativeImage){.bufs = n->bufs,
@@ -798,7 +798,7 @@ static void nat_load(Nat *n) {
 
 static void nat_free(Nat *n) {
   native_unload(n->code);
-  for (u32 i = 0; i < 3; i++) a64_buf_free(&n->bufs[i]);
+  for (u32 i = 0; i < 3; i++) native_buf_free(&n->bufs[i]);
   free(n->fns);
 }
 

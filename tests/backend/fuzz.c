@@ -3,7 +3,7 @@
 //   fuzz [first seed] [number of seeds]
 #include "ir_test.h"
 
-extern u32 a64_test_inline; // size limit for inlining
+extern u32 native_test_inline; // size limit for inlining
 static IrFunc **funcs_;
 
 static const IrFunc *callee(uint32_t buf, uint32_t fn) {
@@ -942,12 +942,12 @@ static void one(u64 seed, bool dump) {
     if (conf == 2) {
       rg = (u32[]){(u32)rnd(), (u32)rnd()};
     }
-    a64_test_regs[0] = rg[0];
-    a64_test_regs[1] = rg[1];
-    a64_test_mode = conf == 0 ? 0 : (int)below(3);
+    native_test_regs[0] = rg[0];
+    native_test_regs[1] = rg[1];
+    native_test_mode = conf == 0 ? 0 : (int)below(3);
     g_off = conf == 3 && chance(50) ? 1u << OFF_tidy_ : 0;
-    a64_test_inline = 100000;
-    a64_callee = conf == 1 || (conf > 1 && chance(50)) ? callee : NULL;
+    native_test_inline = 100000;
+    native_callee = conf == 1 || (conf > 1 && chance(50)) ? callee : NULL;
     funcs_ = fs;
     Nat nat;
     nat_make(&nat, fs, nf + 1, 1 + below(3), NULL, 0);
@@ -995,7 +995,7 @@ static void one(u64 seed, bool dump) {
         good = good && !strcmp(text, huz_test_message);
       }
       CHECK(good, "seed %llu conf %u regs %x %x mode %d off %x inline %d: want %s, got %s", seed, conf,
-            a64_test_regs[0], a64_test_regs[1], a64_test_mode, g_off, a64_callee != NULL, ok ? "values" : text,
+            native_test_regs[0], native_test_regs[1], native_test_mode, g_off, native_callee != NULL, ok ? "values" : text,
             got ? "values" : huz_test_message);
       if (!good) break;
     }

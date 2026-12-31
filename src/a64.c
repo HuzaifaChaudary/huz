@@ -1,6 +1,6 @@
 // a64.c - IR to arm64 machine code, built for compile speed.
 //
-// Three linear passes per function, all on tables that live in A64Buf.scratch and are reused:
+// Three linear passes per function, all on tables that live in CodeBuf.scratch and are reused:
 //   analyse   one live interval per vreg, plus use counts, weights and register hints
 //   allocate  linear scan in order of first assignment; also decides which values are folded away
 //   emit      machine code; trap code and slow paths go behind the function body
@@ -28,10 +28,9 @@ typedef uint64_t u64;
 typedef int32_t i32;
 typedef int64_t i64;
 
-// REL_CALL targets that are not functions but the shared slow paths native.c puts in every image.
-// Both keep every register except x16, x17 and x30.
-#define A64_STUB_NEW 0xfffffffeu  // x16 = bytes, a multiple of 16 -> x16 = block
-#define A64_STUB_GROW 0xffffffffu // [sp] = ptr, cap, len, element size -> [sp] = ptr, cap
+// The shared slow paths (native_a64.h) keep every register except x16, x17 and x30:
+//   CALL_NEW    x16 = bytes, a multiple of 16 -> x16 = block
+//   CALL_GROW   [sp] = ptr, cap, len, element size -> [sp] = ptr, cap
 
 enum { S0 = 16, S1 = 17, CTX = 28, FP = 29, LR = 30, ZR = 31, SP = 31 };
 
@@ -43,8 +42,8 @@ static const u32 CALLER[2] = {0x0000ffffu, 0x1fff00ffu};
 static const u32 CALLEE[2] = {0x0ff80000u, 0x0000ff00u};
 
 // Tests lower these to force spills everywhere. Bits are registers that may be handed out.
-u32 a64_test_regs[2] = {NONE, NONE};
-int a64_test_mode; // first branch mode to try, see Cg.mode
+u32 native_test_regs[2] = {NONE, NONE};
+int native_test_mode; // first branch mode to try, see Cg.mode
 
 static void *grow_tab(void *p, u32 *cap, u32 need, size_t size) {
   u32 n = *cap ? *cap : 64;
@@ -133,8 +132,8 @@ static const u8 OPK[IR_OP_COUNT] = {
     [IR_PREFETCH] = A,
 };
 
-#include "a64_inline.h"
-#include "a64_tidy.h"
+#include "native_inline.h"
+#include "native_tidy.h"
 
 // ---------------------------------------------------------------- tables
 // Where a vreg lives. Below 32: that register for its whole life.
@@ -188,7 +187,7 @@ enum { O_NEW = 64, O_GROW, O_MIN };
 
 typedef struct {
   u32 *p, *lim, *base; // next instruction, soft limit, function start
-  A64Buf *b;
+  CodeBuf *b;
   const IrFunc *f;
   V *v;
   u32 *order, norder;
@@ -286,7 +285,7 @@ static inline void fmov(Cg *c, u32 d, u32 s) {
 }
 
 static void __attribute__((noinline)) grow_code(Cg *c, u32 words) {
-  A64Buf *b = c->b;
+  CodeBuf *b = c->b;
   size_t at = (size_t)((u8 *)c->p - b->code), start = (size_t)((u8 *)c->base - b->code);
   size_t need = at + (size_t)words * 4 + 16384, cap = b->cap ? b->cap : 1 << 16;
   while (cap < need) cap *= 2;
@@ -824,7 +823,7 @@ static void allocate(Cg *c) {
   V *vs = c->v;
   u32 rend[2][32], rv[2][32], used[2] = {0, 0}, avail[2];
   for (u32 cl = 0; cl < 2; cl++) {
-    avail[cl] = (CALLER[cl] | CALLEE[cl]) & a64_test_regs[cl];
+    avail[cl] = (CALLER[cl] | CALLEE[cl]) & native_test_regs[cl];
     for (u32 r = 0; r < 32; r++) rend[cl][r] = avail[cl] >> r & 1 ? 0 : NONE;
   }
   c->framed = false;
@@ -979,9 +978,9 @@ static void allocate(Cg *c) {
 
 // ---------------------------------------------------------------- operands
 static void reloc(Cg *c, u32 kind, u32 target) {
-  A64Buf *b = c->b;
+  CodeBuf *b = c->b;
   ENSURE(b->rel, b->relcap, b->nrel + 1);
-  b->rel[b->nrel++] = (A64Rel){(u32)((u8 *)c->p - b->code), kind, target};
+  b->rel[b->nrel++] = (CodeRel){(u32)((u8 *)c->p - b->code), kind, target};
 }
 
 // Load or store 8 bytes (LDRX STRX LDRD STRD) at sp + off
@@ -1215,7 +1214,7 @@ static void emit_ool(Cg *c) {
     if (o.kind == O_NEW) {
       u32 d = dreg(c, dst(c, in), S0);
       movi(c, S0, (in->c + 15) / 16 * 16);
-      reloc(c, REL_CALL, A64_STUB_NEW);
+      reloc(c, REL_CALL, CALL_NEW);
       E(c, BL);
       mov(c, d, S0);
     } else {
@@ -1229,7 +1228,7 @@ static void emit_ool(Cg *c) {
         remat(c, &c->f->code[q->def], S0);
       movi(c, S1, in->dst);
       E(c, 0xa9010000u | S1 << 10 | SP << 5 | n); // stp n, x17, [sp, #16]
-      reloc(c, REL_CALL, A64_STUB_GROW);
+      reloc(c, REL_CALL, CALL_GROW);
       E(c, BL);
       a = dreg(c, in->a, S0);
       b = dreg(c, in->b, S1);
@@ -2404,14 +2403,14 @@ static void emit(Cg *c) {
   }
 }
 
-void a64_compile(A64Buf *b, const IrFunc *f, uint32_t buf_index, A64Fn *res) {
+void native_compile(CodeBuf *b, const IrFunc *f, uint32_t buf_index, CodeFn *res) {
   Cg *c = b->scratch;
   if (!c) {
     c = b->scratch = calloc(1, sizeof *c);
     if (!c) abort();
   }
   c->b = b;
-  if (a64_callee) f = expand(&c->inl, f, buf_index);
+  if (native_callee) f = expand(&c->inl, f, buf_index);
   if (ON(tidy) && survey(&c->t, f)) {
     tidy(&c->t, f, &c->tidied);
     f = &c->tidied;
@@ -2434,7 +2433,7 @@ void a64_compile(A64Buf *b, const IrFunc *f, uint32_t buf_index, A64Fn *res) {
   u32 rel = b->nrel;
   bool framed = c->framed;
   c->mode = f->ncode < 3000 ? 0 : f->ncode < 100000 ? 1 : 2;
-  if (c->mode < a64_test_mode) c->mode = a64_test_mode;
+  if (c->mode < native_test_mode) c->mode = native_test_mode;
   for (;; c->mode++) { // again only if some branch did not reach
     c->p = c->base = (u32 *)(void *)(b->code + b->len);
     if (b->code) c->lim = (u32 *)(void *)(b->code + b->cap) - 2048;
@@ -2454,7 +2453,7 @@ void a64_compile(A64Buf *b, const IrFunc *f, uint32_t buf_index, A64Fn *res) {
   b->len += res->len;
 }
 
-void a64_buf_free(A64Buf *b) {
+void native_buf_free(CodeBuf *b) {
   Cg *c = b->scratch;
   if (c) {
     void *t[] = {c->v, c->order, c->lab, c->loops, c->lstk, c->cw, c->fix, c->ool, c->lit, c->slot_end, c->save};
@@ -2465,5 +2464,5 @@ void a64_buf_free(A64Buf *b) {
   }
   free(b->code);
   free(b->rel);
-  *b = (A64Buf){0};
+  *b = (CodeBuf){0};
 }

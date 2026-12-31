@@ -37,47 +37,51 @@ void find_safe(IrFunc *f, bool llvm);
 // The same for a whole program whose functions are all there. What they pass to each other counts, too.
 void find_safe_all(IrFunc **fs, uint32_t n, uint32_t entry);
 
-// ---------------------------------------------------------------- native arm64 (a64.c)
+// ---------------------------------------------------------------- native code (a64.c for arm64, x64.c for x86-64)
 // Instant builds: IR -> machine code, no external tools. The driver compiles functions on several
-// threads. Each thread owns one A64Buf and appends finished functions to it, so nothing is shared.
+// threads. Each thread owns one CodeBuf and appends finished functions to it, so nothing is shared.
 
-typedef enum { REL_CALL, REL_DATA, REL_FN } A64RelKind;
+typedef enum { REL_CALL, REL_DATA, REL_FN } RelKind;
+
+// REL_CALL targets that are not functions but slow paths that native.c puts in every image
+#define CALL_NEW 0xfffffffeu
+#define CALL_GROW 0xffffffffu
 
 typedef struct {
-  uint32_t at;     // byte offset in A64Buf.code of the first instruction to patch
-  uint32_t kind;   // REL_CALL: bl to function `target`
-  uint32_t target; // REL_DATA: adrp+add of module data offset `target`; REL_FN: adrp+add of function
-} A64Rel;
+  uint32_t at;     // byte offset in CodeBuf.code of the first instruction to patch
+  uint32_t kind;   // REL_CALL: a call of function `target`, or of one of these two
+  uint32_t target; // REL_DATA: the address of module data + `target`; REL_FN: the address of a function
+} CodeRel;
 
 typedef struct {
   uint8_t *code;
   uint32_t len, cap;
-  A64Rel *rel;
+  CodeRel *rel;
   uint32_t nrel, relcap;
-  void *scratch; // private to a64.c: reusable tables, so compiling a function does not allocate
-} A64Buf;
+  void *scratch; // private to the back end: reusable tables, so compiling a function does not allocate
+} CodeBuf;
 
 typedef struct {
-  uint32_t buf; // index of the A64Buf that holds the code
+  uint32_t buf; // index of the CodeBuf that holds the code
   uint32_t off; // byte offset in that buffer
   uint32_t len;
-} A64Fn;
+} CodeFn;
 
 // The driver sets this so that small functions can be compiled into their callers: the IR of function fn,
-// or NULL if it is not worth it. a64_compile calls it on its own thread. The result stays valid and shares
+// or NULL if it is not worth it. native_compile calls it on its own thread. The result stays valid and shares
 // nothing with the function being compiled. NULL, the default: nothing is inlined.
-extern const IrFunc *(*a64_callee)(uint32_t buf_index, uint32_t fn);
+extern const IrFunc *(*native_callee)(uint32_t buf_index, uint32_t fn);
 
 // Append the machine code of f to b. Thread-safe as long as each thread uses its own b.
-// Generated code expects x28 = HuzCtx* and never touches x18.
-void a64_compile(A64Buf *b, const IrFunc *f, uint32_t buf_index, A64Fn *out);
-void a64_buf_free(A64Buf *b);
+// Generated code expects HuzCtx* in x28 (arm64) or r15 (x86-64). On arm64 it never touches x18.
+void native_compile(CodeBuf *b, const IrFunc *f, uint32_t buf_index, CodeFn *out);
+void native_buf_free(CodeBuf *b);
 
 // ---------------------------------------------------------------- native images (native.c)
 typedef struct {
-  A64Buf *bufs;
+  CodeBuf *bufs;
   uint32_t nbufs;
-  A64Fn *fns; // by function index
+  CodeFn *fns; // by function index
   uint32_t nfns;
   uint32_t entry;
   const uint8_t *data; // see IrModule.data
@@ -87,10 +91,10 @@ typedef struct {
 typedef struct NativeCode NativeCode;
 // Copy the image into executable memory of this process and patch it. NULL on failure (see err).
 NativeCode *native_load(const NativeImage *img, char *err, size_t errcap);
-// Run function `fn` (no parameters, no results) with x28 = &huz_ctx.
+// Run function `fn` (no parameters, no results) with &huz_ctx in its register.
 void native_call(NativeCode *c, uint32_t fn);
 void native_unload(NativeCode *c);
-// Write a signed, standalone executable. Replaces `path` atomically.
+// Write a standalone executable. Replaces `path` atomically.
 bool native_write_exe(const NativeImage *img, const char *path, char *err, size_t errcap);
 
 // ---------------------------------------------------------------- LLVM (llvm.c)

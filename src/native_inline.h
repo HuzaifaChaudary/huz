@@ -1,13 +1,13 @@
-// a64_inline.h - part of a64.c: puts the code of small functions in place of calls to them.
+// native_inline.h - part of a64.c: puts the code of small functions in place of calls to them.
 //
-// The driver hands out the other functions through a64_callee (backend.h). Their vregs and labels are
+// The driver hands out the other functions through native_callee (backend.h). Their vregs and labels are
 // moved behind those of the caller, parameters and results become MOVs, and a return becomes a jump to
 // the end. Calls inside the copied code are looked at in the same way. Only calls in loops count, because
 // the driver may have to lower the function first and elsewhere there is little to win, and calls of a
 // small function to itself: with two levels of it in one frame, a third of the calls are left.
 
-const IrFunc *(*a64_callee)(uint32_t buf_index, uint32_t fn);
-u32 a64_test_inline; // tests: size limit; every call counts, and loops may be copied too
+const IrFunc *(*native_callee)(uint32_t buf_index, uint32_t fn);
+u32 native_test_inline; // tests: size limit; every call counts, and loops may be copied too
 
 #define INL_DEPTH 4
 
@@ -28,14 +28,14 @@ static const IrFunc *worth(Inl *t, u32 fn) {
   for (u32 k = 0; k < t->depth; k++)
     if ((t->inside[k] == fn) != self) return NULL; // a detour back into a function
   if (t->depth >= INL_DEPTH) return NULL;
-  const IrFunc *g = self ? t->root : a64_callee(t->buf, fn);
+  const IrFunc *g = self ? t->root : native_callee(t->buf, fn);
   if (!g || (g->flags & (FN_NOINLINE | FN_COLD))) return NULL;
-  u32 limit = a64_test_inline ? a64_test_inline : g->flags & FN_INLINE ? 200 : 48;
+  u32 limit = native_test_inline ? native_test_inline : g->flags & FN_INLINE ? 200 : 48;
   if (g->ncode > limit || t->ncode + g->ncode > t->room) return NULL;
   if (self && t->depth >= (g->ncode <= 24 ? 2 : 1)) return NULL;
   bool returns = false;
   for (u32 i = 0; i < g->ncode; i++) {
-    if (g->code[i].op == IR_LOOP && !a64_test_inline) return NULL; // the call is nothing against the loop
+    if (g->code[i].op == IR_LOOP && !native_test_inline) return NULL; // the call is nothing against the loop
     returns |= g->code[i].op == IR_RET;
   }
   return returns ? g : NULL;
@@ -116,7 +116,7 @@ static const IrFunc *expand(Inl *t, const IrFunc *f, u32 buf) { // f itself if t
   t->buf = buf;
   t->depth = 0;
   t->root = f;
-  t->room = a64_test_inline ? 1u << 20 : f->ncode * 2 + 300;
+  t->room = native_test_inline ? 1u << 20 : f->ncode * 2 + 300;
   for (u32 i = 0; i < f->ncode; i++) {
     const Ins *in = &f->code[i];
     if (in->op == IR_LOOP) {
@@ -129,7 +129,7 @@ static const IrFunc *expand(Inl *t, const IrFunc *f, u32 buf) { // f itself if t
       cold -= cold > 0;
       continue;
     }
-    if (in->op != IR_CALL || cold || !(loops || a64_test_inline || (in->a && in->a == f->index))) continue;
+    if (in->op != IR_CALL || cold || !(loops || native_test_inline || (in->a && in->a == f->index))) continue;
     const IrFunc *g = worth(t, in->a);
     if (!g) continue;
     if (!done) {

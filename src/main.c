@@ -75,8 +75,8 @@ typedef struct {
 static Worker *g_workers;
 static BackEnd g_backend;
 static bool g_dump;
-static A64Buf *g_bufs;
-static A64Fn *g_code; // by function index
+static CodeBuf *g_bufs;
+static CodeFn *g_code; // by function index
 static _Atomic u32 g_claimed, g_active;
 #define MAX_FNS (1u << 24)
 
@@ -107,7 +107,7 @@ static void compile_one(Worker *w, u32 i) {
   if (!f) return;
   if (g_dump && g_backend != M_LLVM) ir_dump_func(f, stdout);
   if (g_backend == M_NATIVE)
-    a64_compile(&g_bufs[w->index], f, w->index, &g_code[i]);
+    native_compile(&g_bufs[w->index], f, w->index, &g_code[i]);
   else if (g_backend == M_LLVM)
     fn_at(i)->ir = f;
 }
@@ -147,7 +147,7 @@ static u32 compile_all(Worker *w0, u64 source_bytes) { // returns the number of 
   g_code = mmap(NULL, MAX_FNS * sizeof *g_code, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
   g_small =
       mmap(NULL, MAX_FNS * sizeof *g_small, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-  if (g_backend == M_NATIVE && ON(inline)) a64_callee = small_fn;
+  if (g_backend == M_NATIVE && ON(inline)) native_callee = small_fn;
   Worker *ws = g_workers = calloc(n, sizeof *ws);
   ws[0].L = w0->L;
   for (u32 i = 1; i < n; i++) {
