@@ -288,6 +288,7 @@ static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id ==
   X(place)   /* functions are moved a little so that their loops do not lie in bad places */             \
   X(whole)   /* a loop that writes whole records of four 8-byte fields is not run in vectors of two */   \
   X(tables)  /* x86-64: a loop that looks up what it has just read is not run in vectors */              \
+  X(lines)   /* x86-64: a loop that fills a list starts its writes at a 64-byte line, see llvm_lines.h */ \
   X(vectors) /* loops over lists run on vectors although they have checks, see llvm_vectors.h */         \
   X(small)   /* LLVM is told to inline small functions, see looks_large() */
 
@@ -1983,6 +1984,7 @@ static void alias_metadata(Em *e, const uint32_t *classes) {
 #include "llvm_lanes.h"
 #include "llvm_jam.h"
 #include "llvm_chains.h"
+#include "llvm_lines.h"
 #include "llvm_vectors.h"
 
 // Might LLVM make this loop work on vectors: it holds no other loop, and only its counter ends it?
@@ -2082,7 +2084,7 @@ static void emit_code(Em *e, uint32_t from, uint32_t to) {
       if (n->op == IR_LOOP) {
         cold_bits = cold_bits << 1 | (n->a == 1), e->cold_loops += n->a == 1;
         e->whole = (enabled(e->mod, OPT_whole) && writes_whole_records(f, i)) ||
-                   (enabled(e->mod, OPT_tables) && looks_up(f, i));
+                   (enabled(e->mod, OPT_tables) && looks_up(f, i)) || n->a == 2;
         e->counts = e->mod->fuses && only_counts(e, i);
         e->tiny = !e->cold_loops && enabled(e->mod, OPT_tiny) && jumps_about(e, i);
         for (uint32_t q = 0; q < e->nnest; q++)
@@ -2143,6 +2145,12 @@ static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, u
     analyse(e, f = cut, classes);
     if (enabled(e->mod, OPT_lanes)) find_nests(e);
   }
+  IrFunc *lined = enabled(e->mod, OPT_lines) ? line_up(e, f) : NULL;
+  if (lined) {
+    while (e->nnest) free_nest(e->nest[--e->nnest]);
+    analyse(e, f = lined, classes);
+    if (enabled(e->mod, OPT_lanes)) find_nests(e);
+  }
   e->nvloop = 0;
   if (enabled(e->mod, OPT_vectors)) find_vectors(e);
   memset(e->is, 0, f->nvreg);
@@ -2182,7 +2190,7 @@ static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, u
   strcpy(e->prefix, "L");
   emit_code(e, 0, f->ncode);
   while (e->nnest) free_nest(e->nest[--e->nnest]);
-  free_copy(jammed), free_copy(cut);
+  free_copy(jammed), free_copy(cut), free_copy(lined);
   e->f = whole;
   room(&e->t, 128);
   if (e->open) P("  unreachable\n");

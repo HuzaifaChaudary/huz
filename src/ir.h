@@ -128,7 +128,8 @@ enum {
   X(SWITCH)   /* goto label extra[b + a]; a is an integer already known to be in 0..c-1            */   \
   X(RET)      /* return extra[b .. b+c]                                                            */   \
   X(LOOP)     /* loop region starts (no code). Properly nested. a = 1 marks the rarely run, fully     \
-                checked copy of a loop: do not unroll or vectorise it, treat it as cold          */ \
+                checked copy of a loop: do not unroll or vectorise it, treat it as cold. a = 2 (only   \
+                made by llvm_lines.h): a few single rounds in front of a loop, do not vectorise  */ \
   X(ENDLOOP)  /* loop region ends (no code)                                                        */   \
   X(PREFETCH) /* hint: [a + (int32)c] is needed soon. Never faults, whatever the address is       */
 
