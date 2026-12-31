@@ -207,8 +207,7 @@ static bool passed_before(const char *name, u32 *tests) {
   if (!g_build_id[6] || !cache_folder(path, sizeof path - 16)) return false;
   strcat(strcat(path, "/"), name);
   g_passed = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-  if (g_passed < 0 || !os_read_at(g_passed, &p, sizeof p, sizeof p * g_build_id[0]) ||
-      memcmp(p.id, g_build_id, 16))
+  if (g_passed < 0 || !os_read_at(g_passed, &p, sizeof p, sizeof p * g_build_id[0]) || memcmp(p.id, g_build_id, 16))
     return false;
   *tests = p.tests;
   return true;
@@ -361,7 +360,8 @@ int main(int argc, char **argv) {
     out = name;
   }
 #ifdef _WIN32 // only programs with an ending can be started by name
-  if (out && !strchr(os_file_name(out), '.') && strlen(out) < sizeof name - 4) out = strcat(strcpy(name, out), PROGRAM_ENDING);
+  if (out && !strchr(os_file_name(out), '.') && strlen(out) < sizeof name - 4)
+    out = strcat(strcpy(name, out), PROGRAM_ENDING);
 #endif
   g_backend = check ? M_CHECK : optimise ? M_LLVM : M_NATIVE;
   g_test_mode = test;

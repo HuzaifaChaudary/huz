@@ -41,13 +41,15 @@ static inline int64_t kernel(int64_t nr, int64_t a, int64_t b, int64_t c, int64_
 
 static int64_t sys_write(int fd, const char *p, int64_t n) {
   int64_t k;
-  while ((k = kernel(__NR_write, fd, (int64_t)p, n, 0, 0, 0)) == INTERRUPTED) {}
+  while ((k = kernel(__NR_write, fd, (int64_t)p, n, 0, 0, 0)) == INTERRUPTED) {
+  }
   return k;
 }
 
 static int64_t sys_read(int fd, char *p, int64_t n) {
   int64_t k;
-  while ((k = kernel(__NR_read, fd, (int64_t)p, n, 0, 0, 0)) == INTERRUPTED) {}
+  while ((k = kernel(__NR_read, fd, (int64_t)p, n, 0, 0, 0)) == INTERRUPTED) {
+  }
   return k;
 }
 
@@ -73,16 +75,19 @@ static int sys_create(const char *path) {
 }
 
 __attribute__((unused)) static void *sys_pages(size_t n) {
-  int64_t p = kernel(__NR_mmap, 0, (int64_t)n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+  int64_t p =
+      kernel(__NR_mmap, 0, (int64_t)n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
   return p < 0 && p > -4096 ? NULL : (void *)p;
 }
 
 __attribute__((unused)) static inline bool sys_commit(void *p, size_t n) { return (void)p, (void)n, true; }
 
-__attribute__((unused)) static void sys_unpages(void *p, size_t n) { kernel(__NR_munmap, (int64_t)p, (int64_t)n, 0, 0, 0, 0); }
+__attribute__((unused)) static void sys_unpages(void *p, size_t n) {
+  kernel(__NR_munmap, (int64_t)p, (int64_t)n, 0, 0, 0, 0);
+}
 
 static int64_t sys_clock(void) {
-  int64_t t[2]; // seconds, nanoseconds
+  int64_t t[2];                                          // seconds, nanoseconds
   kernel(__NR_clock_gettime, 1, (int64_t)t, 0, 0, 0, 0); // CLOCK_MONOTONIC
   return t[0] * 1000000000 + t[1];
 }
@@ -93,11 +98,13 @@ static _Noreturn void sys_exit(int code) {
 
 static void sys_on_fault(void (*handler)(void)) {
   static char alt[65536]; // the normal stack may be full
+
   const struct {
     void *at;
     int flags;
     size_t size;
   } stack = {alt, 0, sizeof alt};
+
   struct {
     void (*handler)(void);
     unsigned long flags;
@@ -114,9 +121,11 @@ static void sys_on_fault(void (*handler)(void)) {
 
 // The kernel starts a program here: the stack holds the number of arguments, then their addresses.
 int main(int argc, char **argv);
+
 __attribute__((used)) static _Noreturn void start(int64_t *sp) { sys_exit(main((int)sp[0], (char **)(sp + 1))); }
 #ifdef __aarch64__
-__asm__(".text\n.globl _start\n.type _start, %function\n_start:\n  mov x29, #0\n  mov x30, #0\n  mov x0, sp\n  b start\n");
+__asm__(
+    ".text\n.globl _start\n.type _start, %function\n_start:\n  mov x29, #0\n  mov x30, #0\n  mov x0, sp\n  b start\n");
 #else
 __asm__(".text\n.globl _start\n.type _start, @function\n_start:\n  xor %ebp, %ebp\n  mov %rsp, %rdi\n  and $-16, %rsp\n"
         "  call start\n");
@@ -133,13 +142,15 @@ __asm__(".text\n.globl _start\n.type _start, @function\n_start:\n  xor %ebp, %eb
 
 static int64_t sys_write(int fd, const char *p, int64_t n) {
   ssize_t k;
-  while ((k = write(fd, p, (size_t)n)) < 0 && errno == EINTR) {}
+  while ((k = write(fd, p, (size_t)n)) < 0 && errno == EINTR) {
+  }
   return k;
 }
 
 static int64_t sys_read(int fd, char *p, int64_t n) {
   ssize_t k;
-  while ((k = read(fd, p, (size_t)n)) < 0 && errno == EINTR) {}
+  while ((k = read(fd, p, (size_t)n)) < 0 && errno == EINTR) {
+  }
   return k;
 }
 

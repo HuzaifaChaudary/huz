@@ -135,7 +135,7 @@ void os_code_ready(void *p, size_t n) {
 
 extern const Elf64_Ehdr __ehdr_start __attribute__((visibility("hidden"))); // the start of our own file in memory
 
-bool os_own_id(uint8_t id[16]) { // the build id that the linker gave us
+bool os_own_id(uint8_t id[16]) {                                  // the build id that the linker gave us
   const char *start = (const char *)&__ehdr_start, *base = start; // of the addresses in the file
   const Elf64_Phdr *ph = (const void *)(start + __ehdr_start.e_phoff);
   for (int i = 0; i < __ehdr_start.e_phnum; i++)

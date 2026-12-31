@@ -31,15 +31,17 @@ static bool open_stub(Stub *s) {
     if (!(s->sym = calloc(n + 1, sizeof *s->sym))) return false;
     for (uint32_t k = 0; k < n; k++)
       if (ELF64_ST_BIND(y[k].st_info) != STB_LOCAL && y[k].st_shndx != SHN_UNDEF && y[k].st_shndx < SHN_LORESERVE)
-        s->sym[s->nsym++] = (ExeSym){(const char *)stub_file + sh[sh[i].sh_link].sh_offset + y[k].st_name, y[k].st_value,
-                                     y[k].st_size, ELF64_ST_TYPE(y[k].st_info) == STT_OBJECT};
+        s->sym[s->nsym++] = (ExeSym){(const char *)stub_file + sh[sh[i].sh_link].sh_offset + y[k].st_name,
+                                     y[k].st_value, y[k].st_size, ELF64_ST_TYPE(y[k].st_info) == STT_OBJECT};
   }
   return true;
 }
 
 static uint8_t *exe_new(const Stub *s, uint64_t size, const ExeSym *fn, uint32_t nfn, uint64_t *total) {
   static const char SECTIONS[] = "\0.runtime\0.data\0.huz\0.symtab\0.strtab\0.shstrtab";
+
   enum { S_NONE, S_RUNTIME, S_DATA, S_HUZ, S_SYMTAB, S_STRTAB, S_NAMES, S_COUNT };
+
   const uint32_t nsym = nfn ? 1 + nfn + s->nsym : 0;
   uint64_t chars = 1;
   for (uint32_t i = 0; i < nfn; i++) chars += strlen(fn[i].name) + 1;
@@ -60,8 +62,14 @@ static uint8_t *exe_new(const Stub *s, uint64_t size, const ExeSym *fn, uint32_t
     if (ph[i].p_flags & PF_X && !text) text = &ph[i];
     if (ph[i].p_flags & PF_W && !data) data = &ph[i];
   }
-  ph[note] = (Elf64_Phdr){.p_type = PT_LOAD, .p_flags = PF_R | PF_X, .p_offset = s->at, .p_vaddr = s->base,
-                          .p_paddr = s->base, .p_filesz = size, .p_memsz = size, .p_align = SEG_ALIGN};
+  ph[note] = (Elf64_Phdr){.p_type = PT_LOAD,
+                          .p_flags = PF_R | PF_X,
+                          .p_offset = s->at,
+                          .p_vaddr = s->base,
+                          .p_paddr = s->base,
+                          .p_filesz = size,
+                          .p_memsz = size,
+                          .p_align = SEG_ALIGN};
   eh->e_shoff = 0, eh->e_shnum = eh->e_shstrndx = 0; // the stub's own sections are not copied
   put_trailer(f, *total);
   if (!nfn || !text || !data) return f;
@@ -73,8 +81,11 @@ static uint8_t *exe_new(const Stub *s, uint64_t size, const ExeSym *fn, uint32_t
     const size_t n = strlen(y->name) + 1;
     *now++ = (Elf64_Sym){.st_name = (uint32_t)(t - str),
                          .st_info = ELF64_ST_INFO(i < nfn ? STB_LOCAL : STB_GLOBAL, y->data ? STT_OBJECT : STT_FUNC),
-                         .st_shndx = i < nfn ? S_HUZ : y->addr >= data->p_vaddr ? S_DATA : S_RUNTIME,
-                         .st_value = y->addr, .st_size = y->size};
+                         .st_shndx = i < nfn                    ? S_HUZ
+                                     : y->addr >= data->p_vaddr ? S_DATA
+                                                                : S_RUNTIME,
+                         .st_value = y->addr,
+                         .st_size = y->size};
     memcpy(t, y->name, n);
     t += n;
   }
@@ -82,7 +93,8 @@ static uint8_t *exe_new(const Stub *s, uint64_t size, const ExeSym *fn, uint32_t
   Elf64_Shdr *sh = (Elf64_Shdr *)(void *)(f + headers);
   const uint64_t code = SHF_ALLOC | SHF_EXECINSTR;
   sh[S_RUNTIME] = (Elf64_Shdr){1, SHT_PROGBITS, code, text->p_vaddr, text->p_offset, text->p_filesz, 0, 0, 64, 0};
-  sh[S_DATA] = (Elf64_Shdr){10, SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, data->p_vaddr, data->p_offset, data->p_filesz, 0, 0, 64, 0};
+  sh[S_DATA] =
+      (Elf64_Shdr){10, SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, data->p_vaddr, data->p_offset, data->p_filesz, 0, 0, 64, 0};
   sh[S_HUZ] = (Elf64_Shdr){16, SHT_PROGBITS, code, s->base, s->at, size, 0, 0, 4096, 0};
   sh[S_SYMTAB] = (Elf64_Shdr){21, SHT_SYMTAB, 0, 0, symbols, names - symbols, S_STRTAB, 1 + nfn, 8, sizeof(Elf64_Sym)};
   sh[S_STRTAB] = (Elf64_Shdr){29, SHT_STRTAB, 0, 0, names, chars, 0, 0, 1, 0};

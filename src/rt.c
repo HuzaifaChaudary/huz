@@ -207,6 +207,7 @@ static void *debug_new(size_t n) { // tests are small: nothing is ever given bac
 static void debug_free(void *p) { (void)p; }
 #else
 static void *debug_new(size_t n) { return malloc(n); }
+
 static void debug_free(void *p) { free(p); }
 #endif
 

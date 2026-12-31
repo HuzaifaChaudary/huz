@@ -18,7 +18,8 @@ static bool open_stub(Stub *s) {
   uint64_t top = 0;
   *s = (Stub){0};
   for (uint32_t i = 0; i < n; i++) {
-    if (sec[i].PointerToRawData + sec[i].SizeOfRawData > s->end) s->end = sec[i].PointerToRawData + sec[i].SizeOfRawData;
+    if (sec[i].PointerToRawData + sec[i].SizeOfRawData > s->end)
+      s->end = sec[i].PointerToRawData + sec[i].SizeOfRawData;
     if (sec[i].VirtualAddress + sec[i].Misc.VirtualSize > top) top = sec[i].VirtualAddress + sec[i].Misc.VirtualSize;
   }
   // There has to be room for the header of one more section.
@@ -61,8 +62,7 @@ static uint8_t *exe_new(const Stub *s, uint64_t size, const ExeSym *fn, uint32_t
                                 .SizeOfRawData = (DWORD)raw,
                                 .PointerToRawData = (DWORD)s->at,
                                 .Characteristics = IMAGE_SCN_CNT_CODE | IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_READ};
-  nt->OptionalHeader.SizeOfImage =
-      (DWORD)pe_round(sec->VirtualAddress + size, nt->OptionalHeader.SectionAlignment);
+  nt->OptionalHeader.SizeOfImage = (DWORD)pe_round(sec->VirtualAddress + size, nt->OptionalHeader.SectionAlignment);
   nt->OptionalHeader.SizeOfCode += (DWORD)raw;
   nt->OptionalHeader.CheckSum = 0;
   nt->FileHeader.PointerToSymbolTable = nt->FileHeader.NumberOfSymbols = 0;

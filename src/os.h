@@ -68,8 +68,8 @@ bool os_read_at(int fd, void *p, size_t n, uint64_t at); // all of it, or false
 bool os_write_at(int fd, const void *p, size_t n, uint64_t at);
 bool os_replace(const char *from, const char *to); // rename, also if `to` exists, in one step
 bool os_make_executable(int fd);
-void os_touch(int fd); // it was used now
-void os_lock(int fd);  // wait until no other process has it, until close
+void os_touch(int fd);   // it was used now
+void os_lock(int fd);    // wait until no other process has it, until close
 bool os_is_mine(int fd); // nobody but this user can have written it
 void os_each_file(const char *folder, void (*f)(void *to, const char *name, uint64_t size, int64_t used), void *to);
 

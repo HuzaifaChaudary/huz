@@ -510,9 +510,7 @@ static void deep_trap(void) {
 static u32 crooked;
 
 // These stand in for functions of the runtime
-static void check_stack(double x) {
-  crooked += (uintptr_t)__builtin_frame_address(0) % 16 != 0 || x != 4.0;
-}
+static void check_stack(double x) { crooked += (uintptr_t)__builtin_frame_address(0) % 16 != 0 || x != 4.0; }
 
 static void (*real_trap)(i64, i64);
 

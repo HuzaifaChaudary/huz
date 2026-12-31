@@ -85,11 +85,11 @@ typedef enum {
 #define HUZ_CLASSES 33  // class k holds blocks of 16*k bytes, 1 <= k <= 32
 
 typedef struct HuzCtx {
-  void *fn[HUZ_FN_SLOTS];        // offset 0: runtime entry points by RtId
-  void *free_small[HUZ_CLASSES]; // offset 768: heads of the free lists; the first 8 bytes of a
-                                 // free block point to the next one
-  char *bump, *bump_end;         // fresh memory that NEW falls back to
-  const char *files;             // module data: NUL-terminated file names, for trap messages
+  void *fn[HUZ_FN_SLOTS];         // offset 0: runtime entry points by RtId
+  void *free_small[HUZ_CLASSES];  // offset 768: heads of the free lists; the first 8 bytes of a
+                                  // free block point to the next one
+  char *bump, *bump_end;          // fresh memory that NEW falls back to
+  const char *files;              // module data: NUL-terminated file names, for trap messages
   HUZ_ABI int64_t (*entry)(void); // LLVM builds only
 } HuzCtx;
 
@@ -97,9 +97,9 @@ typedef struct HuzCtx {
 
 extern HuzCtx huz_ctx;
 
-void huz_rt_init(int argc, char **argv, const char *files); // fills huz_ctx
+void huz_rt_init(int argc, char **argv, const char *files);      // fills huz_ctx
 void huz_rt_message(const char *text) __attribute__((noreturn)); // to the standard error output, then end
-void huz_rt_flush(void);                                    // write buffered output
+void huz_rt_flush(void);                                         // write buffered output
 int huz_rt_leaks(void); // -DHUZ_RT_DEBUG only: report blocks still in use, give the exit code
 
 typedef struct {

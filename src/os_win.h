@@ -278,7 +278,8 @@ bool os_run(char *const argv[], const void *in, size_t nin, Bytes *out, Bytes *e
   if (!ok) return false;
   Feed f = {ours[0], in, nin};
   Collect co = {ours[1], out}, ce = {ours[2], err};
-  HANDLE t[2] = {(HANDLE)_beginthreadex(NULL, 0, feed, &f, 0, NULL), (HANDLE)_beginthreadex(NULL, 0, collect, &ce, 0, NULL)};
+  HANDLE t[2] = {(HANDLE)_beginthreadex(NULL, 0, feed, &f, 0, NULL),
+                 (HANDLE)_beginthreadex(NULL, 0, collect, &ce, 0, NULL)};
   if (!t[0] || !t[1]) no_memory();
   collect(&co);
   WaitForMultipleObjects(2, t, TRUE, INFINITE);

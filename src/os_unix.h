@@ -16,10 +16,15 @@ static void start(void) {}
 void os_code_free(void *p, size_t n) { munmap(p, n); }
 
 bool os_read_at(int fd, void *p, size_t n, uint64_t at) { return pread(fd, p, n, (off_t)at) == (ssize_t)n; }
+
 bool os_write_at(int fd, const void *p, size_t n, uint64_t at) { return pwrite(fd, p, n, (off_t)at) == (ssize_t)n; }
+
 bool os_replace(const char *from, const char *to) { return rename(from, to) == 0; }
+
 void os_touch(int fd) { futimens(fd, NULL); }
+
 void os_lock(int fd) { flock(fd, LOCK_EX); }
+
 uint32_t os_user(void) { return getuid(); }
 
 const char *os_file_name(const char *path) {
