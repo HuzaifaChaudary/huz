@@ -1,6 +1,6 @@
 """Compare the math functions of huz with exact values.
 
-    python3 tests/math/accuracy.py [--huz build/huz] [--seed N] [--count N] [functions...]
+    python3 tests/math/accuracy.py [--compiler build/huz] [--seed N] [--count N] [functions...]
 
 Prints the largest error of each function in units in the last place, and where it is. 0.5 is the best a function
 can do. Fails if one is larger than LIMIT, or if a build with -O gives other results than the instant one.
@@ -143,7 +143,7 @@ def evaluate(program, tasks):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("functions", nargs="*", default=list(WHAT))
-    p.add_argument("--huz", default=os.path.join(HERE, "..", "..", "build", "huz"))
+    p.add_argument("--compiler", default=os.path.join(HERE, "..", "..", "build", "huz"))
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--count", type=int, default=60000, help="how many values for each function")
     a = p.parse_args()
@@ -151,8 +151,8 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         programs = [os.path.join(folder, n) for n in ("instant", "optimised")]
         source = os.path.join(HERE, "eval.huz")
-        subprocess.run([a.huz, "build", source, "-o", programs[0]], check=True)
-        subprocess.run([a.huz, "build", "-O", source, "-o", programs[1]], check=True)
+        subprocess.run([a.compiler, "build", source, "-o", programs[0]], check=True)
+        subprocess.run([a.compiler, "build", "-O", source, "-o", programs[1]], check=True)
         for name in a.functions:
             rng = random.Random(f"{name} {a.seed}")
             count, make, true = WHAT[name]

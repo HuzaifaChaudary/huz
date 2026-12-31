@@ -133,9 +133,9 @@ int main(int argc, char **argv) {
     if (p) sum += ns;
     if (ns < best) best = ns;
   }
-  printf("speed    %u functions, %llu IR instructions, %.2f machine instructions each: %.2f ns per IR instruction "
+  printf("speed    %u functions, %llu IR instructions, %.2f bytes of code each: %.2f ns per IR instruction "
          "(mean %.2f)\n",
-         nf, ins, (double)code / 4 / (double)ins, best, sum / (passes - 1));
+         nf, ins, (double)code / (double)ins, best, sum / (passes - 1));
   native_buf_free(&buf);
   return 0;
 }

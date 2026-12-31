@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare the math functions of huz with the C library's at millions of points, to find errors at rare arguments.
 
-    python3 tests/math/many.py [--huz build/huz] [--seed N] [--count N] [functions...]
+    python3 tests/math/many.py [--compiler build/huz] [--seed N] [--count N] [functions...]
 
 Where the two differ by more than a function of the C library may be wrong, exact arithmetic decides (exact.py).
 accuracy.py measures the errors themselves, at fewer points.
@@ -25,14 +25,14 @@ SAMPLE = 3000  # at most so many differences are checked
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("functions", nargs="*", default=list(LIMIT))
-    p.add_argument("--huz", default=os.path.join(HERE, "..", "..", "build", "huz"))
+    p.add_argument("--compiler", default=os.path.join(HERE, "..", "..", "build", "huz"))
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--count", type=int, default=2000000, help="how many points for each function")
     p.add_argument("-j", type=int, default=2, help="functions at once; each takes two processes")
     a = p.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         ours, theirs = os.path.join(folder, "ours"), os.path.join(folder, "theirs")
-        subprocess.run([a.huz, "build", "-O", os.path.join(HERE, "many.huz"), "-o", ours], check=True)
+        subprocess.run([a.compiler, "build", "-O", os.path.join(HERE, "many.huz"), "-o", ours], check=True)
         subprocess.run(["clang", "-O2", "-o", theirs, os.path.join(HERE, "many.c"), "-lm"], check=True)
 
         def compare(name):

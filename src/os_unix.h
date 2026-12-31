@@ -59,7 +59,7 @@ const char *os_temp_folder(void) {
   return s ? s : "/tmp";
 }
 
-bool os_cache_folder(char *path, size_t cap) {
+static bool cache_place(char *path, size_t cap) {
   const char *dir = getenv("HUZ_CACHE"), *home = getenv("HOME");
   int n = dir ? snprintf(path, cap, "%s", dir) : 0;
 #ifdef __APPLE__
@@ -74,7 +74,7 @@ bool os_cache_folder(char *path, size_t cap) {
   return n > 0 && (size_t)n < cap;
 }
 
-bool os_private_folder(char *path) {
+static bool private_folder(char *path) {
   struct stat st;
   bool more = stat(path, &st) != 0;
   for (char *s = path + 1; more; s++) { // create it, with the folders around it

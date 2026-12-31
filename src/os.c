@@ -150,3 +150,8 @@ bool os_own_id(uint8_t id[16]) { // the build id that the linker gave us
   return false;
 }
 #endif
+
+bool cache_folder(char *path, size_t cap) {
+  // The content will be run, so nobody else may be able to put something in there.
+  return cache_place(path, cap) && private_folder(path);
+}

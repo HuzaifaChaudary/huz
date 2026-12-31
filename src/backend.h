@@ -108,7 +108,6 @@ typedef struct {
 } LlvmOptions;
 
 // The folder for things worth keeping between runs. False if there is none that only the user can write to.
-bool cache_folder(char *path, size_t cap);
 
 // Another number after clang has changed. Quick: it does not run anything.
 uint64_t llvm_clang_id(void);

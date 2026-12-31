@@ -24,8 +24,8 @@ static void both(const char *what, IrFunc **fs, u32 nf, const u64 *args) {
   for (int mode = 0; mode < 3; mode++)
     for (int few = 0; few < 2; few++) {
       native_test_mode = mode;
-      native_test_regs[0] = few ? 0x00180007u : ~0u;
-      native_test_regs[1] = few ? 0x00000303u : ~0u;
+      static const u32 REGS[2][2] = {{~0u, ~0u}, FEW_REGS};
+      memcpy(native_test_regs, REGS[few], sizeof native_test_regs);
       Nat nat;
       nat_make(&nat, all, nf + 1, 1 + (u32)few, NULL, 0);
       nat_load(&nat);
@@ -483,17 +483,22 @@ static void deep_trap(void) {
   Nat nat;
   nat_make(&nat, (IrFunc *[]){&b[0].f, &b[1].f}, 2, 1, NULL, 0);
   nat_load(&nat);
-  register u64 keep19 __asm("x19") = 0x1111; // the C side keeps its own values over the longjmp
+  // The C side keeps its own values over the longjmp: here in a register that huz code uses, too
+#ifdef __x86_64__
+  register u64 keep __asm("rbx") = 0x1111;
+#else
+  register u64 keep __asm("x19") = 0x1111;
+#endif
   volatile u64 before = 7;
-  __asm volatile("" : "+r"(keep19));
+  __asm volatile("" : "+r"(keep));
   for (u32 k = 0; k < 2000; k++) {
     in_buf[0] = 1 + k % 500;
     in_buf[1] = of_d(1.0);
     bool ok = nat_call(&nat, 1);
     CHECK(!ok && !strcmp(huz_test_message, "value is none at main.huz:4242"), "deep trap: %s", huz_test_message);
   }
-  __asm volatile("" : "+r"(keep19));
-  CHECK(before == 7, "values of the caller survive");
+  __asm volatile("" : "+r"(keep));
+  CHECK(before == 7 && keep == 0x1111, "values of the caller survive");
   nat_free(&nat);
   b_free(&b[0]);
   b_free(&b[1]);

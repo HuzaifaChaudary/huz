@@ -2511,11 +2511,6 @@ typedef struct {
   _Atomic uint64_t added;   // bytes written
 } Cache;
 
-bool cache_folder(char *path, size_t cap) {
-  // The content will be run, so nobody else may be able to put something in there.
-  return os_cache_folder(path, cap) && os_private_folder(path);
-}
-
 static void cache_open(Cache *c) {
   if (!cache_folder(c->dir, sizeof c->dir)) c->dir[0] = 0;
 }

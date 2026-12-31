@@ -11,15 +11,27 @@
 CC = clang
 B = build
 PREFIX = /usr/local
-SYSTEM := $(shell uname -s)
-OPT = -O3 -mcpu=native
-ifneq ($(SYSTEM),Darwin)
+# The system and the processor that the compiler runs on and makes programs for, as clang names them.
+# For an Intel Mac, or Rosetta: CC="clang -arch x86_64". For Windows: CC="clang -target x86_64-w64-windows-gnu"
+MACHINE := $(shell $(CC) -dumpmachine)
+MAC := $(findstring darwin,$(MACHINE))
+WINDOWS := $(findstring windows,$(MACHINE))
+X86 := $(filter x86_64-%,$(MACHINE))
+EXE := $(if $(WINDOWS),.exe)
+OPT = -O3 $(if $(X86),-march=x86-64-v3,-mcpu=native)
+ifndef MAC
 TARGET = -D_GNU_SOURCE
 LIBS = -lm -lpthread -Wl,--build-id
 endif
+ifdef WINDOWS
+TARGET = -D_GNU_SOURCE -D__USE_MINGW_ANSI_STDIO=1 -D__USE_MINGW_SETJMP_NON_SEH
+LIBS = -static -lpthread -Wl,--stack,16777216
+endif
 CHECK_FLAGS = $(if $(CHECK),-DHUZ_IR_CHECK $(if $(CHECK:ir=),-DHUZ_SMALL_MAX=0 -DHUZ_RT_DEBUG))
 CFLAGS = -std=gnu17 $(OPT) $(TARGET) $(CHECK_FLAGS) -Wall -Wextra -Wno-initializer-overrides -fno-math-errno
-SRC = main decl lex parse types lower expr math glue ahead ranges ir ir_check os a64 native llvm rt
+# There is no optimising back end for Intel Macs.
+LLVM = $(if $(and $(X86),$(MAC)),no_llvm,llvm)
+SRC = main decl lex parse types lower expr math glue ahead ranges ir ir_check os $(if $(X86),x64,a64) native $(LLVM) rt
 OBJ = $(SRC:%=$(B)/%.o) $(B)/library.o
 SEED = 1
 COUNT = 400
@@ -44,7 +56,8 @@ $(B):
 	mkdir -p $(B)
 
 -include $(OBJ:.o=.d)
-include src/native.mk src/llvm.mk
+include src/native.mk
+$(if $(X86),,$(eval include src/llvm.mk))
 
 # llvm.c embeds the runtime that src/llvm.mk builds.
 $(B)/llvm.o: $(HUZ_RT_FILES)

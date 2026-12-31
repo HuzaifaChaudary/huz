@@ -155,13 +155,13 @@ const char *os_temp_folder(void) {
 
 uint32_t os_user(void) { return 0; }
 
-bool os_cache_folder(char *path, size_t cap) {
+static bool cache_place(char *path, size_t cap) {
   const char *dir = getenv("HUZ_CACHE"), *home = getenv("LOCALAPPDATA");
   const int n = dir ? snprintf(path, cap, "%s", dir) : home && *home ? snprintf(path, cap, "%s\\huz", home) : 0;
   return n > 0 && (size_t)n < cap;
 }
 
-bool os_private_folder(char *path) {
+static bool private_folder(char *path) {
   for (char *s = path + 1;; s++) {
     const char was = *s;
     if (was && was != '/' && was != '\\') continue;

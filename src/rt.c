@@ -892,9 +892,14 @@ void huz_sort_i64(int64_t *p, int64_t n) {
   for (int64_t i = 0; i < n; i++) u[i] ^= 1ull << 63;
 }
 
-void huz_sort_f64(double *p, int64_t n) { // -nan < -inf < ... < -0.0 < 0.0 < ... < inf < nan
+// -inf < ... < -0.0 < 0.0 < ... < inf < nan. The sign of a NaN does not count, because processors do not agree on it:
+// 0.0 / 0.0 has none on arm64 and one on x86-64.
+void huz_sort_f64(double *p, int64_t n) {
   uint64_t *u = (uint64_t *)p;
-  for (int64_t i = 0; i < n; i++) u[i] ^= (uint64_t)((int64_t)u[i] >> 63) | 1ull << 63;
+  for (int64_t i = 0; i < n; i++) {
+    uint64_t x = u[i] << 1 > 0x7ffull << 53 ? 0x7ff8ull << 48 : u[i];
+    u[i] = x ^ ((uint64_t)((int64_t)x >> 63) | 1ull << 63);
+  }
   huz_sort_u64(u, n);
   for (int64_t i = 0; i < n; i++) u[i] ^= ((u[i] >> 63) - 1) | 1ull << 63;
 }
@@ -903,6 +908,7 @@ static inline uint64_t narrow_key(uint64_t v, int64_t bytes, int64_t kind, bool 
   const uint64_t sign = 1ull << (8 * bytes - 1);
   if (kind == 0) return v;
   if (kind == 1) return v ^ sign;
+  if (!back && (v & (sign - 1)) > 0x7f800000) v = 0x7fc00000;   // any NaN
   return v ^ (((v & sign) != 0) != back ? 2 * sign - 1 : sign); // a negative float: all bits turn round
 }
 

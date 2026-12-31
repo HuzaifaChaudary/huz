@@ -924,9 +924,7 @@ static void one(u64 seed, bool dump) {
     for (u32 i = 0; i < nf; i++) ir_dump_func(fs[i], stdout);
 
   const IrFunc *top = fs[nf - 1];
-  static u32 REGS[][2] = {
-      {~0u, ~0u}, {~0u, ~0u}, {~0u, ~0u}, {0x180007u, 0x307u}, {0x0ff80000u, 0xff00u}, {0xffffu, 0x1fff00ffu},
-      {0, 0},     {3, 3}};
+  static u32 REGS[][2] = {{~0u, ~0u}, {~0u, ~0u}, {~0u, ~0u}, FEW_REGS, KEPT_REGS, CHANGED_REGS, {0, 0}, TWO_REGS};
   for (u32 conf = 0; conf < 4; conf++) {
     u32 *rg = conf == 0 ? REGS[0] : REGS[below(8)];
     if (conf == 2) {

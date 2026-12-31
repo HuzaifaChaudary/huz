@@ -52,8 +52,7 @@ void os_each_file(const char *folder, void (*f)(void *to, const char *name, uint
 
 const char *os_temp_folder(void);
 uint32_t os_user(void);
-bool os_cache_folder(char *path, size_t cap); // where it should be, from the environment. False if nowhere
-bool os_private_folder(char *path); // create it if necessary. False if somebody else could write into it
+bool cache_folder(char *path, size_t cap); // where results are remembered. False if there is no safe place
 
 // ---------------------------------------------------------------- processes
 typedef struct {
