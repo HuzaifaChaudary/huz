@@ -5,7 +5,7 @@
 # of the series are enough. The largest part is s + c * r. Its rounding error is known exactly and goes into the
 # rest, so that only the last addition counts: with h = s + c * r, which rounds once, s - h is exact, and so is
 # (s - h) + c * r.
-const ROUND = 6755403737071616.0  # 1.5 * 2 ** 52: adding it rounds to a whole number, held in the lowest bits
+const ROUND = 6755403737071616.0  # like 1.5 * 2 ** 52: adding it rounds to a whole number, held in the lowest bits
 const FAR = 1073741824.0  # from here on, n * pi / 128 is not exact enough
 
 inline fun near_(x: f64) (int, f64, f64)  # n, r and t for |x| < FAR

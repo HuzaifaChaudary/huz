@@ -52,6 +52,9 @@ test: all debug
 	python3 tests/llvm/run.py --random 400 -j 2 & c=$$!; python3 tests/examples.py & d=$$!; \
 	wait $$a && wait $$b && wait $$c && wait $$d
 	python3 tests/backend/run.py
+	python3 tests/math/tables.py --check
+	python3 tests/math/accuracy.py --count 10000
+	python3 tests/math/many.py --count 1000000
 	python3 tests/run.py --memory
 
 debug:
