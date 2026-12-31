@@ -8,7 +8,16 @@
 #define OLD_CPU "huz: this processor is too old: huz programs need AVX2\n"
 
 #ifdef __x86_64__
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#endif
+
 __attribute__((target("arch=x86-64"), noinline)) static bool cpu_is_enough(void) {
+#ifdef __APPLE__ // Rosetta runs all of it, but does not say so
+  int translated = 0;
+  size_t size = sizeof translated;
+  if (!sysctlbyname("sysctl.proc_translated", &translated, &size, NULL, 0) && translated) return true;
+#endif
   uint32_t a = 0, b, c, d;
   __asm__("cpuid" : "+a"(a), "=b"(b), "=c"(c), "=d"(d));
   if (a < 7) return false;

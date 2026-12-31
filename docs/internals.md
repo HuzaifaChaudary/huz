@@ -22,9 +22,11 @@ source ──► lexer, parser ──► checks and lowering ──► IR ──
 | `math_*.huz`, `math.c` | `sin`, `cos`, `tan`, `atan2`, `exp`, `log` and `pow` in huz, and how programs and constants get them |
 | `ir.h` | the intermediate code, IR: the contract between the front end and both back ends. **Read this first** |
 | `ranges.c`, `choose.h`, `ahead.c` | optimisations on the IR, for both back ends |
-| `a64.c`, `x64.c`, `native_*.h`, `native.c` | the instant back end: IR to code for arm64 or x86-64 |
-| `stub.c`, `exe*.h` | the executable around that code, for macOS, Linux and Windows |
-| `llvm.c`, `llvm_*.h`, `link*.h` | the optimising back end: IR to LLVM's language, clang, linking |
+| `native_regs.h`, `native_inline.h`, `native_tidy.h` | the instant back end, as far as it is the same for every processor: clean-up, live ranges, registers |
+| `a64.c`, `x64.c` | the rest of it for arm64 and for x86-64: which registers there are, and the instructions for each IR operation |
+| `native.c`, `native_a64.h`, `native_x64.h` | running that code, or putting it into an executable |
+| `stub.c`, `exe*.h` | that executable, for macOS, Linux and Windows |
+| `llvm.c`, `llvm_*.h`, `link*.h` | the optimising back end: IR to LLVM's language, clang, linking. `no_llvm.c` takes its place on Intel Macs |
 | `rt.c`, `rt_*.h` | the runtime that every program contains: memory, output, text, sorting |
 | `os.c`, `os_*.h` | what the compiler needs from the operating system |
 | `simd.h` | vectors of 16 bytes under one name for both kinds of processor |
@@ -55,7 +57,7 @@ one go while its data is still in the processor's cache. All cores take function
 shared, and memory comes from arenas that are never freed (`lex.c`, `types.c`).
 
 **A few passes to machine code.** One clean-up, then live ranges, registers, output. Checks jump to code
-behind the function, so the normal path stays short (`native_regs.h`, `a64.c`, `x64.c`).
+behind the function, so the normal path stays short (`native_regs.h`).
 
 **Nothing to do is noticed early.** An executable carries the hash of everything it was made from. If it
 still matches, `huz build` ends there. `huz check` remembers the hashes of the last programs without
@@ -65,6 +67,26 @@ input and printed nothing (`main.c`).
 **With `-O`, only what changed goes through LLVM.** Large programs are cut into parts at places that do not
 move when a function changes. The machine code of each part is kept under the hash of its text. The text
 contains no line numbers, so adding a line at the top of a file changes nothing (`llvm.c`).
+
+## Two processors, one set of rules
+
+The compiler makes code for the processor it was built for. `native_regs.h` decides which value lives in which register
+and which instructions become one. `a64.c` and `x64.c` answer its questions (*can this constant be part of the
+instruction?*) and write the instructions. A third processor would need a third file of that kind, and nothing else.
+
+What x86-64 does its own way:
+
+- It needs a processor with AVX2, FMA and BMI2, which is the level called x86-64-v3. That allows `a * b + c` with one
+  rounding, as on arm64, so programs print the same numbers on both.
+- A value without a register is read from memory by the instruction that uses it, and so is a value from a list if
+  nothing else needs it: `sum += v[i]` is one addition with the address in it.
+- Division looks first whether both numbers fit 32 bits, because many processors divide those several times faster.
+- `MIN / -1` stops an x86-64 processor, a shift by 64 counts as 0, a float that fits no integer becomes -2^63. Code
+  behind the function takes care of these, so programs behave as on arm64.
+- Jumps are 2 bytes long if their target is near. Forward it is not known yet how near, so a label that is at most
+  10 IR instructions ahead is taken for near. If that was wrong, the function is written again with long jumps.
+- Functions of the runtime are called the same way on every system (System V). Between functions of huz, seven integers
+  and eight floats travel in registers, results too.
 
 ## Fast programs
 
@@ -131,6 +153,7 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 - `-O` makes code for the processor it runs on. Use `--portable` if the program has to run on others. It then needs an
   Apple M1, any 64-bit ARM processor, or an Intel or AMD processor with AVX2.
 - Maps have no order.
+- The sign of a NaN depends on the processor, but only `bits(x)` shows it. Sorted lists have every NaN at the end.
 - When a program stops because of a mistake, the message has the line, but no list of callers.
 - Loops over small maps carry the test of `ahead` for nothing. With 30,000 entries that costs 2 to 5%.
 
@@ -189,7 +212,11 @@ A wrong rule gives wrong results, so most of the tests are about that:
 - Programs made at random run in four ways: instant and `-O`, each with all rules and with none. A model in Python
   says what they must print, and where they must stop. There is a generator for each kind of trouble: loops with
   indexes near the limits, nests of loops, chains, maps, blocks of memory.
-- Whoever adds a rule puts mistakes into it on purpose, to see if the tests notice them.
+- The instant back ends have tests of their own (`tests/backend`): each IR operation with every type on edge values,
+  whole modules, and random functions, compared with an evaluator of IR that knows nothing about processors.
+  Each function is compiled with all registers, with few and with none, so that all ways to do without are used.
+- Whoever adds a rule puts mistakes into it on purpose, to see if the tests notice them. `x64.c` had 51 of them. The
+  tests found 42 and are better now.
 - `make CHECK=ir` builds a compiler that checks its own intermediate code after each step, and `CHECK=1` one whose
   programs check their memory.
 

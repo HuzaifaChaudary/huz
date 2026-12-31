@@ -2103,7 +2103,8 @@ static void for_range(Lower *L, Node *n, void (*body)(Lower *, Node *, void *), 
   if (vhi < vlo) vhi = vlo;
   Exits x = {0};
   u32 enter = new_label(L), none = new_label(L);
-  bool runs = a.cat == C_INT && b.cat == C_INT && (incl ? a.i <= b.i : a.i < b.i); // at least once
+  bool less = t == T_U64 ? (u64)a.i < (u64)b.i : a.i < b.i;
+  bool runs = a.cat == C_INT && b.cat == C_INT && (less || (incl && a.i == b.i)); // at least once
   if (!runs) jcc(L, incl ? CC_GT : CC_GE, t, g.lo, g.hi, none, F_UNLIKELY);
   label(L, enter);
   g.bottom_lt = g.one && !incl && !g.rev;
@@ -3221,7 +3222,7 @@ IrFunc *lower_fn(Lower *L, u32 i, bool keep) {
   if (ON(ranges) && !g_check_only && !g_optimise) find_safe(f, false); // or else find_safe_all comes later
   if (!keep &&
       f->code !=
-          L->code.p) { // while a64.c compiles f, this thread may lower a callee, and find_safe needs its memory again
+          L->code.p) { // while f is compiled, this thread may lower a callee, and find_safe needs its memory again
     OWN(L->code, f->code, f->ncode);
     OWN(L->vty, f->vty, f->nvreg);
   }

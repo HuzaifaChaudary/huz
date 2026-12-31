@@ -1,4 +1,4 @@
-// native_tidy.h - part of a64.c: shortens the IR of one function before registers are assigned.
+// native_tidy.h - part of native_regs.h: shortens the IR of one function before registers are assigned.
 //
 //   * a value that was computed before is used again, loads included while nothing was stored
 //   * a value that never changes inside a loop is computed in front of it

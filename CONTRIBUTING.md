@@ -54,6 +54,7 @@ another system than your own.
 | `huz test` | `tests/check/` |
 | a math function | nothing, but `python3 tests/math/accuracy.py` must stay below its limits. It also takes a `--seed` and a `--count` |
 | an optimisation | a test in `tests/lang`, and a run of `make fuzz`, see below |
+| `a64.c`, `x64.c` or `native_regs.h` | a case in `tests/backend/ops.c` or `whole.c`, for every processor |
 
 `python3 tests/run.py NAME` runs the tests whose path contains NAME. A test for a bug should fail before the fix.
 
@@ -71,7 +72,14 @@ If a test fails on a system that you do not have:
 
 - **Linux** runs in a virtual machine on a Mac, with [Lima](https://lima-vm.io) for example. Intel code then runs through
   Rosetta, slower but right.
-- **Intel Macs:** `make B=build/intel CC="clang -arch x86_64"` on a Mac with Apple silicon.
+- **Intel processors:** a Mac with Apple silicon runs that code, too:
+
+  ```sh
+  make -j4 CC="clang -arch x86_64" B=build/x86
+  python3 tests/run.py --compiler build/x86/huz
+  python3 tests/backend/run.py --cc "clang -arch x86_64" --build build/x86
+  ```
+
 - **Windows** programs run in [Wine](https://www.winehq.org): build with
   `make B=build/win CC="clang -target x86_64-w64-windows-gnu"` on Linux with mingw-w64, then
   `python3 tests/run.py --compiler build/win/huz.exe --under wine`.

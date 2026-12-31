@@ -73,7 +73,7 @@ static CodeFn *g_code; // by function index
 static _Atomic u32 g_claimed, g_active;
 #define MAX_FNS (1u << 24)
 
-// a64.c compiles small functions into their callers and asks for their code here. They are lowered once
+// The instant back end compiles small functions into their callers and asks for their code here. They are lowered once
 // more for that, by another Lower, because the one of this thread still holds the caller.
 enum { SMALL_BODY = 240 }; // bytes of source
 

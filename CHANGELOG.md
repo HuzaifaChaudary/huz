@@ -8,6 +8,8 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
   everything but `build -O` works
 - Programs for Linux and Windows contain no C library: hello world has about 70 KB and depends on nothing
 - `lines()` also cuts at `\r\n`, the line ends of Windows
+- Fixed: a loop over constant `u64` numbers from a huge one down to a small one, which has no rounds, ran
+- `sort()` puts every NaN last, whatever its sign
 - `make release` builds the compiler for other computers than your own
 - `sin`, `cos`, `tan`, `atan2`, `exp`, `log`, `pow` and `%` on floats are written in huz. They give the same digits on every
   system and are never further than 0.51 units in the last place from the exact value in our tests. The last digit of a

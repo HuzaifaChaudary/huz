@@ -1,4 +1,4 @@
-// native_inline.h - part of a64.c: puts the code of small functions in place of calls to them.
+// native_inline.h - part of native_regs.h: puts the code of small functions in place of calls to them.
 //
 // The driver hands out the other functions through native_callee (backend.h). Their vregs and labels are
 // moved behind those of the caller, parameters and results become MOVs, and a return becomes a jump to

@@ -78,7 +78,7 @@ page, and Claude writes the answer if you want.
 | Linux, Intel or AMD | yes | yes | with every change |
 | Linux, ARM | yes | yes | with every change |
 | Windows, Intel or AMD | yes | yes | with every change |
-| macOS, Intel | yes | no | by hand |
+| macOS, Intel | yes | no | with every change |
 
 Intel and AMD processors need AVX2, which came in 2013 to 2017, depending on the model. A program runs on the kind of system
 that it was built on.

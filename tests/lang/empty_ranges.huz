@@ -1,0 +1,19 @@
+# Loops without a round, with constants and with variables, of every kind of number
+fun rounds(lo, hi: u64) int
+  n := 0
+  for _ in lo..=hi: n += 1
+  ret n
+
+n := 0
+for _ in u64(18446744073709551615)..=1: n += 1
+for _ in u64(9223372036854775808)..5: n += 1
+for _ in rev u64(18446744073709551615)..=1: n += 1
+for _ in 5..5: n += 1
+for _ in 6..=5: n += 1
+for _ in i8(127)..=-128: n += 1
+say "{n} {rounds(18446744073709551615, 1)}"
+
+for _ in u64(18446744073709551614)..=18446744073709551615: n += 1
+for _ in u64(5)..=5: n += 1
+for _ in u64(9223372036854775807)..=9223372036854775808: n += 1
+say "{n} {rounds(9223372036854775807, 9223372036854775808)}"
