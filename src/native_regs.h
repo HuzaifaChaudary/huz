@@ -224,14 +224,14 @@ static void slot_load(Cg *c, u32 cl, u32 r, u32 off);
 static void slot_store(Cg *c, u32 cl, u32 r, u32 off);
 static u32 inz(Cg *c, u32 v, u32 scr); // like in_ for a value that is only stored
 
-static void patch(Cg *c, u32 at, u32 target); // the branch or load at `at` goes to `target`
-static void jump(Cg *c, u32 lab);             // to a label
-static void jump_back(Cg *c, u32 to);         // to code that has been written
-static void call_image(Cg *c, u32 target);    // see REL_CALL
-static void call_rt(Cg *c, u32 id);           // the runtime function with this RtId
-static void trap_call(Cg *c, u32 kind);       // RT_trap, the line is in its register
-static void slow_path(Cg *c, const Ool *o);   // of a kind from TRAP_COUNT on
-static void trap(Cg *c, u32 kind, u32 line);  // always
+static void patch(Cg *c, u32 at, u32 target);    // the branch or load at `at` goes to `target`
+static void jump(Cg *c, const Ins *in, u32 lab); // to a label
+static void jump_back(Cg *c, u32 to);            // to code that has been written
+static void call_image(Cg *c, u32 target);       // see REL_CALL
+static void call_rt(Cg *c, u32 id);              // the runtime function with this RtId
+static void trap_call(Cg *c, u32 kind);          // RT_trap, the line is in its register
+static void slow_path(Cg *c, const Ool *o);      // of a kind from TRAP_COUNT on
+static void trap(Cg *c, u32 kind, u32 line);     // always
 static void prologue(Cg *c);
 static void epilogue(Cg *c);
 
@@ -1160,7 +1160,7 @@ static void emit(Cg *c) {
     case IR_RT: emit_call(c, in, i); break;
     case IR_LABEL: c->lab[in->a].off = here(c); break;
     case IR_JMP:
-      if (!next_is(f, i, in->a)) jump(c, in->a);
+      if (!next_is(f, i, in->a)) jump(c, in, in->a);
       break;
     case IR_JCC:
     case IR_JNZ:

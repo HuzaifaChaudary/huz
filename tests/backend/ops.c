@@ -12,7 +12,7 @@ static void run_mem(B *f, const u64 *rows, u32 n, void *mem, size_t memsize) {
   static const struct {
     u32 regs[2];
     int mode;
-  } CONF[] = {{{~0u, ~0u}, 0}, {{0x80007u, 0x107u}, 1}, {{0, 0}, 0}, {{~0u, ~0u}, 2}, {{1, 1}, 2}};
+  } CONF[] = {{{~0u, ~0u}, 0}, {FEW_REGS, 1}, {{0, 0}, 0}, {{~0u, ~0u}, 2}, {ONE_REG, 2}};
 
   B w;
   wrap(&w, &f->f, 0, in_buf, nat_out);

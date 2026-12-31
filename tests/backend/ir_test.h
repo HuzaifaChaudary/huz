@@ -1,6 +1,6 @@
 // ir_test.h - build IR by hand, run it on a plain reference evaluator and as machine code.
 //
-// The evaluator follows the text of ir.h, not a64.c. Both sides use the same real memory, so loads,
+// The evaluator follows the text of ir.h, not the back end. Both sides use the same real memory, so loads,
 // stores and runtime calls need no simulation.
 #pragma once
 #include "../../src/backend.h"
@@ -19,8 +19,24 @@ typedef int32_t i32;
 typedef int64_t i64;
 typedef __int128 i128;
 
-extern u32 native_test_regs[2]; // registers a64.c may hand out, by class
+extern u32 native_test_regs[2]; // registers the back end may hand out, by class
 extern int native_test_mode;
+
+// Sets of registers, by class: a few of both kinds, one, two, all that calls keep, all that they change
+#ifdef __x86_64__
+#define FEW_REGS {0x10cau, 0x307u}
+#define ONE_REG {0x80u, 1}
+#define TWO_REGS {0xc0u, 3}
+#define KEPT_REGS {0x7028u, 0x1f00u} // no float register is kept: here some of the others
+#define CHANGED_REGS {0x0fc2u, 0x1fffu}
+#else
+#define FEW_REGS {0x180007u, 0x307u}
+#define ONE_REG {1, 1}
+#define TWO_REGS {3, 3}
+#define KEPT_REGS {0x0ff80000u, 0xff00u}
+#define CHANGED_REGS {0xffffu, 0x1fff00ffu}
+#endif
+
 uint8_t g_build_id[16]; // the driver's hash of the inputs; 0 = none
 uint32_t g_off;         // see FRONT_SWITCHES in backend.h
 

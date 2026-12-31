@@ -456,7 +456,10 @@ static inline void trap_on(Cg *c, u32 cond, u32 kind, const Ins *in) { ool(c, BC
 
 static void trap(Cg *c, u32 kind, u32 line) { ool(c, B_, kind, line); }
 
-static void jump(Cg *c, u32 lab) { br_to(c, B_, lab); }
+static void jump(Cg *c, const Ins *in, u32 lab) {
+  (void)in;
+  br_to(c, B_, lab);
+}
 
 static void jump_back(Cg *c, u32 to) { E(c, B_ | ((to - here(c)) & 0x3ffffff)); }
 

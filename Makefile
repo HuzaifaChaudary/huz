@@ -11,10 +11,15 @@
 CC = clang
 B = build
 PREFIX = /usr/local
-OPT = -O3 -mcpu=native
+# The processor that the compiler runs on and makes code for. An Intel Mac, or Rosetta: CC="clang -arch x86_64"
+ARCH := $(firstword $(subst -, ,$(shell $(CC) -dumpmachine)))
+X86 = $(filter x86_64,$(ARCH))
+OPT = -O3 $(if $(X86),-march=x86-64-v3,-mcpu=native)
 CHECK_FLAGS = $(if $(CHECK),-DHUZ_IR_CHECK $(if $(CHECK:ir=),-DHUZ_SMALL_MAX=0 -DHUZ_RT_DEBUG))
 CFLAGS = -std=gnu17 $(OPT) $(CHECK_FLAGS) -Wall -Wextra -Wno-initializer-overrides -fno-math-errno
-SRC = main decl lex parse types lower expr glue ahead ranges ir ir_check a64 native llvm rt
+# The optimising back end makes programs for arm64 Macs only.
+LLVM = $(if $(X86),no_llvm,llvm)
+SRC = main decl lex parse types lower expr glue ahead ranges ir ir_check $(if $(X86),x64,a64) native $(LLVM) rt
 OBJ = $(SRC:%=$(B)/%.o) $(B)/prelude.o
 SEED = 1
 COUNT = 400
@@ -37,7 +42,8 @@ $(B):
 	mkdir -p $(B)
 
 -include $(OBJ:.o=.d)
-include src/native.mk src/llvm.mk
+include src/native.mk
+$(if $(X86),,$(eval include src/llvm.mk))
 
 # llvm.c embeds the runtime that src/llvm.mk builds.
 $(B)/llvm.o: $(HUZ_RT_FILES)
