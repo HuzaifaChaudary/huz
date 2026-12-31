@@ -1172,8 +1172,9 @@ static u32 test_bits(Cg *c, const Ins *m) {
   bool wide = ty_size(m->ty) == 8;
   i64 k;
   if (!bconst(c, m, &k)) {
-    Rm a = rm_(c, m->a, S0);
-    ins(c, (wide ? W : 0) | TEST, in_(c, m->b, S1), a);
+    Rm b = rm_(c, m->b, S1); // may be a load, see reads_memory
+    Rm a = b.kind == REG ? rm_(c, m->a, S0) : R(in_(c, m->a, S0));
+    ins(c, (wide ? W : 0) | TEST, b.kind == REG ? b.base : a.base, b.kind == REG ? a : b);
     return NE;
   }
   if (!wide) k = (u32)k; // the bits above are copies of bit 31 or zero
