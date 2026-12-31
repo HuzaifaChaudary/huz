@@ -196,6 +196,11 @@ Other built-in functions: `sqrt abs min max floor ceil trunc sin cos tan atan2 e
 `input()` (all of standard input), `read(path)` (`str?`), `write(path, text)` (`bool`),
 `exit(code)`, `panic(text)`, `must(optional)`, `swap(a!, b!)`.
 
+The math functions do not come from the system's C library. They give the same digits on every computer, with and without
+`-O`, and in constants such as `const LN2 = log(2.0)`. `sqrt` and `%` are exact in the sense of IEEE 754; the largest
+error found in the others is 0.51 units in the last place, where 0.5 is the least possible. Zeros, infinities and numbers
+that are none give what the C standard asks for: `pow(0.0, 0.0)` is 1, `log(-1.0)` is `nan`.
+
 ## Control flow
 
 ```huz
