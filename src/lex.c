@@ -287,8 +287,8 @@ static const char *number(Lx *l, Tok *t, const char *p, bool field) { // field: 
       int n = 0;
       for (const char *q = s; q < p; q++)
         if (*q != '_' && n < 510) buf[n++] = *q;
-      buf[n] = 0;
-      t->f = strtod(buf, NULL);
+      HuzII r = huz_parse_f64(buf, n);
+      memcpy(&t->f, &r.a, 8);
     }
     return p;
   }

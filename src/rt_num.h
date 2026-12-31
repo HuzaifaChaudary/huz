@@ -5,7 +5,7 @@
 //   fixed digits    exact, in 128-bit whole numbers
 //   text to f64     exact if small, else D. Lemire, "Number parsing at a gigabyte per second"
 //
-// The C library only gets the rare floats that do not fit: more than 19 digits on either way.
+// More than 19 digits on either way are rare and take longer: they need whole numbers of up to 2551 bits.
 #include "pow10.h"
 typedef unsigned __int128 u128;
 
@@ -236,11 +236,103 @@ static inline int64_t fmt_float(char *p, double v, bool single) {
   return single ? huz_fmt_f32(p, v) : huz_fmt_f64(p, v);
 }
 
+// ---------------------------------------------------------------- large whole numbers
+// Enough for (2^54 - 1) * 5^1075, which has the digits of the smallest number that lies between two floats
+typedef struct {
+  int n;
+  uint32_t w[80]; // the lowest first, without zeros at the end
+} Wide;
+
+static Wide wide(uint64_t v) { return (Wide){(v != 0) + (v >> 32 != 0), {(uint32_t)v, (uint32_t)(v >> 32)}}; }
+
+static void wide_times(Wide *b, uint32_t k) {
+  uint64_t carry = 0;
+  for (int i = 0; i < b->n; i++) {
+    carry += (uint64_t)b->w[i] * k;
+    b->w[i] = (uint32_t)carry;
+    carry >>= 32;
+  }
+  if (carry) b->w[b->n++] = (uint32_t)carry;
+}
+
+static void wide_times_five(Wide *b, int power) { // b * 5^power
+  for (; power >= 13; power -= 13) wide_times(b, 1220703125);
+  for (; power > 0; power--) wide_times(b, 5);
+}
+
+static void wide_double(Wide *b, int times) { // b * 2^times
+  int words = times >> 5, bits = times & 31;
+  if (!b->n) return;
+  wide_times(b, 1u << bits);
+  for (int i = b->n; i-- > 0;) b->w[i + words] = b->w[i];
+  memset(b->w, 0, (size_t)words * 4);
+  b->n += words;
+}
+
+static void wide_halve(Wide *b, int times) { // b / 2^times for times > 0, rounded, half to even
+  int words = (times - 1) >> 5, bits = (times - 1) & 31, n = 0;
+  uint32_t lost = 0; // anything below the last bit that is cut off?
+  for (int i = 0; i < words && i < b->n; i++) lost |= b->w[i];
+  for (int i = words; i < b->n; i++) {
+    uint64_t two = b->w[i] | (uint64_t)(i + 1 < b->n ? b->w[i + 1] : 0) << 32;
+    if (i == words) lost |= b->w[i] & ((1u << bits) - 1);
+    b->w[n++] = (uint32_t)(two >> bits);
+  }
+  uint32_t carry = n ? b->w[0] & 1 & (b->w[0] >> 1 | (lost != 0)) : 0; // now 2 * b, cut off: round and halve
+  for (int i = 0; i < n; i++) b->w[i] = b->w[i] >> 1 | (i + 1 < n ? b->w[i + 1] << 31 : 0);
+  for (int i = 0; i < n && carry; i++) carry = !++b->w[i];
+  if (carry) b->w[n++] = 1;
+  while (n && !b->w[n - 1]) n--;
+  b->n = n;
+}
+
+static char *wide_digits(Wide *b, char *end) { // in front of end; gives their start and uses b up
+  while (b->n) {
+    uint64_t rest = 0;
+    for (int i = b->n; i-- > 0;) {
+      rest = rest << 32 | b->w[i];
+      b->w[i] = (uint32_t)(rest / 1000000000);
+      rest %= 1000000000;
+    }
+    while (b->n && !b->w[b->n - 1]) b->n--;
+    uint64_t low = digits8(rest % 100000000) | ZEROS;
+    memcpy(end -= 8, &low, 8);
+    *--end = (char)('0' + rest / 100000000);
+    if (!b->n)
+      while (*end == '0') end++;
+  }
+  return end;
+}
+
 // ---------------------------------------------------------------- a fixed number of digits
 static const uint64_t FIVE[20] = {
     1ull,          5ull,           25ull,           125ull,          625ull,           3125ull,          15625ull,
     78125ull,      390625ull,      1953125ull,      9765625ull,      48828125ull,      244140625ull,     1220703125ull,
     6103515625ull, 30517578125ull, 152587890625ull, 762939453125ull, 3814697265625ull, 19073486328125ull};
+
+static __attribute__((noinline)) int64_t fix_any(char *p, uint64_t c, int q, int d) { // c * 2^q with d digits
+  char room[400], *end = room + sizeof room, *s;
+  Wide b = wide(c);
+  int zeros = q >= 0 ? d : 0; // digits behind the point of a whole number
+  if (q >= 0) {
+    wide_double(&b, q);
+  } else { // c * 5^d * 2^(d + q)
+    wide_times_five(&b, d);
+    if (d + q >= 0)
+      wide_double(&b, d + q);
+    else
+      wide_halve(&b, -(d + q));
+  }
+  s = wide_digits(&b, end);
+  while (end - s <= d - zeros) *--s = '0'; // at least one digit in front of the point
+  int64_t whole = end - s - (d - zeros), n = whole;
+  memcpy(p, s, (size_t)whole);
+  if (!d) return n;
+  p[n++] = '.';
+  memcpy(p + n, s + whole, (size_t)(d - zeros));
+  memset(p + n, '0', (size_t)zeros);
+  return n + d;
+}
 
 int64_t huz_fmt_fix(char *p, double v, int64_t digits) {
   uint64_t w;
@@ -279,7 +371,10 @@ int64_t huz_fmt_fix(char *p, double v, int64_t digits) {
       return p - start;
     }
   }
-  return snprintf(p, 360, "%.*f", d, v);
+  int64_t sign = (int64_t)(w >> 63);
+  if (q == 2047) return c != 1ull << 52 ? fmt_word(p, 0, "nan") : (*p = '-', sign + fmt_word(p + sign, 0, "inf"));
+  *p = '-';
+  return sign + fix_any(p + sign, c, q - 1075, d);
 }
 
 // ---------------------------------------------------------------- text to numbers
@@ -373,6 +468,42 @@ static inline uint64_t scale10(uint64_t w, int e) {
   return (m & ((1ull << 52) - 1)) | (uint64_t)x << 52;
 }
 
+// The number in the text lies between the float v and the next larger one: which is closer? The text has a
+// digit and no sign, x is its exponent.
+static uint64_t closer(uint64_t v, const char *s, const char *end, int x) {
+  char room[800], *stop = room + sizeof room;
+  int q = (int)(v >> 52), k = (q ? q : 1) - 1076; // the middle is m * 2^k
+  uint64_t c = v & ((1ull << 52) - 1), m = (q ? c | 1ull << 52 : c) * 2 + 1;
+  Wide b = wide(m);
+  if (k >= 0)
+    wide_double(&b, k);
+  else
+    wide_times_five(&b, -k); // and that times 10^k
+  const char *mid = wide_digits(&b, stop);
+  int64_t top = stop - mid + (k < 0 ? k : 0), mine = x; // the powers of ten just above both numbers
+  bool point = false, started = false;
+  for (; s < end && (*s | 32) != 'e'; s++) {
+    if (*s == '.') {
+      point = true;
+      continue;
+    }
+    if (!started && *s == '0') {
+      mine -= point;
+      continue;
+    }
+    if (!started) { // the first digit that counts
+      started = true;
+      for (const char *t = s; t < end && !point && *t >= '0' && *t <= '9'; t++) mine++;
+      if (mine != top) return v + (mine > top);
+    }
+    int other = mid < stop ? *mid++ : '0';
+    if (*s != other) return v + (*s > other);
+  }
+  while (mid < stop)
+    if (*mid++ != '0') return v;
+  return v + (v & 1); // exactly in the middle: to even
+}
+
 static __attribute__((noinline)) HuzII
 parse_any(const char *p, int64_t n) { // [+-] digits [. digits] [e [+-] digits], with a digit before the e
   static const double SMALL[23] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,  1e8,  1e9,  1e10, 1e11,
@@ -380,7 +511,7 @@ parse_any(const char *p, int64_t n) { // [+-] digits [. digits] [e [+-] digits],
   const char *s = p, *end = p + n;
   bool neg = false, any = false, cut = false;
   uint64_t w = 0;
-  int e = 0, taken = 0; // digits in w, without zeros in front
+  int e = 0, x = 0, taken = 0; // digits in w, without zeros in front
   if (s < end && (*s == '-' || *s == '+')) neg = *s++ == '-';
   for (int part = 0; part < 2; part++) {
     if (part) {
@@ -388,9 +519,18 @@ parse_any(const char *p, int64_t n) { // [+-] digits [. digits] [e [+-] digits],
       s++;
     }
     while (s < end) {
+      if (end - s >= 8 && taken == 19 && all_digits(rd8(s))) {
+        cut |= rd8(s) != ZEROS;
+        e += part ? 0 : 8;
+        s += 8;
+        continue;
+      }
       if (end - s >= 8 && taken <= 11 && all_digits(rd8(s))) {
         w = w * TEN[8] + value8(rd8(s));
-        taken = w ? taken ? taken + 8 : 8 : 0;
+        if (taken)
+          taken += 8;
+        else
+          while (taken < 8 && w >= TEN[taken]) taken++;
         e -= part * 8;
         s += 8;
         any = true;
@@ -410,15 +550,15 @@ parse_any(const char *p, int64_t n) { // [+-] digits [. digits] [e [+-] digits],
   if (s < end && (*s | 32) == 'e') {
     s++;
     bool down = false;
-    int x = 0;
     if (s < end && (*s == '-' || *s == '+')) down = *s++ == '-';
     if (s == end) return (HuzII){0, 0};
     for (; s < end; s++) {
       unsigned d = (unsigned)(*s - '0');
       if (d > 9) return (HuzII){0, 0};
-      if (x < 100000) x = x * 10 + (int)d;
+      if (x < 100000000) x = x * 10 + (int)d;
     }
-    e += down ? -x : x;
+    x = down ? -x : x;
+    e += x;
   }
   if (s != end) return (HuzII){0, 0};
   uint64_t v;
@@ -429,15 +569,7 @@ parse_any(const char *p, int64_t n) { // [+-] digits [. digits] [e [+-] digits],
     memcpy(&v, &d, 8);
   } else {
     v = scale10(w, e);
-    if (cut && v != scale10(w + 1, e)) { // the digits after the 19th decide
-      char *copy = malloc((size_t)n + 1);
-      if (!copy) huz_trap(TRAP_MEMORY, 0);
-      memcpy(copy, p, (size_t)n);
-      copy[n] = 0;
-      double d = fabs(strtod(copy, NULL));
-      memcpy(&v, &d, 8);
-      free(copy);
-    }
+    if (cut && v != scale10(w + 1, e)) v = closer(v, p + (*p == '-' || *p == '+'), end, x); // the others decide
   }
   return (HuzII){(int64_t)(v | (uint64_t)neg << 63), 1};
 }
