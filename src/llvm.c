@@ -2463,7 +2463,28 @@ static int64_t mtime_ns(const struct stat *st) {
 #endif
 }
 
+// Where is clang? On macOS this is a small program that knows where the real one is.
+static bool find_clang(char *path, size_t cap) {
+  const char *forced = getenv("HUZ_CLANG");
+  if (forced) return (size_t)snprintf(path, cap, "%s", forced) < cap;
+#ifdef __APPLE__
+  return (size_t)snprintf(path, cap, "/usr/bin/clang") < cap;
+#else
+  // The newest one in the folders of PATH; some systems only have names with a version.
+  static const char *const NAME[] = {"clang", "clang-23", "clang-22", "clang-21", "clang-20", "clang-19", "clang-18", "clang-17", "clang-16"};
+  const char *folders = getenv("PATH");
+  for (size_t i = 0; i < sizeof NAME / sizeof *NAME; i++)
+    for (const char *s = folders ? folders : "/usr/local/bin:/usr/bin:/bin", *end; *s; s = *end ? end + 1 : end) {
+      end = s + strcspn(s, ":");
+      if (end > s && (size_t)snprintf(path, cap, "%.*s/%s", (int)(end - s), s, NAME[i]) < cap && !access(path, X_OK))
+        return true;
+    }
+  return false;
+#endif
+}
+
 static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
+#ifdef __APPLE__
   const char *forced = getenv("HUZ_CLANG");
   if (forced)
     snprintf(t->clang, sizeof t->clang, "%s", forced);
@@ -2472,6 +2493,13 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
     return false;
   }
   if (!ask((char *[]){"/usr/bin/xcrun", "--show-sdk-path", NULL}, t->sdk, sizeof t->sdk)) t->sdk[0] = 0;
+#else
+  if (!find_clang(t->clang, sizeof t->clang)) {
+    snprintf(err, errcap, "huz build -O needs clang 16 or newer; install it with your package manager, "
+                          "for example: sudo apt install clang");
+    return false;
+  }
+#endif
   char mcpu[128];
   snprintf(mcpu, sizeof mcpu, "-mcpu=%s", cpu ? cpu : "native");
   Bytes out = {0}, msg = {0};
@@ -2499,19 +2527,19 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
 }
 
 uint64_t llvm_clang_id(void) {
-  const char *forced = getenv("HUZ_CLANG");
+  char path[PATH_MAX];
   struct stat st = {0};
-  stat(forced ? forced : "/usr/bin/clang", &st);
+  if (find_clang(path, sizeof path)) stat(path, &st);
   const uint64_t v[2] = {(uint64_t)mtime_ns(&st), (uint64_t)st.st_size};
   return hash_bytes(v, sizeof v);
 }
 
 static bool load_tools(Tools *t, const char *cpu, char *err, size_t errcap) {
   memset(t, 0, sizeof *t);
-  const char *tmp = getenv("TMPDIR"), *forced = getenv("HUZ_CLANG");
+  const char *tmp = getenv("TMPDIR");
   struct stat st = {0};
-  stat(forced ? forced : "/usr/bin/clang", &st);
   char path[PATH_MAX], text[sizeof *t + 64];
+  if (find_clang(path, sizeof path)) stat(path, &st);
   snprintf(path, sizeof path, "%s/huz-clang-3-%u-%llx-%llx-%s", tmp ? tmp : "/tmp", getuid(),
            (unsigned long long)mtime_ns(&st), (unsigned long long)st.st_ino, cpu ? cpu : "native");
   int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
@@ -2801,6 +2829,7 @@ static void compile_all(Pool *p) {
 }
 
 // ================================================================ linking
+#include "link.h"
 #ifdef __APPLE__
 #include "link_macho.h"
 #else

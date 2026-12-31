@@ -18,8 +18,6 @@ EMBED(huz_rt_object, HUZ_RT_DIR "/rt_llvm.o");
 
 enum { PAGE = 0x4000, CS_PAGE = 0x1000, MAX_SECTIONS = 32 };
 
-static inline uint64_t align_up(uint64_t v, uint64_t a) { return (v + a - 1) & ~(a - 1); }
-
 typedef struct { // the load commands of the image that matter, inside a writable copy of it
   struct segment_command_64 *text, *huz, *edit;
   struct section_64 *stubs;
@@ -31,12 +29,6 @@ typedef struct { // the load commands of the image that matter, inside a writabl
   uint32_t nmoved;
 } Image;
 
-typedef struct {
-  uint32_t start, end; // where it is in the section
-  uint32_t from, to;   // the function it belongs to. from == to: the piece is a whole function
-  uint64_t at;         // its final address
-} Piece;
-
 typedef struct { // an object file from clang
   const uint8_t *p;
   const struct section_64 *sec;
@@ -45,8 +37,8 @@ typedef struct { // an object file from clang
   uint32_t nsec, nsym;
   uint64_t addr[MAX_SECTIONS]; // final address by section, 0 = left out
   uint64_t *at;                // final address by symbol, 0 = unknown
-  Piece *piece;                // the functions of section number `code`, if they are placed one by one
-  uint32_t npiece, code;
+  Code text;                   // the functions of section number `code`, if they are placed one by one
+  uint32_t code;
 } Obj;
 
 static bool name_is(const char field[16], const char *want) { return strncmp(field, want, 16) == 0; }
@@ -115,201 +107,38 @@ static bool read_object(const Bytes *b, Obj *o) {
 }
 
 typedef struct {
-  const char *name; // NULL: free entry
-  uint64_t addr;    // 0: not placed
-  uint32_t fn;      // for a line table: its function + 1
-} Symbol;
-
-typedef struct {
   const Mod *mod;
   Image im;
   Obj *obj;
   uint32_t nobj;
-  Symbol *table; // hash table of everything that is referred to by name
-  uint32_t mask;
+  Names names;
 } Link;
 
 // The final address of a place in a section.
 static uint64_t placed(const Obj *o, uint32_t sec, uint64_t off) {
-  if (!o->npiece || sec != o->code) return o->addr[sec] + off;
-  uint32_t a = 0, b = o->npiece; // the last piece that does not start behind it
-  while (b - a > 1) {
-    uint32_t m = (a + b) / 2;
-    if (o->piece[m].start <= off)
-      a = m;
-    else
-      b = m;
-  }
-  return o->piece[a].at + (off - o->piece[a].start);
+  return o->text.npiece && sec == o->code ? code_at(&o->text, off) : o->addr[sec] + off;
 }
 
-static int by_start(const void *a, const void *b) {
-  uint32_t x = ((const Piece *)a)->start, y = ((const Piece *)b)->start;
-  return (x > y) - (x < y);
-}
-
-// How far does the jump ins go, in instructions? 0 if it is none, or one that the linker fills in.
-static int32_t jump_by(uint32_t ins) {
-  if ((ins & 0xff000000) == 0x54000000 || (ins & 0x7e000000) == 0x34000000)
-    return (int32_t)(ins << 8) >> 13;                                      // b.cond, cbz, cbnz
-  if ((ins & 0x7e000000) == 0x36000000) return (int32_t)(ins << 13) >> 18; // tbz, tbnz
-  if ((ins & 0xfc000000) == 0x14000000) return (int32_t)(ins << 6) >> 6;   // b
-  return 0;
-}
-
-// Does the code around ins have to stay together? br: there may be a table of jumps in the code, which must not be
-// taken for instructions. The others depend on their address in a way that is not looked after here: adr, ldr of a
-// constant in the code, and the jumps that compare two numbers, which Apple's processors up to the M5 do not have.
-static bool holds_together(uint32_t ins) {
-  return (ins & 0xfffffc1f) == 0xd61f0000 || (ins & 0x9f000000) == 0x10000000 || (ins & 0x3b000000) == 0x18000000 ||
-         (ins & 0x7e000000) == 0x74000000;
-}
-
-static uint32_t jump_to(uint32_t ins,
-                        int64_t by) { // the same jump or call, `by` instructions far. 0 if that is too far
-  const int bits = (ins & 0x7e000000) == 0x36000000   ? 14
-                   : (ins & 0x7c000000) == 0x14000000 ? 26
-                                                      : 19,
-            at = bits == 26 ? 0 : 5;
-  if (by >= 1ll << (bits - 1) || by < -(1ll << (bits - 1))) return 0;
-  const uint32_t mask = ((1u << bits) - 1) << at;
-  return (ins & ~mask) | ((uint32_t)by << at & mask);
-}
-
-// Place the functions of a section one by one, from address at on, and give the address behind them. How fast a loop
-// is can depend on its address, which changes with every line of the program. Two such cases on Apple's processors
-// (measured on an M5) are avoided here. Aligning the loops themselves would help too, but fills them up with
-// instructions that do nothing: quicksort became 8% slower. What is done here costs no instruction.
-// 1. Code is fetched from one 4 KB page per cycle, so a loop that lies across a border needs two cycles for a round.
-//    Loops of up to 16 instructions would take less; one of six takes twice as long. The whole function moves.
-// 2. A conditional jump and another jump right behind it disturb each other if they share the same aligned 8 bytes.
-//    Why is not known. In a heapsort that made 8%, and only the position modulo 8 mattered. Behind a jump that is
-//    always taken there is room for 4 bytes that nobody runs, so every stretch of code between two of these gets
-//    the better of two positions. The jumps in the function change with that. If one cannot, the function stays whole.
-static uint64_t place_functions(Obj *o, uint32_t sec, uint64_t at) {
-  enum { SHORT = 16, BORDER = 4096, LONG = 2048, DEEP = 6 };
+static uint64_t place_section(Obj *o, uint32_t sec, uint64_t at) {
   const struct section_64 *s = &o->sec[sec];
-  const uint8_t *code = o->p + s->offset;
-  const uint64_t unit = 1ull << s->align;
   Piece *fn = xzalloc((o->nsym + 2ull) * sizeof *fn);
-  uint32_t n = 1, k = 0, *loop = NULL, cap = 0, room = 0; // the section may start with something that has no name
-  o->code = sec;
+  uint32_t n = 1; // the section may start with something that has no name
   for (uint32_t i = 0; i < o->nsym; i++) {
     const struct nlist_64 *y = &o->sym[i];
     if ((y->n_type & N_TYPE) != N_SECT || y->n_type & N_STAB || y->n_sect != sec + 1 || y->n_desc & N_ALT_ENTRY)
       continue;
     if (y->n_value - s->addr < s->size) fn[n++].start = (uint32_t)(y->n_value - s->addr);
   }
-  qsort(fn, n, sizeof *fn, by_start);
-  for (uint32_t i = 1; i < n; i++)
-    if (fn[i].start != fn[k].start) fn[++k] = fn[i];
-  fn[n = k + 1].start = (uint32_t)s->size;
-  int32_t *depth =
-      xzalloc((s->size / 4 + 2) * sizeof *depth); // by instruction: how many loops start here, less those that end
-  for (uint32_t i = 0; i < n; i++) {
-    const uint32_t from = fn[i].start, to = fn[i + 1].start, len = from % 4 ? 0 : (to - from) / 4, first = o->npiece;
-    const uint32_t *ins = (const uint32_t *)(const void *)(code + from);
-    uint32_t nloop = 0;
-    const uint64_t start =
-        at + ((from - at) & (unit - 1)); // functions are aligned in the section, and the section is aligned to unit
-    bool whole = len == 0;
-    memset(depth, 0, (len + 1ull) * sizeof *depth);
-    for (uint32_t w = 0; w < len; w++) {
-      whole |= holds_together(ins[w]);
-      int32_t d = jump_by(ins[w]);
-      if (d >= 0 || d < -LONG || w < (uint32_t)-d) continue;
-      depth[w - (uint32_t)-d]++, depth[w + 1]--;
-      if (d <= -SHORT) continue;
-      if (nloop + 2 > cap) loop = xrealloc(loop, (cap = cap * 2 + 32) * sizeof *loop);
-      loop[nloop++] = from + (w - (uint32_t)-d) * 4, loop[nloop++] = from + w * 4;
-    }
-  again:
-    at = start;
-    int32_t in = 0;
-    for (uint32_t a = 0, b; a < len || a == 0; a = b) { // a stretch
-      uint64_t pairs[2] = {
-          0}; // by the position of the first jump in it: an even number of instructions from its start, or odd
-      for (b = a; b < len;) {
-        const uint32_t x = ins[b], w = b++;
-        in += depth[w];
-        const bool always = (x & 0xfc000000) == 0x14000000;
-        if (in > 0 && b < len && !always && jump_by(x) && jump_by(ins[b]))
-          pairs[(w - a) & 1] += 1ull << 3 * (in < DEEP ? in : DEEP);
-        if (!whole && (always || x == 0xd65f03c0)) break; // b, ret
-      }
-      const uint32_t odd = at / 4 & 1;
-      if (pairs[odd] > pairs[!odd]) at += 4;
-      if (o->npiece + 1 > room) o->piece = xrealloc(o->piece, (room = room * 2 + 64) * sizeof *o->piece);
-      const uint32_t end = b >= len ? to : from + b * 4;
-      o->piece[o->npiece++] = (Piece){from + a * 4, end, from, whole ? from : to, at};
-      at += end - (from + a * 4);
-      if (b >= len) break;
-    }
-    for (uint32_t w = 0; w < len && !whole; w++) {
-      const int64_t d = jump_by(ins[w]), to_w = w + d;
-      if (!d) continue;
-      whole =
-          to_w < 0 || to_w >= len ||
-          !jump_to(ins[w],
-                   ((int64_t)placed(o, sec, from + (uint32_t)to_w * 4) - (int64_t)placed(o, sec, from + w * 4)) / 4);
-      if (whole) {
-        o->npiece = first;
-        goto again;
-      }
-    }
-    uint32_t least = UINT32_MAX, best = 0;
-    for (uint32_t by = 0; by < BORDER && least; by += 8) {
-      uint32_t bad = 0;
-      for (uint32_t j = 0; j < nloop; j += 2)
-        if ((placed(o, sec, loop[j]) + by) / BORDER != (placed(o, sec, loop[j + 1]) + by) / BORDER)
-          bad += SHORT + 1 - (loop[j + 1] - loop[j]) / 4; // the shortest lose most
-      if (bad < least) least = bad, best = by;
-    }
-    for (uint32_t j = first; best && j < o->npiece; j++) o->piece[j].at += best;
-    at += best;
-  }
-  free(loop), free(depth), free(fn);
+  o->code = sec;
+  o->text = (Code){.p = o->p + s->offset, .size = s->size, .align = 1ull << s->align};
+  at = place_functions(&o->text, fn, n, at);
+  o->addr[sec] = o->text.piece[0].at;
   return at;
-}
-
-// Copy the functions to where they were placed. out holds what is at address base.
-static bool copy_functions(const Obj *o, uint8_t *out, uint64_t base) {
-  const uint8_t *code = o->p + o->sec[o->code].offset;
-  for (const Piece *q = o->piece; q < o->piece + o->npiece; q++) {
-    uint8_t *to = out + (q->at - base);
-    memcpy(to, code + q->start, q->end - q->start);
-    if (q->from == q->to) continue;
-    for (uint32_t off = 0; off < q->end - q->start; off += 4) {
-      uint32_t ins;
-      memcpy(&ins, to + off, 4);
-      const int32_t d =
-          (ins & 0xfc000000) == 0x94000000 ? (int32_t)(ins << 6) >> 6 : jump_by(ins); // a function may call itself
-      const int64_t want = (int64_t)q->start + off + (int64_t)d * 4;
-      if (!d) continue;
-      if (want < q->from || want >= q->to) return false;
-      if (!(ins = jump_to(ins, ((int64_t)placed(o, o->code, (uint64_t)want) - (int64_t)(q->at + off)) / 4)))
-        return false;
-      memcpy(to + off, &ins, 4);
-    }
-  }
-  return true;
 }
 
 static uint64_t defined_at(const Obj *o, const struct nlist_64 *s) {
   if ((s->n_type & N_TYPE) != N_SECT || s->n_type & N_STAB || !o->addr[s->n_sect - 1]) return 0;
   return placed(o, s->n_sect - 1u, s->n_value - o->sec[s->n_sect - 1].addr);
-}
-
-// The entry of a name, or the free entry where it belongs.
-static Symbol *symbol(const Link *l, const char *name) {
-  uint32_t k = (uint32_t)hash_bytes(name, strlen(name)) & l->mask;
-  while (l->table[k].name && strcmp(l->table[k].name, name)) k = (k + 1) & l->mask;
-  return &l->table[k];
-}
-
-static void define(const Link *l, const char *name, uint64_t addr) { // the first definition counts
-  Symbol *s = symbol(l, name);
-  if (!s->name) s->name = name, s->addr = addr;
 }
 
 static void define_image_symbols(const Link *l) {
@@ -318,13 +147,13 @@ static void define_image_symbols(const Link *l) {
   const char *str = (const char *)huz_rt_image + im->sym->stroff;
   for (uint32_t i = 0; i < im->dsym->nextdefsym; i++) {
     const struct nlist_64 *s = &sym[im->dsym->iextdefsym + i];
-    define(l, str + s->n_un.n_strx, s->n_value);
+    define(&l->names, str + s->n_un.n_strx, s->n_value);
   }
   const uint32_t *indirect = (const uint32_t *)(huz_rt_image + im->dsym->indirectsymoff);
   uint32_t size = im->stubs->reserved2, n = size ? (uint32_t)(im->stubs->size / size) : 0;
   for (uint32_t i = 0; i < n; i++) {
     uint32_t ix = indirect[im->stubs->reserved1 + i];
-    if (ix < im->sym->nsyms) define(l, str + sym[ix].n_un.n_strx, im->stubs->addr + (uint64_t)i * size);
+    if (ix < im->sym->nsyms) define(&l->names, str + sym[ix].n_un.n_strx, im->stubs->addr + (uint64_t)i * size);
   }
 }
 
@@ -430,18 +259,6 @@ static void sign(uint8_t *file, size_t limit, const char *id, uint64_t text_size
   }
 }
 
-static bool has_build_id(void) {
-  static const uint8_t NOTHING[sizeof g_build_id];
-  return memcmp(g_build_id, NOTHING, sizeof NOTHING) != 0;
-}
-
-// The file names at the start of the module data, with the empty name that ends them.
-static size_t file_names_size(const IrModule *m) {
-  size_t i = 0;
-  while (i < m->ndata && m->data[i]) i += strnlen((const char *)m->data + i, m->ndata - i) + 1;
-  return i;
-}
-
 // Build the executable in out. False if the objects hold something only a real linker can handle.
 static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *out) {
   const IrModule *m = mod->m;
@@ -460,9 +277,9 @@ static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *ou
   // Every name: line tables, what the objects define, what the image defines.
   uint64_t names = mod->n + im->sym->nsyms * 2ull;
   for (uint32_t k = 0; k < njob; k++) names += obj[k].nsym;
-  for (l.mask = 255; l.mask < names * 2; l.mask = l.mask * 2 + 1) {
+  for (l.names.mask = 255; l.names.mask < names * 2; l.names.mask = l.names.mask * 2 + 1) {
   }
-  l.table = xzalloc((l.mask + 1ull) * sizeof *l.table);
+  l.names.table = xzalloc((l.names.mask + 1ull) * sizeof *l.names.table);
   char *tn = table_names = xrealloc(NULL, mod->symbols_size + mod->n * 8ull);
   for (uint32_t k = 0; k < mod->n; k++) {
     uint32_t fi = mod->order[k];
@@ -470,7 +287,7 @@ static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *ou
     Symbol *s;
     char *name = tn;
     tn = stpcpy(stpcpy(tn, "_huz:"), mod->symbol[fi]) + 1;
-    s = symbol(&l, name);
+    s = symbol(&l.names, name);
     s->name = name, s->fn = fi + 1;
   }
 
@@ -482,7 +299,7 @@ static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *ou
     for (uint32_t i = 0; i < obj[k].nsym; i++) {
       const char *name = obj[k].str + obj[k].sym[i].n_un.n_strx;
       if ((obj[k].sym[i].n_type & N_TYPE) != N_UNDF || strncmp(name, "_huz:", 5)) continue;
-      Symbol *s = symbol(&l, name);
+      Symbol *s = symbol(&l.names, name);
       if (s->fn && !s->addr) s->addr = at, at += (mod->line_at[s->fn] - mod->line_at[s->fn - 1]) * 4ull;
     }
   for (uint32_t k = 0; k < njob; k++) {
@@ -498,15 +315,15 @@ static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *ou
       at = align_up(at, 1ull << s->align);
       o->addr[i] = at;
       const bool apart = ((const struct mach_header_64 *)o->p)->flags & MH_SUBSECTIONS_VIA_SYMBOLS;
-      if (!apart || !s->size || o->npiece || !name_is(s->sectname, "__text") || !enabled(mod, OPT_place))
+      if (!apart || !s->size || o->text.npiece || !name_is(s->sectname, "__text") || !enabled(mod, OPT_place))
         at += s->size;
       else
-        at = place_functions(o, i, at), o->addr[i] = o->piece[0].at;
+        at = place_section(o, i, at);
     }
     for (uint32_t i = 0; i < o->nsym; i++) {
       const char *name = o->str + o->sym[i].n_un.n_strx;
       uint64_t a = defined_at(o, &o->sym[i]);
-      if (a && o->sym[i].n_type & N_EXT) define(&l, name, a);
+      if (a && o->sym[i].n_type & N_EXT) define(&l.names, name, a);
       if (a && !strncmp(name, "_huz.", 5)) nfn++, fn_chars += strlen(name) + 1;
     }
   }
@@ -519,7 +336,7 @@ static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *ou
       if ((s->n_type & N_TYPE) == N_SECT)
         o->at[i] = defined_at(o, s);
       else if ((s->n_type & N_TYPE) == N_UNDF && !s->n_value)
-        o->at[i] = symbol(&l, o->str + s->n_un.n_strx)->addr;
+        o->at[i] = symbol(&l.names, o->str + s->n_un.n_strx)->addr;
     }
   }
 
@@ -536,13 +353,13 @@ static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *ou
   uint8_t *file = out->p, *seg = file + start;
   memset(seg, 0, limit + nsig - start);
 
-  uint64_t entry = symbol(&l, "_huz_main")->addr;
+  uint64_t entry = symbol(&l.names, "_huz_main")->addr;
   if (!entry) goto fail;
   uint32_t jump_to_main = 0x14000000 | ((uint32_t)((entry - base) >> 2) & 0x3ffffff);
   memcpy(seg, &jump_to_main, 4);
   if (file_names) memcpy(seg + 16, m->data, file_names);
-  for (uint32_t k = 0; k <= l.mask; k++) {
-    const Symbol *t = &l.table[k];
+  for (uint32_t k = 0; k <= l.names.mask; k++) {
+    const Symbol *t = &l.names.table[k];
     if (t->fn && t->addr)
       memcpy(seg + (t->addr - base), mod->line + mod->line_at[t->fn - 1],
              (mod->line_at[t->fn] - mod->line_at[t->fn - 1]) * 4ull);
@@ -552,9 +369,9 @@ static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *ou
       const struct section_64 *s = &obj[k].sec[i];
       if (!obj[k].addr[i]) continue;
       const uint8_t *from = obj[k].p + s->offset;
-      if (!obj[k].npiece || obj[k].code != i)
+      if (!obj[k].text.npiece || obj[k].code != i)
         memcpy(seg + (obj[k].addr[i] - base), from, s->size);
-      else if (!copy_functions(&obj[k], seg, base))
+      else if (!copy_functions(&obj[k].text, seg, base))
         goto fail;
       if (!relocate(&obj[k], i, seg, base)) goto fail;
     }
@@ -616,37 +433,12 @@ static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *ou
   memcpy(file, head.p, start);
   sign(file, limit, id, text_size);
 done:
-  for (uint32_t k = 0; k < njob; k++) free(obj[k].at), free(obj[k].piece);
-  free(head.p), free(obj), free(l.table), free(table_names);
+  for (uint32_t k = 0; k < njob; k++) free(obj[k].at), free(obj[k].text.piece);
+  free(head.p), free(obj), free(l.names.table), free(table_names);
   return ok;
 fail:
   ok = false;
   goto done;
-}
-
-static const char *base_name(const char *path) {
-  const char *s = strrchr(path, '/');
-  return s && s[1] ? s + 1 : path;
-}
-
-// Write a file under a temporary name first: a running copy keeps its old content, and macOS never
-// sees new code behind a signature that it has already checked.
-static bool write_exe(const char *path, const Bytes *b, char *err, size_t errcap) {
-  char tmp[PATH_MAX];
-  snprintf(tmp, sizeof tmp, "%s.huz-%d", path, getpid());
-  int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0777);
-  size_t done = 0;
-  while (fd >= 0 && done < b->n) {
-    ssize_t k = write(fd, b->p + done, b->n - done);
-    if (k <= 0) break;
-    done += (size_t)k;
-  }
-  bool ok = fd >= 0 && done == b->n;
-  if (fd >= 0) ok = close(fd) == 0 && ok;
-  if (ok && rename(tmp, path) == 0) return true;
-  snprintf(err, errcap, "cannot write %s: %s", path, strerror(errno));
-  unlink(tmp);
-  return false;
 }
 
 // An object with what link_image fills in by itself: the file names and the line tables.
