@@ -16,11 +16,6 @@
 EMBED(huz_rt_image, HUZ_RT_DIR "/rt_llvm.image");
 EMBED(huz_rt_object, HUZ_RT_DIR "/rt_llvm.o");
 
-static const char *base_name(const char *path) {
-  const char *s = strrchr(path, '/');
-  return s && s[1] ? s + 1 : path;
-}
-
 static bool has_build_id(void) {
   static const uint8_t NOTHING[sizeof g_build_id];
   return memcmp(g_build_id, NOTHING, sizeof NOTHING) != 0;
@@ -463,12 +458,12 @@ static bool link_with_ld(const Pool *p, const char *path, char *err, size_t errc
   uint32_t nparts = p->mod.nparts, nfile = nparts + 2; // the parts, their tables, the runtime
   Bytes tables = {0}, msg = {0}, exe = {0};
   bool ok = compile_tables(p, &tables, err, errcap);
-  const char *tmp = getenv("TMPDIR"), *id = base_name(path);
+  const char *tmp = getenv("TMPDIR"), *id = os_file_name(path);
   char dir[PATH_MAX], ld[PATH_MAX], out[PATH_MAX + 300], minos[32] = "11.0", sdk[32] = "11.0";
   snprintf(dir, sizeof dir, "%s/huz-link-XXXXXX", tmp ? tmp : "/tmp");
   if (ok && !mkdtemp(dir)) ok = false, snprintf(err, errcap, "cannot create a temporary folder: %s", strerror(errno));
   if (!ok) return free(tables.p), false;
-  snprintf(ld, sizeof ld, "%.*s/ld", (int)(base_name(t->clang) - t->clang - 1), t->clang);
+  snprintf(ld, sizeof ld, "%.*s/ld", (int)(os_file_name(t->clang) - t->clang - 1), t->clang);
   if (access(ld, X_OK)) strcpy(ld, "/usr/bin/ld");
   Bytes image = {0};
   Image im;
@@ -527,7 +522,7 @@ static bool put_together(const Pool *p, const char *path, char *err, size_t errc
   Bytes exe = {0};
   const double t = now_ms();
   bool ok;
-  if (!getenv("HUZ_LLVM_LD") && link_image(&p->mod, p->job, base_name(path), &exe)) {
+  if (!getenv("HUZ_LLVM_LD") && link_image(&p->mod, p->job, os_file_name(path), &exe)) {
     ok = write_exe(path, &exe, err, errcap);
     if (p->opt->verbose) fprintf(stderr, "huz: linked into the runtime image in %.1f ms\n", now_ms() - t);
   } else {

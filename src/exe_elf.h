@@ -3,7 +3,7 @@
 // The stub has a note that nobody needs to have in memory; its program header becomes that of a new segment, the last
 // one, which holds the program. If the functions of the program are given, they and those of the runtime go into a
 // symbol table, so that profilers and debuggers can name them.
-#include <elf.h>
+#include "elf64.h"
 
 #define SEG_ALIGN 65536u // the largest page size of Linux on arm64
 

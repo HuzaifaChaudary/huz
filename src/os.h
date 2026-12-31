@@ -23,8 +23,24 @@ void *os_pages(size_t n);
 // Memory for machine code: write to it, then say that it is ready to run. NULL if the system does not allow it.
 void *os_code_pages(size_t n);
 void os_code_ready(void *p, size_t n);
+void os_code_free(void *p, size_t n);
 
 // ---------------------------------------------------------------- files
+#ifdef _WIN32
+#define O_CLOEXEC (_O_NOINHERIT | _O_BINARY)
+#define O_NOFOLLOW 0
+#define PROGRAM_ENDING ".exe"
+#define PATH_SEPARATORS ";"
+#else
+#define PROGRAM_ENDING ""
+#define PATH_SEPARATORS ":"
+#endif
+
+const char *os_file_name(const char *path); // without the folders
+bool os_is_program(const char *path);       // it exists and can be started
+// Another file at this path, or a change of it, gives other numbers. Zeros if there is none.
+void os_file_state(const char *path, uint64_t state[3]);
+
 bool os_read_at(int fd, void *p, size_t n, uint64_t at); // all of it, or false
 bool os_write_at(int fd, const void *p, size_t n, uint64_t at);
 bool os_replace(const char *from, const char *to); // rename, also if `to` exists, in one step

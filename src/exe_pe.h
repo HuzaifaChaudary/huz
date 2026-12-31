@@ -28,12 +28,13 @@ static bool open_stub(Stub *s) {
   const IMAGE_SYMBOL *y = (const void *)(stub_file + nt->FileHeader.PointerToSymbolTable);
   const uint32_t nsym = nt->FileHeader.PointerToSymbolTable ? nt->FileHeader.NumberOfSymbols : 0;
   const char *str = (const char *)(y + nsym);
-  if (!(s->sym = calloc(nsym + 1, sizeof *s->sym))) return false;
+  // Behind the symbols: copies of the names of exactly eight characters, which have no zero behind them.
+  if (!(s->sym = calloc(nsym + 1, sizeof *s->sym + 9))) return false;
+  char *copy = (char *)(s->sym + nsym + 1);
   for (uint32_t i = 0; i < nsym; i += 1u + y[i].NumberOfAuxSymbols) {
-    // Names of eight characters have no zero behind them. None of ours that a program needs is that long and no longer.
     if (y[i].StorageClass != IMAGE_SYM_CLASS_EXTERNAL || y[i].SectionNumber < 1) continue;
     const char *name = y[i].N.Name.Short ? (const char *)y[i].N.ShortName : str + y[i].N.Name.Long;
-    if (y[i].N.Name.Short && y[i].N.ShortName[7]) continue;
+    if (y[i].N.Name.Short && y[i].N.ShortName[7]) name = memcpy(copy, name, 8), copy += 9;
     s->sym[s->nsym++] = (ExeSym){
         name, nt->OptionalHeader.ImageBase + sec[y[i].SectionNumber - 1].VirtualAddress + y[i].Value, 0, false};
   }

@@ -5,6 +5,7 @@
 #include "sha256.h"
 #include <libkern/OSByteOrder.h>
 #include <mach-o/loader.h>
+#include <sys/mman.h>
 #ifndef HUZ_STUB
 #define HUZ_STUB "build/stub"
 #endif
@@ -91,8 +92,7 @@ bool native_write_exe(const NativeImage *im, const char *path, char *err, size_t
     free(l.buf);
     return fail(err, errcap, "the program is larger than 2 GB", NULL);
   }
-  const char *name = strrchr(path, '/');
-  name = name ? name + 1 : path;
+  const char *name = os_file_name(path);
   size_t sig_size = signature_size(limit, strlen(name)), total = limit + sig_size;
   uint8_t *f = mmap(NULL, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
   if (f == MAP_FAILED) {

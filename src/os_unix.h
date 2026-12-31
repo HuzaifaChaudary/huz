@@ -11,12 +11,35 @@
 
 extern char **environ;
 
+void os_code_free(void *p, size_t n) { munmap(p, n); }
+
 bool os_read_at(int fd, void *p, size_t n, uint64_t at) { return pread(fd, p, n, (off_t)at) == (ssize_t)n; }
 bool os_write_at(int fd, const void *p, size_t n, uint64_t at) { return pwrite(fd, p, n, (off_t)at) == (ssize_t)n; }
 bool os_replace(const char *from, const char *to) { return rename(from, to) == 0; }
 void os_touch(int fd) { futimens(fd, NULL); }
 void os_lock(int fd) { flock(fd, LOCK_EX); }
 uint32_t os_user(void) { return getuid(); }
+
+const char *os_file_name(const char *path) {
+  const char *s = strrchr(path, '/');
+  return s ? s + 1 : path;
+}
+
+bool os_is_program(const char *path) { return access(path, X_OK) == 0; }
+
+void os_file_state(const char *path, uint64_t state[3]) {
+  struct stat st;
+  memset(state, 0, 3 * sizeof *state);
+  if (stat(path, &st)) return;
+#ifdef __APPLE__
+  const struct timespec t = st.st_mtimespec;
+#else
+  const struct timespec t = st.st_mtim;
+#endif
+  state[0] = (uint64_t)t.tv_sec * 1000000000 + (uint64_t)t.tv_nsec;
+  state[1] = (uint64_t)st.st_size;
+  state[2] = (uint64_t)st.st_ino;
+}
 
 bool os_make_executable(int fd) {
   mode_t mask = umask(0);

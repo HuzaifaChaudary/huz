@@ -5,6 +5,13 @@
 #pragma once
 #include <stdint.h>
 
+// Compiled code calls functions the same way on every system with the same processor, also on Windows, which has its own.
+#ifdef _WIN32
+#define HUZ_ABI __attribute__((sysv_abi))
+#else
+#define HUZ_ABI
+#endif
+
 #define HUZ_EMPTY 4088    // address of buffers without memory; so close to a page end that nothing reads past it
 #ifndef HUZ_SMALL_MAX     // the checking build sets 0: compiled code then calls alloc and free for every block
 #define HUZ_SMALL_MAX 512 // blocks up to this size come from the 16-byte size classes
@@ -83,7 +90,7 @@ typedef struct HuzCtx {
                                  // free block point to the next one
   char *bump, *bump_end;         // fresh memory that NEW falls back to
   const char *files;             // module data: NUL-terminated file names, for trap messages
-  int64_t (*entry)(void);        // LLVM builds only
+  HUZ_ABI int64_t (*entry)(void); // LLVM builds only
 } HuzCtx;
 
 #define HUZ_OFF_FREE (HUZ_FN_SLOTS * 8) // byte offset of free_small in HuzCtx
@@ -104,58 +111,58 @@ typedef struct {
 } HuzII;
 
 // C prototypes: huz_<name>
-void huz_trap(int64_t kind, int64_t line) __attribute__((noreturn));
-void huz_check_fail(const char *p, int64_t n, int64_t line) __attribute__((noreturn));
-void *huz_alloc(int64_t n);
-void *huz_zalloc(int64_t n);
-void huz_free(void *p, int64_t n);
-HuzPN huz_grow(void *p, int64_t cap, int64_t len, int64_t elem);
-HuzPN huz_reserve(void *p, int64_t cap, int64_t len, int64_t extra, int64_t elem);
-void huz_copy(void *d, const void *s, int64_t n);
-void huz_move(void *d, const void *s, int64_t n);
-void huz_fill(void *d, int64_t v, int64_t n);
-void huz_out_str(const char *p, int64_t n);
-void huz_out_int(int64_t v);
-void huz_out_uint(uint64_t v);
-void huz_out_f64(double v);
-void huz_out_f32(double v);
-void huz_out_fix(double v, int64_t digits);
-void huz_out_byte(int64_t v);
-void huz_out_bool(int64_t v);
-int64_t huz_fmt_int(char *p, int64_t v);
-int64_t huz_fmt_uint(char *p, uint64_t v);
-int64_t huz_fmt_f64(char *p, double v);
-int64_t huz_fmt_f32(char *p, double v);
-int64_t huz_fmt_fix(char *p, double v, int64_t digits);
-int64_t huz_str_eq(const char *a, int64_t n, const char *b, int64_t m);
-int64_t huz_str_cmp(const char *a, int64_t n, const char *b, int64_t m);
-int64_t huz_str_hash(const char *p, int64_t n);
-int64_t huz_str_find(const char *a, int64_t n, const char *b, int64_t m);
-int64_t huz_byte_mask(const char *p, int64_t n, int64_t c);
-HuzII huz_parse_int(const char *p, int64_t n);
-HuzII huz_parse_uint(const char *p, int64_t n);
-HuzII huz_parse_f64(const char *p, int64_t n);
-HuzPN huz_append(void *p, int64_t cap, int64_t len, const void *s, int64_t n);
-void *huz_dup(const void *p, int64_t n);
-HuzII huz_words(const char *p, int64_t n);
-int64_t huz_utf8(const char *p, int64_t n);
-HuzPN huz_hex(const char *p, int64_t n);
-HuzPN huz_unhex(const char *p, int64_t n);
-int64_t huz_pack(char *p, uint64_t v);
-HuzII huz_unpack(const char *p, int64_t n);
-void *huz_items(int64_t n, int64_t size);
-HuzPN huz_read_file(const char *p, int64_t n);
-int64_t huz_write_file(const char *p, int64_t n, const char *d, int64_t m);
-HuzPN huz_read_in(void);
-int64_t huz_arg_count(void);
-HuzPN huz_arg(int64_t i);
-int64_t huz_clock_ns(void);
-void huz_exit(int64_t code) __attribute__((noreturn));
-void huz_sort_i64(int64_t *p, int64_t n);
-void huz_sort_u64(uint64_t *p, int64_t n);
-void huz_sort_f64(double *p, int64_t n);
-void huz_sort_narrow(void *p, int64_t n, int64_t how);
-void huz_sort_str(void *p, int64_t n);
+HUZ_ABI void huz_trap(int64_t kind, int64_t line) __attribute__((noreturn));
+HUZ_ABI void huz_check_fail(const char *p, int64_t n, int64_t line) __attribute__((noreturn));
+HUZ_ABI void *huz_alloc(int64_t n);
+HUZ_ABI void *huz_zalloc(int64_t n);
+HUZ_ABI void huz_free(void *p, int64_t n);
+HUZ_ABI HuzPN huz_grow(void *p, int64_t cap, int64_t len, int64_t elem);
+HUZ_ABI HuzPN huz_reserve(void *p, int64_t cap, int64_t len, int64_t extra, int64_t elem);
+HUZ_ABI void huz_copy(void *d, const void *s, int64_t n);
+HUZ_ABI void huz_move(void *d, const void *s, int64_t n);
+HUZ_ABI void huz_fill(void *d, int64_t v, int64_t n);
+HUZ_ABI void huz_out_str(const char *p, int64_t n);
+HUZ_ABI void huz_out_int(int64_t v);
+HUZ_ABI void huz_out_uint(uint64_t v);
+HUZ_ABI void huz_out_f64(double v);
+HUZ_ABI void huz_out_f32(double v);
+HUZ_ABI void huz_out_fix(double v, int64_t digits);
+HUZ_ABI void huz_out_byte(int64_t v);
+HUZ_ABI void huz_out_bool(int64_t v);
+HUZ_ABI int64_t huz_fmt_int(char *p, int64_t v);
+HUZ_ABI int64_t huz_fmt_uint(char *p, uint64_t v);
+HUZ_ABI int64_t huz_fmt_f64(char *p, double v);
+HUZ_ABI int64_t huz_fmt_f32(char *p, double v);
+HUZ_ABI int64_t huz_fmt_fix(char *p, double v, int64_t digits);
+HUZ_ABI int64_t huz_str_eq(const char *a, int64_t n, const char *b, int64_t m);
+HUZ_ABI int64_t huz_str_cmp(const char *a, int64_t n, const char *b, int64_t m);
+HUZ_ABI int64_t huz_str_hash(const char *p, int64_t n);
+HUZ_ABI int64_t huz_str_find(const char *a, int64_t n, const char *b, int64_t m);
+HUZ_ABI int64_t huz_byte_mask(const char *p, int64_t n, int64_t c);
+HUZ_ABI HuzII huz_parse_int(const char *p, int64_t n);
+HUZ_ABI HuzII huz_parse_uint(const char *p, int64_t n);
+HUZ_ABI HuzII huz_parse_f64(const char *p, int64_t n);
+HUZ_ABI HuzPN huz_append(void *p, int64_t cap, int64_t len, const void *s, int64_t n);
+HUZ_ABI void *huz_dup(const void *p, int64_t n);
+HUZ_ABI HuzII huz_words(const char *p, int64_t n);
+HUZ_ABI int64_t huz_utf8(const char *p, int64_t n);
+HUZ_ABI HuzPN huz_hex(const char *p, int64_t n);
+HUZ_ABI HuzPN huz_unhex(const char *p, int64_t n);
+HUZ_ABI int64_t huz_pack(char *p, uint64_t v);
+HUZ_ABI HuzII huz_unpack(const char *p, int64_t n);
+HUZ_ABI void *huz_items(int64_t n, int64_t size);
+HUZ_ABI HuzPN huz_read_file(const char *p, int64_t n);
+HUZ_ABI int64_t huz_write_file(const char *p, int64_t n, const char *d, int64_t m);
+HUZ_ABI HuzPN huz_read_in(void);
+HUZ_ABI int64_t huz_arg_count(void);
+HUZ_ABI HuzPN huz_arg(int64_t i);
+HUZ_ABI int64_t huz_clock_ns(void);
+HUZ_ABI void huz_exit(int64_t code) __attribute__((noreturn));
+HUZ_ABI void huz_sort_i64(int64_t *p, int64_t n);
+HUZ_ABI void huz_sort_u64(uint64_t *p, int64_t n);
+HUZ_ABI void huz_sort_f64(double *p, int64_t n);
+HUZ_ABI void huz_sort_narrow(void *p, int64_t n, int64_t how);
+HUZ_ABI void huz_sort_str(void *p, int64_t n);
 
 // The program has read something that is not part of it (a file, input, arguments, the clock), or
 // written something. Tests that did not will always end the same way.

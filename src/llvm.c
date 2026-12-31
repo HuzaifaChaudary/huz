@@ -2340,15 +2340,20 @@ static bool parse_driver_line(char *s, Tools *t) {
 // Apple's clang moves "cold" code into functions of its own and compiles those for size. Everything from
 // which a cold call is always reached counts as cold, and that is often the hot loop itself: one that
 // ends with huz_grow or huz_trap. Only -cc1 of Apple's clang knows the flag against it.
-static const char WHOLE[] = "-fno-split-cold-code";
-
-static int64_t mtime_ns(const struct stat *st) {
-#ifdef __APPLE__
-  return st->st_mtimespec.tv_sec * 1000000000ll + st->st_mtimespec.tv_nsec;
+#ifdef _WIN32
+#define NO_FILE "NUL"
+#define TARGET_FLAG "-target", "x86_64-unknown-linux-gnu", // see link_elf.h
 #else
-  return st->st_mtim.tv_sec * 1000000000ll + st->st_mtim.tv_nsec;
+#define NO_FILE "/dev/null"
+#define TARGET_FLAG
 #endif
-}
+#ifdef __aarch64__
+#define CPU_FLAG "-mcpu="
+#else
+#define CPU_FLAG "-march="
+#endif
+
+static const char WHOLE[] = "-fno-split-cold-code";
 
 // Where is clang? On macOS this is a small program that knows where the real one is.
 static bool find_clang(char *path, size_t cap) {
@@ -2363,11 +2368,16 @@ static bool find_clang(char *path, size_t cap) {
   const char *folders = getenv("PATH");
   for (size_t i = 0; i < sizeof NAME / sizeof *NAME; i++)
     for (const char *s = folders ? folders : "/usr/local/bin:/usr/bin:/bin", *end; *s; s = *end ? end + 1 : end) {
-      end = s + strcspn(s, ":");
-      if (end > s && (size_t)snprintf(path, cap, "%.*s/%s", (int)(end - s), s, NAME[i]) < cap && !access(path, X_OK))
+      end = s + strcspn(s, PATH_SEPARATORS);
+      if (end > s && (size_t)snprintf(path, cap, "%.*s/%s" PROGRAM_ENDING, (int)(end - s), s, NAME[i]) < cap && os_is_program(path))
         return true;
     }
+#ifdef _WIN32 // the installer of LLVM does not add its folder to PATH unless it is told to
+  const char *programs = getenv("ProgramFiles");
+  return programs && (size_t)snprintf(path, cap, "%s\\LLVM\\bin\\clang.exe", programs) < cap && os_is_program(path);
+#else
   return false;
+#endif
 #endif
 }
 
@@ -2401,18 +2411,18 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
   }
 #endif
   char mcpu[128];
-  snprintf(mcpu, sizeof mcpu, "-mcpu=%s", cpu ? cpu : "native");
+  snprintf(mcpu, sizeof mcpu, CPU_FLAG "%s", cpu ? cpu : "native");
   Bytes out = {0}, msg = {0};
-  bool ok = os_run((char *[]){t->clang, "-###", "-O3", mcpu, "-x", "ir", "-c", "/dev/null", "-o", "/dev/null", NULL}, NULL,
+  bool ok = os_run((char *[]){t->clang, TARGET_FLAG "-###", "-O3", mcpu, "-x", "ir", "-c", NO_FILE, "-o", NO_FILE, NULL}, NULL,
                 0, &out, &msg);
   trim(&msg);
   ok = ok && parse_driver_line((char *)msg.p, t);
-  if (!ok) snprintf(err, errcap, "%s does not accept -mcpu=%s: %.300s", t->clang, cpu ? cpu : "native", (char *)msg.p);
+  if (!ok) snprintf(err, errcap, "%s does not accept " CPU_FLAG "%s: %.300s", t->clang, cpu ? cpu : "native", (char *)msg.p);
   out.n = msg.n = 0;
   size_t n = strlen(t->flags);
   if (ok && n + sizeof WHOLE + 1 < sizeof t->flags &&
-      os_run((char *[]){t->clang, "-cc1", "-triple", t->triple, (char *)WHOLE, "-emit-obj", "-x", "ir", "/dev/null", "-o",
-                     "/dev/null", NULL},
+      os_run((char *[]){t->clang, "-cc1", "-triple", t->triple, (char *)WHOLE, "-emit-obj", "-x", "ir", NO_FILE, "-o",
+                     NO_FILE, NULL},
           NULL, 0, &out, &msg))
     snprintf(t->flags + n, sizeof t->flags - n, "%s\n", WHOLE);
   // For these processors LLVM builds every float constant from up to four instructions in a whole register and
@@ -2432,7 +2442,7 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
   }
   out.n = msg.n = 0;
   t->layout[0] = 0; // optional: without it clang fills in its own
-  if (ok && os_run((char *[]){t->clang, "-target", t->triple, "-S", "-emit-llvm", "-x", "c", "/dev/null", "-o", "-", NULL},
+  if (ok && os_run((char *[]){t->clang, "-target", t->triple, "-S", "-emit-llvm", "-x", "c", NO_FILE, "-o", "-", NULL},
                 NULL, 0, &out, &msg)) {
     const char *a = strstr(trim(&out), "target datalayout = \"");
     if (a) sscanf(a, "target datalayout = \"%255[^\"]\"", t->layout);
@@ -2443,19 +2453,18 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
 
 uint64_t llvm_clang_id(void) {
   char path[PATH_MAX];
-  struct stat st = {0};
-  if (find_clang(path, sizeof path)) stat(path, &st);
-  const uint64_t v[2] = {(uint64_t)mtime_ns(&st), (uint64_t)st.st_size};
-  return hash_bytes(v, sizeof v);
+  uint64_t state[3] = {0};
+  if (find_clang(path, sizeof path)) os_file_state(path, state);
+  return hash_bytes(state, sizeof state);
 }
 
 static bool load_tools(Tools *t, const char *cpu, char *err, size_t errcap) {
   memset(t, 0, sizeof *t);
-  struct stat st = {0};
+  uint64_t state[3] = {0};
   char path[PATH_MAX], text[sizeof *t + 64];
-  if (find_clang(path, sizeof path)) stat(path, &st);
+  if (find_clang(path, sizeof path)) os_file_state(path, state);
   snprintf(path, sizeof path, "%s/huz-clang-4-%u-%llx-%llx-%s", os_temp_folder(), os_user(),
-           (unsigned long long)mtime_ns(&st), (unsigned long long)st.st_ino, cpu ? cpu : "native");
+           (unsigned long long)state[0], (unsigned long long)state[2], cpu ? cpu : "native");
   int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
   if (fd >= 0) {
     // Only trust a file that nobody else can have written: it names a program that we will run.
@@ -2474,7 +2483,7 @@ static bool load_tools(Tools *t, const char *cpu, char *err, size_t errcap) {
         field[i][end - s] = 0;
         s = end + 1;
       }
-      if (i == 6 && access(t->clang, X_OK) == 0) return true;
+      if (i == 6 && os_is_program(t->clang)) return true;
       memset(t, 0, sizeof *t);
     }
   }
@@ -2679,16 +2688,19 @@ static void set_command(Pool *p) {
   if (p->opt->opt > 1) p->argv[n++] = "-vectorize-loops", p->argv[n++] = "-vectorize-slp";
   if (!getenv("HUZ_LLVM_VERIFY")) p->argv[n++] = "-disable-llvm-verifier";
   strcpy(p->flags, t->flags);
-  for (char *s = p->flags, *w; (w = strsep(&s, "\n")) && n < 255;)
-    if (*w) p->argv[n++] = w;
+  for (char *w = p->flags; *w && n < 255;) { // one in each line
+    char *end = w + strcspn(w, "\n");
+    if (end > w) p->argv[n++] = w;
+    w = *end ? end + 1 : end;
+    *end = 0;
+  }
   p->argv[n] = NULL;
 
-  struct stat st = {0};
-  stat(t->clang, &st);
+  uint64_t state[3];
+  os_file_state(t->clang, state);
   Sha c;
   sha_start(&c);
-  sha_add(&c, &(int64_t){mtime_ns(&st)}, 8);
-  sha_add(&c, &st.st_size, sizeof st.st_size);
+  sha_add(&c, state, 16);
   for (int i = 0; i < n; i++) sha_add(&c, p->argv[i], strlen(p->argv[i]) + 1);
   sha_end(&c, p->how);
 }
@@ -2697,9 +2709,9 @@ static bool compile_text(const Pool *p, const char *text, size_t n, Bytes *obj, 
   if (os_run(p->argv, text, n, obj, msg) && obj->n) return true;
   // Perhaps this clang wants other -cc1 flags: the driver's interface is the stable one.
   char mcpu[128];
-  snprintf(mcpu, sizeof mcpu, "-mcpu=%s", p->opt->cpu ? p->opt->cpu : "native");
+  snprintf(mcpu, sizeof mcpu, CPU_FLAG "%s", p->opt->cpu ? p->opt->cpu : "native");
   bool whole = strstr(p->tools->flags, WHOLE);
-  char *drv[] = {(char *)p->tools->clang,  (char *)p->level, mcpu, "-w", "-x", "ir", "-c", "-", "-o", "-",
+  char *drv[] = {(char *)p->tools->clang,  TARGET_FLAG (char *)p->level, mcpu, "-w", "-x", "ir", "-c", "-", "-o", "-",
                  whole ? "-Xclang" : NULL, (char *)WHOLE,    NULL};
   Bytes said = {0};
   obj->n = 0;
@@ -2792,7 +2804,7 @@ static void make_names(Mod *mod) {
     p = name + strlen(name) + 1;
 
     mod->name[i].text = q;
-    q = stpcpy(q, "@\"huz.");
+    memcpy(q, "@\"huz.", 6), q += 6;
     for (const char *s = name; *s; s++) {
       uint8_t c = (uint8_t)*s;
       if (c >= 32 && c < 127 && c != '"' && c != '\\')

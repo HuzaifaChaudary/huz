@@ -70,6 +70,11 @@ void os_code_ready(void *p, size_t n) {
   FlushInstructionCache(GetCurrentProcess(), p, n);
 }
 
+void os_code_free(void *p, size_t n) {
+  (void)n;
+  VirtualFree(p, 0, MEM_RELEASE);
+}
+
 bool os_own_id(uint8_t id[16]) { // when the file was written, and its size
   char path[4096];
   struct _stat64 st;
@@ -105,6 +110,26 @@ bool os_replace(const char *from, const char *to) {
   }
   errno = EACCES;
   return false;
+}
+
+const char *os_file_name(const char *path) {
+  const char *name = path;
+  for (const char *s = path; *s; s++)
+    if (*s == '/' || *s == '\\' || *s == ':') name = s + 1;
+  return name;
+}
+
+bool os_is_program(const char *path) {
+  const DWORD a = GetFileAttributesA(path);
+  return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+void os_file_state(const char *path, uint64_t state[3]) {
+  WIN32_FILE_ATTRIBUTE_DATA d;
+  memset(state, 0, 3 * sizeof *state);
+  if (!GetFileAttributesExA(path, GetFileExInfoStandard, &d)) return;
+  state[0] = (uint64_t)d.ftLastWriteTime.dwHighDateTime << 32 | d.ftLastWriteTime.dwLowDateTime;
+  state[1] = (uint64_t)d.nFileSizeHigh << 32 | d.nFileSizeLow;
 }
 
 bool os_make_executable(int fd) { return fd >= 0; } // the name says it

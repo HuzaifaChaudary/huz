@@ -304,7 +304,7 @@ Module *module_text(const char *name, const char *src, u32 len) {
 Module *module_load(Diags *d, const char *path, Sym *name, Module *user, u32 line, u32 col) {
   for (u32 i = 0; i < g_nmods; i++)
     if (!strcmp(g_mods[i]->path, path)) return g_mods[i];
-  int fd = open(path, O_RDONLY);
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
   struct stat st;
   if (fd < 0 || fstat(fd, &st) != 0 || S_ISDIR(st.st_mode)) {
     if (user) fail_at(d, user, line, col, "cannot read %s", path);
@@ -316,7 +316,11 @@ Module *module_load(Diags *d, const char *path, Sym *name, Module *user, u32 lin
     exit(1);
   }
   size_t n = (size_t)st.st_size;
-  char *b = n < 1 << 16 ? malloc(n + 64) : os_pages(n + 64);
+  char *b = malloc(n + 64);
+  if (!b) {
+    fputs("huz: out of memory\n", stderr);
+    exit(1);
+  }
   size_t at = 0;
   while (at < n) {
     ssize_t k = read(fd, b + at, n - at);
@@ -346,8 +350,7 @@ static const char *next_use(const char *p, const char *end) { // the next line t
 }
 
 static char *beside(Module *m, const char *name, u32 len) { // the path of a file in the same folder
-  const char *slash = strrchr(m->path, '/');
-  size_t dir = slash ? (size_t)(slash - m->path) + 1 : 0;
+  const size_t dir = (size_t)(os_file_name(m->path) - m->path);
   char *path = malloc(dir + len + 5);
   memcpy(path, m->path, dir);
   memcpy(path + dir, name, len);
@@ -368,7 +371,8 @@ bool modules_follow(void) {
         p += strspn(p, " ");
         size_t n = strspn(p, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
         if (!n || n > 60) return false;
-        char *path = beside(m, p, (u32)n), *name = strndup(p, n);
+        char *path = beside(m, p, (u32)n), *name = calloc(1, n + 1);
+        memcpy(name, p, n);
         if (access(path, R_OK)) return false;
         module_load(NULL, path, sym_c(name), NULL, 0, 0);
         p += n;

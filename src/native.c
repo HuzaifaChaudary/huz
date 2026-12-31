@@ -12,7 +12,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -119,13 +118,13 @@ NativeCode *native_load(const NativeImage *im, char *err, size_t errcap) {
 }
 
 void native_call(NativeCode *c, uint32_t fn) {
-  void (*enter)(void *, void *) = (void (*)(void *, void *))(uintptr_t)(c->mem + SHARED_AT);
+  HUZ_ABI void (*enter)(void *, void *) = (HUZ_ABI void (*)(void *, void *))(uintptr_t)(c->mem + SHARED_AT);
   enter(c->mem + c->fn[fn], &huz_ctx);
 }
 
 void native_unload(NativeCode *c) {
   if (!c) return;
-  munmap(c->mem, c->size);
+  os_code_free(c->mem, c->size);
   free(c);
 }
 

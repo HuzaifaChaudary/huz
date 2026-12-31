@@ -350,14 +350,13 @@ int main(int argc, char **argv) {
   if (optimise && !build) die("-O goes with build");
   char name[1024];
   if (build && !out) { // hello.huz -> hello, in the current folder
-    const char *b = strrchr(file, '/');
-    b = b ? b + 1 : file;
+    const char *b = os_file_name(file);
     size_t n = strlen(b);
     if (n > 4 && !strcmp(b + n - 4, ".huz"))
       n -= 4;
     else
       die("name the output with -o");
-    snprintf(name, sizeof name, "%.*s", (int)n, b);
+    snprintf(name, sizeof name, "%.*s" PROGRAM_ENDING, (int)n, b);
     out = name;
   }
   g_backend = check ? M_CHECK : optimise ? M_LLVM : M_NATIVE;

@@ -1,6 +1,6 @@
 // link_elf.h - part of llvm.c: puts the objects from clang into an executable for Linux or Windows. exe.h says how the
 // result looks. Clang makes ELF objects on Windows, too, so there is one kind of object and one way to call functions.
-#include <elf.h>
+#include "elf64.h"
 #include "exe.h"
 
 typedef struct { // an object file from clang
