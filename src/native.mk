@@ -5,8 +5,9 @@ STUB_FLAGS = -mmacosx-version-min=12.0 -Wl,-segprot,__HUZ,rx,rx -Wl,-no_data_con
 STUB_FLAGS += $(if $(X86),-Wl$(,)-adhoc_codesign -Wl$(,)-segalign$(,)0x4000 -Wl$(,)-fixup_chains,-mno-outline)
 else
 # No C library: the runtime has what it needs, and what clang calls on its own (memcpy and the like).
-STUB_FLAGS = -DHUZ_NO_LIBC -nostdlib -fno-stack-protector -O3 -ffunction-sections -fdata-sections -Wl,--gc-sections
-STUB_FLAGS += $(if $(WINDOWS),-lkernel32 -Wl$(,)-e$(,)sys_start -Wl$(,)--stack$(,)8388608,-static -Wl$(,)--build-id -Wl$(,)-x)
+STUB_FLAGS = -DHUZ_NO_LIBC -nostdlib -fno-stack-protector -O3 -ffunction-sections -fdata-sections 
+# Windows: the whole stack is there from the start, because huz code does not touch its pages in order.
+STUB_FLAGS += $(if $(WINDOWS),-lkernel32 -Wl$(,)-e$(,)sys_start -Wl$(,)--stack$(,)8388608$(,)8388608,-static -Wl$(,)--gc-sections -Wl$(,)--build-id -Wl$(,)-x)
 endif
 , := ,
 

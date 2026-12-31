@@ -1,6 +1,8 @@
 // rt_win.h - part of rt_os.h: the same functions for Windows. Paths and arguments are UTF-8 in huz, UTF-16 there.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#undef TEXT
+#undef INFINITE // rt_num.h uses these names
 
 static HANDLE sys_handle(int64_t fd) { // 0, 1 and 2 are the standard streams, everything else is a handle
   return fd == 0   ? GetStdHandle(STD_INPUT_HANDLE)

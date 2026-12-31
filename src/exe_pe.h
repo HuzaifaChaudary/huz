@@ -35,6 +35,11 @@ static bool open_stub(Stub *s) {
     if (y[i].StorageClass != IMAGE_SYM_CLASS_EXTERNAL || y[i].SectionNumber < 1) continue;
     const char *name = y[i].N.Name.Short ? (const char *)y[i].N.ShortName : str + y[i].N.Name.Long;
     if (y[i].N.Name.Short && y[i].N.ShortName[7]) name = memcpy(copy, name, 8), copy += 9;
+    // Only functions that are called as on Linux: those of the runtime, and sysv_memcpy instead of memcpy (rt_mem.h).
+    if (!strncmp(name, "sysv_", 5))
+      name += 5;
+    else if (strncmp(name, "huz_", 4))
+      continue;
     s->sym[s->nsym++] = (ExeSym){
         name, nt->OptionalHeader.ImageBase + sec[y[i].SectionNumber - 1].VirtualAddress + y[i].Value, 0, false};
   }

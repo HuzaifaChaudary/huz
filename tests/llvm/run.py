@@ -20,7 +20,7 @@
 
 Without steps all of them run, the longest first.
 """
-import argparse, concurrent.futures, filecmp, os, re, shutil, subprocess, sys, time
+import argparse, concurrent.futures, filecmp, os, platform, re, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -44,6 +44,8 @@ def build(out, jobs, built):
     """The runtime as llvm.mk builds it, then the tests with the back end inside. Files of the compiler come from `built`."""
     here = f'-DHUZ_RT_DIR="{out}"'
     c = ["clang", "-std=gnu17", "-D_GNU_SOURCE", "-Wall", "-Wextra", "-Wno-format"]  # uint64_t is a long on Linux, a long long on macOS
+    if platform.machine() in ("x86_64", "AMD64"):
+        c.append("-march=x86-64-v3")
     if MAC:
         must(["clang", "-std=c17", "-O3", *RT, "-fno-stack-protector", "-DHUZ_LLVM_MAIN", "-c", "src/rt.c", "-o", f"{out}/rt_llvm.o"])
         must(["clang", "-std=c17", *RT, "-DHUZ_IMAGE_STUB", "-c", "src/llvm.c", "-o", f"{out}/image_stub.o"])

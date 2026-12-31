@@ -232,7 +232,7 @@ static NORETURN void usage(int code) {
         "  huz test FILE                run the tests in FILE and in the files it uses\n"
         "\n"
         "  --time          show where the time goes\n"
-        "  --portable      with -O: run on every Apple silicon Mac, not only on this model\n"
+        "  --portable      with -O: run on " PORTABLE_ON ", not only on this model\n"
         "  --emit-ir       show the intermediate code\n"
         "  --emit-ll FILE  with -O: also write the LLVM code\n"
         "  HUZ_JOBS=N      use N threads\n"
@@ -446,7 +446,7 @@ int main(int argc, char **argv) {
   } else if (build) {
     if (optimise) {
       IrModule mod = {.funcs = fs, .nfuncs = img.nfns, .entry = 0, .data = g_data, .ndata = img.ndata};
-      LlvmOptions o = {.cpu = portable ? "apple-m1" : NULL, .opt = 3, .emit_ll = ll, .verbose = verbose};
+      LlvmOptions o = {.cpu = portable ? PORTABLE_CPU : NULL, .opt = 3, .emit_ll = ll, .verbose = verbose};
       if (!llvm_build(&mod, out, &o, err, sizeof err)) die(err);
     } else if (!native_write_exe(&img, out, err, sizeof err))
       die(err);

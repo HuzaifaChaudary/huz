@@ -137,3 +137,14 @@ NO_CALLS size_t strlen(const char *s) {
 }
 
 #undef AT
+
+#ifdef _WIN32 // for the code that clang makes from huz programs, which calls functions as on Linux (exe_pe.h)
+#define FOR_HUZ __attribute__((sysv_abi, used))
+FOR_HUZ void *sysv_memmove(void *to, const void *from, size_t n) { return memmove(to, from, n); }
+FOR_HUZ void *sysv_memcpy(void *to, const void *from, size_t n) { return memmove(to, from, n); }
+FOR_HUZ void *sysv_memset(void *to, int v, size_t n) { return memset(to, v, n); }
+FOR_HUZ int sysv_memcmp(const void *a, const void *b, size_t n) { return memcmp(a, b, n); }
+FOR_HUZ int sysv_bcmp(const void *a, const void *b, size_t n) { return memcmp(a, b, n); }
+FOR_HUZ void *sysv_memchr(const void *p, int c, size_t n) { return memchr(p, c, n); }
+FOR_HUZ size_t sysv_strlen(const char *s) { return strlen(s); }
+#endif

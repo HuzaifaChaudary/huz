@@ -1,7 +1,8 @@
 // stub.c - the program that every executable written by native.c starts as.
 //
 // It is this file plus rt.c, compiled once when huz itself is built and embedded in the huz binary.
-// native.c copies it and adds the image: the generated code and data. exe_macho.h and exe_elf.h say how.
+// native.c copies it and adds the image: the generated code and data. exe_macho.h, exe_elf.h and
+// exe_pe.h say how.
 #include "rt.h"
 
 // Start of the image. The numbers are byte offsets from here.
@@ -16,6 +17,17 @@ static const Image *find_image(void) {
   const Image *im = &image;
   __asm__("" : "+r"(im)); // the values above are placeholders, do not fold them
   return im;
+}
+#elif defined _WIN32 // the last section
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+extern const IMAGE_DOS_HEADER __ImageBase; // the start of this program in memory
+
+static const Image *find_image(void) {
+  const char *base = (const char *)&__ImageBase;
+  const IMAGE_NT_HEADERS64 *nt = (const void *)(base + __ImageBase.e_lfanew);
+  return (const void *)(base + IMAGE_FIRST_SECTION(nt)[nt->FileHeader.NumberOfSections - 1].VirtualAddress);
 }
 #else // the last segment
 #include <elf.h>
@@ -35,7 +47,8 @@ int main(int argc, char **argv) {
   const Image *im = find_image();
   const char *base = (const char *)im;
   huz_rt_init(argc - 1, argv + 1, base + im->data);
-  void (*enter)(const void *, HuzCtx *) = (void (*)(const void *, HuzCtx *))(uintptr_t)(base + im->enter);
+  typedef HUZ_ABI void Enter(const void *, HuzCtx *);
+  Enter *enter = (Enter *)(uintptr_t)(base + im->enter);
   enter(base + im->entry, &huz_ctx);
   huz_rt_flush();
 #ifdef HUZ_RT_DEBUG
