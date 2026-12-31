@@ -1,0 +1,101 @@
+# Loops that fill long lists. The optimising back end puts single rounds in front of such a loop until its writes
+# start at a 64-byte line of memory (src/llvm_lines.h), if the loop has enough rounds: 1024 for numbers of 8 bytes,
+# 4096 for 4, 16384 for 2, 65536 for bytes. Here every start from 0 to 8 is tried, up and down, with rounds that need
+# what an earlier round wrote, and with writes that walk against the counter.
+const N8 = 1100
+const N4 = 4200
+const N2 = 16500
+const N1 = 65700
+
+fun floats(start: int) f64
+  n := N8
+  a := [0.0: n + 16]
+  b := [0.0: n + 16]
+  c := [0.0: n + 16]
+  for i in start..start + n: a[i] = f64(i) * 0.5 + 1.0
+  for i in rev start..start + n: b[i] = f64(i) * 0.25 - 3.0
+  for i in start + 1..start + n: a[i] = a[i - 1] * 0.5 + b[i]
+  for i in rev start..start + n - 1: b[i] = b[i + 1] * 0.5 + a[i]
+  for i in start..start + n: c[2 * start + n - 1 - i] = b[i] * 2.0
+  for i in rev start..start + n: c[2 * start + n - 1 - i] += a[i]
+  for i in start..start + n - 3: a[i] = a[i + 3] + 1.0
+  for i in start..start + n - 3: b[i + 3] = b[i] + 1.0
+  s := 0.0
+  for i in 0..n + 16: s += (a[i] + b[i] * 3.0 + c[i] * 5.0) * f64(i % 7 + 1)
+  ret s
+
+fun small_floats(start: int) f64
+  n := N4
+  a := [f32(0.0): n + 16]
+  b := [f32(0.0): n + 16]
+  for i in start..start + n: a[i] = f32(i % 100) * 0.5 + 1.0
+  for i in rev start..start + n: b[i] = a[i] * 0.25 - 3.0
+  for i in start + 1..start + n: a[i] = a[i - 1] * 0.5 + b[i]
+  for i in start..start + n: b[2 * start + n - 1 - i] = a[i] + 2.0
+  s := 0.0
+  for i in 0..n + 16: s += f64(a[i] + b[i] * 3.0) * f64(i % 7 + 1)
+  ret s
+
+fun ints(start: int) int
+  n := N8
+  a := [0: n + 16]
+  b := [0: n + 16]
+  for i in start..start + n: a[i] = i * 3 + 1
+  for i in rev start..start + n: b[i] = a[i] - i
+  for i in start + 1..start + n: a[i] = a[i - 1] % 1000 + b[i]
+  for i in rev start..start + n - 1: b[i] = b[i + 1] % 1000 + a[i]
+  for i in start..start + n: b[2 * start + n - 1 - i] += a[i] * 2
+  for i in start..start + n - 3: a[i + 3] = a[i] + 1
+  s := 0
+  for i in 0..n + 16: s += (a[i] + b[i] * 3) * (i % 7 + 1)
+  ret s
+
+fun halves(start: int) int
+  n := N4
+  a := [i32(0): n + 16]
+  b := [i32(0): n + 16]
+  for i in start..start + n: a[i] = i32(i * 3 + 1)
+  for i in rev start..start + n: b[i] = a[i] - i32(i)
+  for i in start + 1..start + n: a[i] = a[i - 1] % 1000 + b[i]
+  for i in start..start + n: b[2 * start + n - 1 - i] += a[i] * 2
+  s := 0
+  for i in 0..n + 16: s += (int(a[i]) + int(b[i]) * 3) * (i % 7 + 1)
+  ret s
+
+fun words(start: int) int
+  n := N2
+  a := [u16(0): n + 16]
+  b := [u16(0): n + 16]
+  for i in start..start + n: a[i] = u16(i % 1000 * 3 + 1)
+  for i in rev start..start + n: b[i] = a[i] +% u16(i % 50000)
+  for i in start + 1..start + n: a[i] = a[i - 1] % 1000 +% b[i]
+  for i in start..start + n: b[2 * start + n - 1 - i] = a[i] *% 3
+  s := 0
+  for i in 0..n + 16: s += (int(a[i]) + int(b[i]) * 3) * (i % 7 + 1)
+  ret s
+
+fun bytes(start: int) int
+  n := N1
+  a := [u8(0): n + 16]
+  b := [u8(0): n + 16]
+  for i in start..start + n: a[i] = u8(i % 200 + 1)
+  for i in rev start..start + n: b[i] = a[i] +% u8(i % 251)
+  for i in start + 1..start + n: a[i] = a[i - 1] % 100 +% b[i]
+  for i in start..start + n: b[2 * start + n - 1 - i] = a[i] *% 3
+  s := 0
+  for i in 0..n + 16: s += (int(a[i]) + int(b[i]) * 3) * (i % 7 + 1)
+  ret s
+
+# One call after the other, not in a loop: there the functions would become part of the loop around them.
+fun show(start: int)
+  say "{start}: {floats(start):.3} {small_floats(start):.3} {ints(start)} {halves(start)} {words(start)} {bytes(start)}"
+
+show(0)
+show(1)
+show(2)
+show(3)
+show(4)
+show(5)
+show(6)
+show(7)
+show(8)
