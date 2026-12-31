@@ -36,9 +36,9 @@ OBJ = $(SRC:%=$(B)/%.o) $(B)/library.o
 SEED = 1
 COUNT = 400
 
-all: $(B)/huz
+all: $(B)/huz$(EXE)
 
-$(B)/huz: $(OBJ)
+$(B)/huz$(EXE): $(OBJ)
 	$(CC) -o $@.tmp $(OBJ) $(LIBS)
 	mv -f $@.tmp $@
 

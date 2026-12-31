@@ -34,6 +34,14 @@ uint64_t os_cpu(void); // the same number on the same model of processor
 // Ends the compiler if there is none.
 void *os_pages(size_t n);
 
+// The same for very much memory. Windows wants to know how much of it is really needed: the first n bytes, from now on.
+void *os_range(size_t most);
+#ifdef _WIN32
+void os_range_use(void *p, size_t n);
+#else
+static inline void os_range_use(void *p, size_t n) { (void)p, (void)n; }
+#endif
+
 // Memory for machine code: write to it, then say that it is ready to run. NULL if the system does not allow it.
 void *os_code_pages(size_t n);
 void os_code_ready(void *p, size_t n);

@@ -43,6 +43,11 @@ static const Image *find_image(void) {
 }
 #endif
 
+#ifdef _WIN32
+#define main sys_main // clang makes every main call a function of the C library first
+int main(int argc, char **argv);
+#endif
+
 int main(int argc, char **argv) {
   const Image *im = find_image();
   const char *base = (const char *)im;

@@ -30,6 +30,8 @@ void *os_pages(size_t n) {
   if (p == MAP_FAILED) no_memory();
   return p;
 }
+
+void *os_range(size_t most) { return os_pages(most); }
 #endif
 
 #ifdef __APPLE__

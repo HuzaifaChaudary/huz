@@ -255,11 +255,12 @@ u32 fn_generic(Decl *d, Type **targs, Type **ptys, Type *ret) {
 // ---------------------------------------------------------------- data of the program
 u8 *g_data;
 _Atomic u32 g_ndata;
+static _Atomic u32 data_ready; // so much of it can be used
 u32 g_masks;
 #define DATA_MAX (1u << 30)
 
 void data_init(void) {
-  g_data = os_pages(DATA_MAX);
+  g_data = os_range(DATA_MAX);
   for (u32 i = 0; i < g_nmods; i++) data_add(g_mods[i]->path, (u32)strlen(g_mods[i]->path) + 1, 1);
   data_add("", 1, 1);
   u8 masks[32] = {0};
@@ -276,6 +277,12 @@ u32 data_add(const void *p, u32 n, u32 align) {
       exit(1);
     }
   } while (!atomic_compare_exchange_weak(&g_ndata, &at, s + n));
+  if (s + n > atomic_load(&data_ready)) {
+    const u32 step = 1 << 22, to = (s + n + step - 1) & ~(step - 1);
+    os_range_use(g_data, to);
+    for (u32 was = atomic_load(&data_ready); was < to && !atomic_compare_exchange_weak(&data_ready, &was, to);) {
+    }
+  }
   memcpy(g_data + s, p, n);
   return s;
 }

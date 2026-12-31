@@ -27,36 +27,20 @@ uint64_t os_cpu(void) { // family, model and what it can do
   return (uint64_t)h[1] << 32 | h[0];
 }
 
-// Windows wants to know before memory is touched. So this only reserves addresses, and a page is asked for when it is
-// touched for the first time.
-#define LAZY_MAX 64
-static struct {
-  char *at, *end;
-} lazy[LAZY_MAX];
-static volatile LONG nlazy;
-
-static LONG CALLBACK first_touch(EXCEPTION_POINTERS *e) {
-  if (e->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) return EXCEPTION_CONTINUE_SEARCH;
-  char *p = (char *)e->ExceptionRecord->ExceptionInformation[1]; // NOLINT: an address
-  for (LONG i = 0; i < nlazy && i < LAZY_MAX; i++) {
-    if (p < lazy[i].at || p >= lazy[i].end) continue;
-    const size_t step = 1 << 20;
-    char *from = (char *)((uintptr_t)p & ~(uintptr_t)(step - 1));
-    if (from < lazy[i].at) from = lazy[i].at;
-    const size_t n = (size_t)(lazy[i].end - from);
-    if (!VirtualAlloc(from, n < step ? n : step, MEM_COMMIT, PAGE_READWRITE)) no_memory();
-    return EXCEPTION_CONTINUE_EXECUTION;
-  }
-  return EXCEPTION_CONTINUE_SEARCH;
+void *os_pages(size_t n) {
+  void *p = VirtualAlloc(NULL, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+  if (!p) no_memory();
+  return p;
 }
 
-void *os_pages(size_t n) {
-  const LONG k = n > 1 << 20 ? InterlockedIncrement(&nlazy) - 1 : LAZY_MAX;
-  if (k == 0) AddVectoredExceptionHandler(1, first_touch);
-  char *p = VirtualAlloc(NULL, n, k < LAZY_MAX ? MEM_RESERVE : MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+void *os_range(size_t most) {
+  void *p = VirtualAlloc(NULL, most, MEM_RESERVE, PAGE_READWRITE);
   if (!p) no_memory();
-  if (k < LAZY_MAX) lazy[k].at = p, lazy[k].end = p + n;
   return p;
+}
+
+void os_range_use(void *p, size_t n) {
+  if (!VirtualAlloc(p, n, MEM_COMMIT, PAGE_READWRITE)) no_memory();
 }
 
 void *os_code_pages(size_t n) { return VirtualAlloc(NULL, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE); }

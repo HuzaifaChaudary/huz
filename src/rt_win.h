@@ -136,7 +136,7 @@ static int sys_arguments(const wchar_t *s, char **argv, char *to, int64_t *chars
   return n;
 }
 
-int main(int argc, char **argv);
+int sys_main(int argc, char **argv); // stub.c
 __attribute__((used)) void sys_start(void) { // Windows starts a program here
   const wchar_t *line = GetCommandLineW();
   int64_t chars;
@@ -145,6 +145,6 @@ __attribute__((used)) void sys_start(void) { // Windows starts a program here
   if (!argv) ExitProcess(101);
   sys_arguments(line, argv, (char *)(argv + n + 1), &chars);
   if (GetConsoleOutputCP() != CP_UTF8) SetConsoleOutputCP(CP_UTF8);
-  ExitProcess((UINT)main(n, argv));
+  ExitProcess((UINT)sys_main(n, argv));
 }
 #endif

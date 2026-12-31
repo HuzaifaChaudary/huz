@@ -1,4 +1,4 @@
-# Rules for the native back end. Executables start as a copy of $(B)/stub, which native.o embeds.
+# Rules for the native back end. Executables start as a copy of $(B)/stub$(EXE), which native.o embeds.
 ifdef MAC
 STUB_FLAGS = -mmacosx-version-min=12.0 -Wl,-segprot,__HUZ,rx,rx -Wl,-no_data_const -Wl,-dead_strip -Wl,-x -Wl,-S
 # exe_macho.h expects what the linker does for arm64: a signature, segments of 16 KB pages, chained fixups.
@@ -11,8 +11,8 @@ STUB_FLAGS += $(if $(WINDOWS),-lkernel32 -Wl$(,)-e$(,)sys_start -Xlinker --stack
 endif
 , := ,
 
-$(B)/stub: src/stub.c src/rt.c src/rt_num.h src/rt_text.h src/pow10.h src/rt.h src/ir.h src/simd.h src/rt_mem.h src/rt_os.h src/rt_win.h | $(B)
+$(B)/stub$(EXE): src/stub.c src/rt.c src/rt_num.h src/rt_text.h src/pow10.h src/rt.h src/ir.h src/simd.h src/rt_mem.h src/rt_os.h src/rt_win.h | $(B)
 	$(CC) -std=gnu17 -O2 $(if $(X86),-march=x86-64-v3) $(TARGET) $(CHECK_FLAGS) -fno-math-errno -Wno-initializer-overrides -o $@ src/stub.c src/rt.c $(STUB_FLAGS)
 
-$(B)/native.o: $(B)/stub
-$(B)/native.o: CFLAGS += -DHUZ_STUB='"$(B)/stub"'
+$(B)/native.o: $(B)/stub$(EXE)
+$(B)/native.o: CFLAGS += -DHUZ_STUB='"$(B)/stub$(EXE)"'
