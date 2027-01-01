@@ -10,49 +10,59 @@ huz is built with `huz build -O`, C with `clang -O3 -mcpu=native`. Python is the
 <!-- results -->
 | program | huz | C | Python | huz against C | huz against Python |
 |---|---:|---:|---:|---:|---:|
-| [base64](programs/base64) | 36 ms | 36 ms |  | level |  |
-| [bintrees](programs/bintrees) | 39 ms | 205 ms |  | 5.26× faster |  |
-| [csv](programs/csv) | 29 ms | 40 ms | 586 ms | 1.35× faster | 19.9× faster |
-| [dijkstra](programs/dijkstra) | 25 ms | 25 ms |  | level |  |
-| [expr](programs/expr) | 19 ms | 49 ms |  | 2.55× faster |  |
-| [fannkuch](programs/fannkuch) | 79 ms | 90 ms | 2.0 s | 1.14× faster | 25.4× faster |
-| [hashmap](programs/hashmap) | 34 ms | 133 ms |  | 3.93× faster |  |
-| [jacobi](programs/jacobi) | 57 ms | 56 ms |  | level |  |
-| [knapsack](programs/knapsack) | 32 ms | 32 ms |  | level |  |
-| [lu](programs/lu) | 39 ms | 39 ms |  | level |  |
-| [mandelbrot](programs/mandelbrot) | 40 ms | 181 ms |  | 4.55× faster |  |
-| [matmul](programs/matmul) | 33 ms | 110 ms |  | 3.29× faster |  |
-| [nbody](programs/nbody) | 105 ms | 127 ms | 12.1 s | 1.21× faster | 115× faster |
-| [queens](programs/queens) | 104 ms | 107 ms |  | level |  |
-| [quicksort](programs/quicksort) | 109 ms | 160 ms |  | 1.46× faster |  |
-| [sieve](programs/sieve) | 110 ms | 119 ms | 450 ms | 1.08× faster | 4.1× faster |
-| [sortwords](programs/sortwords) | 30 ms | 85 ms | 592 ms | 2.89× faster | 20× faster |
-| [spectral](programs/spectral) | 49 ms | 114 ms | 5.8 s | 2.31× faster | 117× faster |
-| [strbuild](programs/strbuild) | 83 ms | 108 ms | 4.4 s | 1.3× faster | 52.8× faster |
-| [unionfind](programs/unionfind) | 32 ms | 37 ms |  | 1.14× faster |  |
-| [wordcount](programs/wordcount) | 28 ms | 119 ms | 653 ms | 4.25× faster | 23.4× faster |
+| [base64](programs/base64) | 29 ms | 38 ms |  | 1.31× faster |  |
+| [bintrees](programs/bintrees) | 41 ms | 215 ms |  | 5.21× faster |  |
+| [csv](programs/csv) | 33 ms | 43 ms | 583 ms | 1.32× faster | 17.9× faster |
+| [dijkstra](programs/dijkstra) | 27 ms | 27 ms |  | level |  |
+| [expr](programs/expr) | 19 ms | 52 ms |  | 2.67× faster |  |
+| [fannkuch](programs/fannkuch) | 83 ms | 95 ms | 2.1 s | 1.13× faster | 25.6× faster |
+| [hashmap](programs/hashmap) | 38 ms | 144 ms |  | 3.77× faster |  |
+| [jacobi](programs/jacobi) | 50 ms | 61 ms |  | 1.22× faster |  |
+| [knapsack](programs/knapsack) | 28 ms | 34 ms |  | 1.22× faster |  |
+| [lu](programs/lu) | 38 ms | 42 ms |  | 1.1× faster |  |
+| [mandelbrot](programs/mandelbrot) | 42 ms | 184 ms |  | 4.37× faster |  |
+| [matmul](programs/matmul) | 36 ms | 118 ms |  | 3.32× faster |  |
+| [nbody](programs/nbody) | 108 ms | 131 ms | 12.8 s | 1.21× faster | 118× faster |
+| [queens](programs/queens) | 110 ms | 113 ms |  | level |  |
+| [quicksort](programs/quicksort) | 117 ms | 164 ms |  | 1.4× faster |  |
+| [sieve](programs/sieve) | 116 ms | 121 ms | 477 ms | level | 4.11× faster |
+| [sortwords](programs/sortwords) | 32 ms | 90 ms | 610 ms | 2.78× faster | 18.8× faster |
+| [spectral](programs/spectral) | 52 ms | 119 ms | 6.4 s | 2.27× faster | 122× faster |
+| [strbuild](programs/strbuild) | 87 ms | 112 ms | 5.0 s | 1.29× faster | 57.1× faster |
+| [unionfind](programs/unionfind) | 35 ms | 40 ms |  | 1.14× faster |  |
+| [wordcount](programs/wordcount) | 31 ms | 126 ms | 753 ms | 4.06× faster | 24.3× faster |
 
 Medians of 15 runs, for Python of 3. Apple M5, macOS 26.5.2, Apple clang version 21.0.0 (clang-2100.1.1.101), Python 3.15.0, 2027-01-01.
-Against C: faster in 15, level in 6, slower in 0 of 21 programs.
+Against C: faster in 18, level in 3, slower in 0 of 21 programs.
 Against Python: faster in 8, level in 0, slower in 0 of 8 programs.
 <!-- end -->
 
 ## On other systems
 
-The same programs on the machines that GitHub rents out. "On average" is the geometric mean over all programs.
+The same programs on the machines that GitHub rents out, 30 rounds each, in three runs of
+[this workflow](../.github/workflows/benchmarks.yml). GitHub decides which machine a run gets, so some appear more
+than once. "On average" is the geometric mean over all programs.
 
-| machine | huz against C: faster, level, slower | on average | huz against Python, on average |
-|---|---:|---:|---:|
-| Apple M5, macOS (the table above) | 15, 6, 0 | 1.73× | 30× |
-| Apple M1, macOS | 15, 4, 2 | 1.72× | 33× |
-| AMD EPYC 9V74, Linux | 20, 1, 0 | 2.04× | 53× |
-| AMD EPYC (family 25, model 17), Windows | 19, 2, 0 | 1.82× | 49× |
-| Neoverse N2 (ARM), Linux | 18, 3, 0 | 1.57× | 36× |
+| machine | runs | huz against C: faster, level, slower | on average | huz against Python, on average |
+|---|---:|---:|---:|---:|
+| Apple M5, macOS (the table above) | 1 | 18, 3, 0 | 1.78× | 30× |
+| Apple M1, macOS | 3 | 18, 3, 0 and 18, 3, 0 and 17, 3, 1 | 1.71× to 1.75× | 30× to 32× |
+| AMD EPYC 7763 (Zen 3), Linux | 2 | 21, 0, 0 both times | 1.93× and 1.94× | 54× and 67× |
+| Intel Xeon 6973P, Linux | 1 | 20, 1, 0 | 1.78× | 42× |
+| AMD Zen 5 (family 26), Windows | 1 | 21, 0, 0 | 1.96× | 46× |
+| AMD Zen 4 (family 25, model 17), Windows | 2 | 21, 0, 0 both times | 1.87× and 1.89× | 48× |
+| Neoverse V3 (ARM), Linux | 1 | 21, 0, 0 | 1.61× | 32× |
+| Neoverse N2 (ARM), Linux | 2 | 19, 2, 0 both times | 1.64× and 1.71× | 36× and 37× |
 
-C was faster in two of these 84 races, both on the Apple M1: in `lu` by 13% and in `fannkuch` by 7%. These are virtual
-machines that others use at the same time, and GitHub does not always give the same model, so in another run one or two
-programs may change sides. On Windows even a copy of the same file can take 20% longer or shorter, because Windows loads
-every file at another random address. Anyone can repeat it with [this workflow](../.github/workflows/benchmarks.yml).
+Of the 252 races on rented machines huz was faster in 237 and level in 14. C was faster in one: `lu` on one of the
+three Apple M1 machines, by 6%. On the other two huz was 4 to 5% ahead in `lu`, which counts as level. The level
+ones are `dijkstra`, `lu`, `queens` and `sieve` on the Apple M1, `expr` and `spectral` on the Neoverse N2 and `queens`
+on the Xeon. For `dijkstra`, `queens` and `spectral` huz and clang make the same machine code for the loop that takes
+the time.
+
+These are virtual machines that others use at the same time, so a level race can come out about 5% to either side
+from one run to the next, as `lu` on the Apple M1 did. On Windows even a copy of the same file can take 20% longer or
+shorter, because Windows loads every file at another random address. Anyone can repeat it with the workflow above.
 
 The version of clang matters for both languages. On ARM Linux in a virtual machine on the M5, `nbody` took 117 ms with
 clang 18 and 102 ms with clang 20.
