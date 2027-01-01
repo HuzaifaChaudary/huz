@@ -75,6 +75,8 @@ typedef struct {
   bool uns;
 } Fact; // v[0] + o[0] <cc> v[1] + o[1] + k; value 0 is zero
 
+enum { CC_REM = 6 }; // a Fact about a remainder: (v[0] + o[0]) % k lies in [from, to], which are the halves of o[1]
+
 typedef struct {
   u32 at, var;
 } Set;
@@ -106,11 +108,31 @@ typedef struct {
   const struct Known *know; // by function: what is known about its parameters and results. NULL: nothing
   VEC(u32) flow;            // if so: every call and return: instruction, place, then the values that go there
   VEC(u32) param;           // the values of the parameters
+  const struct Held *held;  // by pointer of the whole program: what its list holds. NULL: nothing is known
+  const u32 *nodes;         // by function: where its registers start in `held`
+  u32 node;                 // of this function
+  VEC(u32) puts, gets;      // if so: every store into a list: instruction, place. Every load: instruction, value
 } R;
+
+// What all stores of the program put into a list, see "what lists hold" below.
+typedef struct Held {
+  Rng all, next;       // next: what the closer look finds
+  u32 up;              // another pointer to the same list; the first of such a group points to itself
+  u32 first, nreader;  // the functions that load from it: Whole.reader[first ..]
+  u32 seen;            // 1 + the last function counted among them
+  u8 ty, grown;        // the type of its elements, 0: none yet; how often `all` has grown
+  bool spoiled, zeros; // not known; it starts full of zeros
+} Held;
+
+static inline const Held *group(const Held *h, u32 i) {
+  while (h[i].up != i) i = h[i].up;
+  return &h[i];
+}
 
 // What goes into a function in all calls of the program, and what comes out of it.
 typedef struct Known {
   Rng *in, *out;
+  Rng *next; // for both: what the closer look finds
   u8 *grown; // how often each of them did
   u32 first, ncaller;
   bool reached, waits;
@@ -239,6 +261,64 @@ static void fact(R *x, u32 place, int cc, bool uns, u32 a, u32 b, i128 k) {
   vec_push(&x->fact, ((Fact){.k = k, .v = {a, b}, .place = place, .cc = (u8)cc, .uns = uns}));
 }
 
+static const u8 MIRROR[] = {
+    [CC_EQ] = CC_EQ, [CC_NE] = CC_NE, [CC_LT] = CC_GT, [CC_GT] = CC_LT, [CC_LE] = CC_GE, [CC_GE] = CC_LE};
+
+// A small number that stands in the code, or a parameter or result that can only be one number: known before solve().
+static bool constant(const R *x, const Value *v) {
+  return (v->how == OPAQUE || (v->how == MADE && x->f->code[v->at].op == IR_ICONST)) && v->r.lo == v->r.hi &&
+         v->r.hi <= INT32_MAX && v->r.lo >= INT32_MIN;
+}
+
+// `if at % SIDE > 0: ... grid[at - 1]`: what is known of a remainder says something about the number itself. Here:
+// it is not a multiple of SIDE, so if it is not negative, it is at least 1. v <cc> w + k was found true, and v is
+// u % m for a fixed m; then the fact is about u. at() applies it.
+static void learn_rem(R *x, u32 place, u32 v, u32 w, i128 k, int cc) {
+  if (!v) return;
+  const Value *p = &x->val.p[v];
+  if (p->base != v) {
+    if (p->off) return;
+    p = &x->val.p[p->base];
+  }
+  if (p->how != MADE || x->f->code[p->at].op != IR_REM) return;
+  const Ins *q = &x->f->code[p->at];
+  i128 m;
+  if (q->fl & F_IMM)
+    m = (i32)q->b;
+  else if (constant(x, &x->val.p[x->ob.p[p->at]]))
+    m = x->val.p[x->ob.p[p->at]].r.lo;
+  else
+    return;
+  if (w) {
+    if (!constant(x, &x->val.p[w])) return;
+    k += x->val.p[w].r.lo;
+  }
+  if (m < 2 || k < INT32_MIN || k > INT32_MAX) return;
+  i128 from = 0, to = m - 1;
+  switch (cc) {
+  case CC_EQ: from = to = k; break;
+  case CC_NE:
+    if (k == 0)
+      from = 1;
+    else if (k == m - 1)
+      to = m - 2;
+    else
+      return;
+    break;
+  case CC_LT: to = k - 1; break;
+  case CC_LE: to = k; break;
+  case CC_GT: from = k + 1; break;
+  default: from = k; break;
+  }
+  if (from < 0) from = 0;
+  if (to > m - 1) to = m - 1;
+  if (from > to || (from == 0 && to == m - 1)) return; // never true (of a number that is not negative), or always
+  vec_push(
+      &x->fact,
+      ((Fact){
+          .k = m, .v = {x->oa.p[p->at], 0}, .o = {0, (i64)((u64)from << 32 | (u64)to)}, .place = place, .cc = CC_REM}));
+}
+
 // A comparison (CMP or JCC) of a and b had this outcome.
 static void learn(R *x, u32 place, const Ins *q, u32 a, u32 b, bool yes) {
   static const u8 OPPOSITE[] = {
@@ -252,6 +332,8 @@ static void learn(R *x, u32 place, const Ins *q, u32 a, u32 b, bool yes) {
     k = (i32)q->b;
     if (uns && k < 0) k += U_MAX + 1;
   }
+  learn_rem(x, place, a, b, k, cc);
+  if (b) learn_rem(x, place, b, a, 0, MIRROR[cc]);
   switch (cc) {
   case CC_EQ:
   case CC_NE:
@@ -613,17 +695,28 @@ static u32 step(R *x, u32 k, u32 place) { // gives the place behind it
   case IR_STX:
     (void)A_;
     if (q->op == IR_STX) (void)B_;
+    if (x->held && !group(x->held, x->node + q->a)->spoiled) { // the value: operand c of STX, b of ST
+      x->oc.p[k] = use(x, q->op == IR_STX ? q->c : q->b, place);
+      vec_push(&x->puts, k);
+      vec_push(&x->puts, place);
+    }
     break;
   case IR_LD:
-    (void)A_;
-    set(x, q->dst, OPAQUE, k, place);
-    break;
   case IR_LDX:
-  case IR_LEA:
+  case IR_LEA: {
     (void)A_;
-    (void)B_;
-    set(x, q->dst, OPAQUE, k, place);
+    if (q->op != IR_LD) (void)B_;
+    u32 v = set(x, q->dst, OPAQUE, k, place);
+    if (q->op != IR_LEA && x->held && f->vty[q->dst] == q->ty) {
+      const Held *g = group(x->held, x->node + q->a);
+      if (!g->spoiled) { // only what was stored can be there
+        x->val.p[v].r = meet(x->val.p[v].r, g->all);
+        vec_push(&x->gets, k);
+        vec_push(&x->gets, v);
+      }
+    }
     break;
+  }
   case IR_ICONST: {
     u32 v = set(x, q->dst, MADE, k, place);
     x->order.n--; // is known already
@@ -786,7 +879,8 @@ static bool read_code(R *x) {
   vec_push(&x->fact, (Fact){0});
   new_place(x, UINT32_MAX);
   u32 root = new_place(x, 0);
-  x->flow.n = x->param.n = 0;
+  x->flow.n = x->param.n = x->puts.n = x->gets.n = 0;
+  x->node = x->held ? x->nodes[f->index] : 0;
   for (u32 i = 0; i < f->nparams; i++) {
     u32 v = set(x, f->params[i], OPAQUE, 0, root);
     if (x->know) x->val.p[v].r = meet(x->val.p[v].r, x->know[f->index].in[i]);
@@ -875,12 +969,14 @@ static void twins(R *x) {
         Value *w = &x->val.p[g->value];
         if (w->base != g->value || ty_is_float(w->ty) || w->ty == T_BOOL || w->ty == T_U64 || g->n != h->n) continue;
         const Value *a = &x->val.p[x->args.p[h->args]], *c = &x->val.p[x->args.p[g->args]];
+        // Two numbers, perhaps copied or with something added: their families start at a constant each.
+        const Value *m = &x->val.p[a->base], *n = &x->val.p[c->base];
         i64 apart; // at the start
         if (a->base == c->base)
           apart = a->off - c->off;
-        else if (a->how == MADE && c->how == MADE && a->r.lo == a->r.hi && c->r.lo == c->r.hi && a->r.hi <= INT32_MAX &&
-                 c->r.hi <= INT32_MAX && a->r.lo >= INT32_MIN && c->r.lo >= INT32_MIN)
-          apart = (i64)(a->r.lo - c->r.lo);
+        else if (constant(x, m) && constant(x, n) && a->off <= INT32_MAX && c->off <= INT32_MAX &&
+                 a->off >= INT32_MIN && c->off >= INT32_MIN)
+          apart = (i64)(m->r.lo - n->r.lo) + a->off - c->off;
         else
           continue;
         bool same = true;
@@ -913,6 +1009,12 @@ static void twins(R *x) {
         f->v[s] = v->base;
       }
     if (f->v[0] == f->v[1]) continue;
+    if (f->cc == CC_REM) {
+      Value *v = &x->val.p[f->v[0]];
+      f->next[0] = v->facts;
+      v->facts = i;
+      continue;
+    }
     if (!f->uns) {
       f->k += (i128)f->o[1] - f->o[0];
       f->o[0] = f->o[1] = 0;
@@ -937,11 +1039,16 @@ static Rng at(const R *x, u32 v, u32 place, int deep) {
   Rng r = p->r;
   if (p->base != v)
     return meet(r, as(meet(shifted(as(at(x, p->base, place, deep), false), p->off), of_type(T_I64)), p->uns));
-  u32 left = FACTS;
+  u32 left = FACTS, nrem = 0;
+  const Fact *rem[4];
   for (u32 i = p->facts, side; i && left && !none(r); i = x->fact.p[i].next[side], left--) {
     const Fact *f = &x->fact.p[i];
     side = f->v[0] != v;
     if (!dom(x, f->place, place)) continue;
+    if (f->cc == CC_REM) { // when the rest has been said
+      if (nrem < 4) rem[nrem++] = f;
+      continue;
+    }
     u32 other = f->v[!side];
     Rng o = !other ? ZERO : deep ? at(x, other, f->place, deep - 1) : x->val.p[other].r;
     if (none(o)) return NOTHING;
@@ -981,6 +1088,22 @@ static Rng at(const R *x, u32 v, u32 place, int deep) {
       }
     }
     r = none(s) ? NOTHING : meet(r, as(s, p->uns));
+  }
+  for (u32 i = 0; i < nrem && !none(r); i++) { // (v + off) % m is in [from, to]: the ends of r move to such numbers
+    const Fact *f = rem[i];
+    const i128 m = f->k, from = (u32)((u64)f->o[1] >> 32), to = (u32)f->o[1];
+    Rng s = shifted(as(r, false), f->o[0]);
+    if (s.lo < 0 || s.hi > S_MAX) continue; // the remainder of a negative number is negative
+    i128 lo = s.lo % m, hi = s.hi % m;
+    if (lo < from)
+      s.lo += from - lo;
+    else if (lo > to)
+      s.lo += m - lo + from;
+    if (hi > to)
+      s.hi -= hi - to;
+    else if (hi < from)
+      s.hi -= hi + m - to;
+    r = none(s) ? NOTHING : meet(r, as(shifted(s, -f->o[0]), p->uns));
   }
   // i -% 1 in a loop that counts down to 0: what has been tested about i since then counts too, if nothing wraps around.
   if (deep && p->how == MADE && p->exact && p->ty == T_I64 && !none(r)) {
@@ -1574,6 +1697,7 @@ static void test_claims(R *x, IrFunc *f) {
     phis[k].from = phis[k].to = b->order;
     while (phis[k].to < end && x->val.p[x->order.p[phis[k].to]].how == PHI) phis[k].to++;
   }
+  for (u32 i = 0; i < x->gets.n; i += 2) made[x->gets.p[i]] = x->gets.p[i + 1]; // what a load gives
   for (u32 i = 0; x->know && i < f->nparams; i++) claim(x, &t, f->params[i], x->param.p[i], 0);
   for (u32 k = 0; k < n; k++) {
     Ins q = old[k];
@@ -1632,10 +1756,14 @@ typedef struct {
   IrFunc **fs;
   u32 *caller; // by function from know[].first on: who calls it
   VEC(u32) work;
+  Held *held;  // by pointer: the registers of all functions one after the other, behind each its results
+  u32 *node;   // by function: its first
+  u32 *reader; // by list from held[].first on: who loads from it
+  bool closer; // nothing grows now: what is found goes to `next`, see look_closer
 } Whole;
 
 static void again(Whole *w, u32 fi) {
-  if (w->know[fi].waits || !w->know[fi].reached) return;
+  if (w->closer || w->know[fi].waits || !w->know[fi].reached) return;
   w->know[fi].waits = true;
   vec_push(&w->work, fi);
 }
@@ -1652,6 +1780,13 @@ static void goes_in(Whole *w, u32 fi, const Rng *r) { // r: NULL if it may be an
   Known *q = &w->know[fi];
   const IrFunc *f = w->fs[fi];
   if (!f) return;
+  if (w->closer) {
+    for (u32 i = 0; i < f->nparams; i++) {
+      int ty = f->vty[f->params[i]];
+      q->next[i] = join(q->next[i], r && !ty_is_float(ty) ? r[i] : of_type(ty));
+    }
+    return;
+  }
   bool more = !q->reached;
   q->reached = true;
   for (u32 i = 0; i < f->nparams; i++) {
@@ -1666,9 +1801,234 @@ static void comes_out(Whole *w, u32 fi, const Rng *r) {
   const IrFunc *f = w->fs[fi];
   bool more = false;
   for (u32 i = 0; i < f->nrets; i++)
-    more |= grow(&q->out[i], &q->grown[f->nparams + i], r ? r[i] : of_type(f->rets[i]), f->rets[i]);
+    if (w->closer)
+      q->next[f->nparams + i] =
+          join(q->next[f->nparams + i], r && !ty_is_float(f->rets[i]) ? r[i] : of_type(f->rets[i]));
+    else
+      more |= grow(&q->out[i], &q->grown[f->nparams + i], r ? r[i] : of_type(f->rets[i]), f->rets[i]);
   if (more)
     for (u32 i = 0; i < q->ncaller; i++) again(w, w->caller[q->first + i]);
+}
+
+// ---------------------------------------------------------------- what lists hold
+// `i = parent[i]` in a union-find: the index comes out of the list itself, so no test of it is ever seen. But every
+// number that the program stores into that list is a valid index, and so is every number that it loads from it.
+//
+// Pointers that may be the same list form a group: across copies, choices, calls and returns. A group is spoiled
+// when its memory is reached in any way but by stores and loads of whole elements of one type: through a pointer
+// that was itself loaded or stored, an address inside the list, a runtime function that may write. For the others, `all`
+// collects what every STX of the program stores. It starts with nothing and grows in the same rounds as parameters
+// and results. A load gives what was stored.
+//
+// This rests on two rules of the language: a program reads no element that it has not written (all are below the
+// length), and a list has one owner, so no pointer to it hides anywhere.
+static Held *top(Held *h, u32 i) {
+  u32 r = i;
+  while (h[r].up != r) r = h[r].up;
+  while (h[i].up != r) {
+    u32 next = h[i].up;
+    h[i].up = r;
+    i = next;
+  }
+  return &h[r];
+}
+
+static void kind(Held *h, u32 i, int ty) { // elements of this type are stored or loaded
+  Held *g = top(h, i);
+  if (!g->ty) g->ty = (u8)ty;
+  if (g->ty != ty || ty_is_float(ty) || ty == T_PTR) g->spoiled = true;
+}
+
+static void one_list(Held *h, u32 a, u32 b) {
+  Held *g = top(h, a), *o = top(h, b);
+  if (g == o) return;
+  o->up = (u32)(g - h);
+  g->spoiled |= o->spoiled;
+  g->zeros |= o->zeros;
+  if (o->ty) kind(h, a, o->ty);
+}
+
+static void spoil(Held *h, u32 i) { top(h, i)->spoiled = true; }
+
+// Which pointers of this function are the same list, and which lists are out of sight.
+static void groups(Whole *w, u32 fi) {
+  const IrFunc *f = w->fs[fi];
+  Held *h = w->held;
+  const u32 at = w->node[fi];
+#define PTR(v) ((v) && (v) < f->nvreg && f->vty[v] == T_PTR)
+  for (u32 k = 0; k < f->ncode; k++) {
+    const Ins *q = &f->code[k];
+    switch (q->op) {
+    case IR_NOP:
+    case IR_ICONST: // no list
+    case IR_FCONST:
+    case IR_LABEL:
+    case IR_JMP:
+    case IR_JCC:
+    case IR_JNZ:
+    case IR_JZ:
+    case IR_SWITCH:
+    case IR_LOOP:
+    case IR_ENDLOOP:
+    case IR_PREFETCH:
+    case IR_BOUND:
+    case IR_TRAPIF:
+    case IR_TRAP:
+    case IR_CMP:
+    case IR_NEW: // a new list with nothing in it
+    case IR_DEL:
+    case IR_GROW: break; // the same elements at another place
+    case IR_MOV:
+      if (q->ty == T_PTR) one_list(h, at + q->dst, at + q->a);
+      break;
+    case IR_SEL:
+      if (q->ty == T_PTR) one_list(h, at + q->dst, at + q->b), one_list(h, at + q->dst, at + q->c);
+      break;
+    case IR_LD: // an element at a fixed place, as in `queue := [0]`
+    case IR_LDX:
+      kind(h, at + q->a, q->ty);
+      if (q->ty == T_PTR) spoil(h, at + q->dst);
+      if (q->op == IR_LD && (i32)q->c % (i32)ty_size(q->ty)) spoil(h, at + q->a);
+      break;
+    case IR_ST:
+    case IR_STX:
+      kind(h, at + q->a, q->ty);
+      if (q->ty == T_PTR) spoil(h, at + (q->op == IR_STX ? q->c : q->b));
+      if (q->op == IR_ST && (i32)q->c % (i32)ty_size(q->ty)) spoil(h, at + q->a);
+      break;
+    case IR_DATA: spoil(h, at + q->dst); break; // what stands in the program file is not looked at
+    case IR_FNADDR: {                           // called from somewhere out of sight
+      const IrFunc *to = w->fs[q->a];
+      for (u32 i = 0; to && i < to->nparams; i++)
+        if (to->vty[to->params[i]] == T_PTR) spoil(h, w->node[q->a] + to->params[i]);
+      for (u32 i = 0; to && i < to->nrets; i++) spoil(h, w->node[q->a] + to->nvreg + i);
+      if (PTR(q->dst)) spoil(h, at + q->dst);
+      break;
+    }
+    case IR_RET:
+      for (u32 i = 0; i < q->c; i++) {
+        u32 v = f->extra[q->b + i];
+        if (PTR(v)) one_list(h, at + v, at + f->nvreg + i);
+      }
+      break;
+    case IR_CALL:
+    case IR_RT: {
+      const u32 na = q->c & 0xffff, nr = q->c >> 16, *e = f->extra + q->b;
+      const IrFunc *to = q->op == IR_CALL ? w->fs[q->a] : NULL;
+      int how =
+          0; // what becomes of the pointers. 0: lost; 1: nothing, they are only read or given back; 2: the list moves
+      if (q->op == IR_RT) switch (q->a) {
+        case RT_zalloc:
+          if (nr && PTR(e[na])) top(h, at + e[na])->zeros = true;
+          how = 1;
+          break;
+        case RT_alloc:
+        case RT_items:
+        case RT_free:
+        case RT_sort_i64:
+        case RT_sort_u64:
+        case RT_sort_narrow: // the same numbers in another order
+        case RT_out_str:
+        case RT_str_eq:
+        case RT_str_cmp:
+        case RT_str_hash:
+        case RT_str_find:
+        case RT_parse_int:
+        case RT_parse_uint:
+        case RT_parse_f64:
+        case RT_write_file:
+        case RT_utf8:
+        case RT_byte_mask:
+        case RT_words:
+        case RT_unpack:
+        case RT_trap:
+        case RT_check_fail: how = 1; break;
+        case RT_grow:
+        case RT_reserve: how = 2; break;
+        default: break;
+        }
+      if (how == 2 && na && nr && PTR(e[0]) && PTR(e[na])) {
+        one_list(h, at + e[0], at + e[na]);
+        break;
+      }
+      for (u32 i = 0; i < na && how != 1; i++)
+        if (PTR(e[i])) {
+          if (to && i < to->nparams && to->vty[to->params[i]] == T_PTR)
+            one_list(h, at + e[i], w->node[q->a] + to->params[i]);
+          else
+            spoil(h, at + e[i]);
+        }
+      for (u32 i = 0; i < nr && how != 1; i++)
+        if (PTR(e[na + i])) {
+          if (to && i < to->nrets && to->rets[i] == T_PTR)
+            one_list(h, at + e[na + i], w->node[q->a] + to->nvreg + i);
+          else
+            spoil(h, at + e[na + i]);
+        }
+      break;
+    }
+    default: // LEA, BITS, CAST and arithmetic: a pointer that gets there is lost sight of
+      if (PTR(q->dst)) spoil(h, at + q->dst);
+      if (PTR(q->a)) spoil(h, at + q->a);
+      if (!(q->fl & F_IMM) && PTR(q->b)) spoil(h, at + q->b);
+    }
+  }
+#undef PTR
+}
+
+static void readers_again(Whole *w, const Held *g) {
+  for (u32 i = 0; i < g->nreader; i++) again(w, w->reader[g->first + i]);
+}
+
+// The lists of the whole program, before anything is known of what is stored.
+static void find_lists(Whole *w, u32 n) {
+  u32 all = 0, loads = 0;
+  w->node = malloc((n + 1ull) * sizeof *w->node);
+  for (u32 i = 0; i < n; i++) w->node[i] = all, all += w->fs[i] ? w->fs[i]->nvreg + w->fs[i]->nrets : 0;
+  Held *h = w->held = calloc(all + 1ull, sizeof *h);
+  for (u32 i = 0; i < all; i++) h[i].up = i, h[i].all = NOTHING;
+  for (u32 i = 0; i < n; i++)
+    if (w->fs[i]) groups(w, i);
+  for (u32 i = 0; i < all; i++) top(h, i); // from now on every pointer is one step away from its group
+  for (int fill = 0; fill < 2; fill++) {
+    for (u32 i = 0; i < n; i++)
+      for (u32 k = 0; w->fs[i] && k < w->fs[i]->ncode; k++) {
+        const Ins *q = &w->fs[i]->code[k];
+        Held *g = q->op == IR_LDX || q->op == IR_LD ? top(h, w->node[i] + q->a) : NULL;
+        if (!g || g->spoiled || g->seen == i + 1) continue;
+        g->seen = i + 1;
+        if (fill)
+          w->reader[g->first + g->nreader] = i;
+        else
+          loads++;
+        g->nreader++;
+      }
+    if (fill) break;
+    w->reader = malloc((loads + 1ull) * sizeof *w->reader);
+    for (u32 i = 0, at = 0; i < all; i++) {
+      Held *g = &h[i];
+      if (g->up == i && g->zeros) g->all = ZERO;
+      g->first = at, at += g->nreader, g->nreader = 0, g->seen = 0;
+    }
+  }
+}
+
+// What this function stores, after read_flow has found the ranges of its values.
+static void read_stores(Whole *w, u32 fi, R *x) {
+  const IrFunc *f = w->fs[fi];
+  for (u32 i = 0; i < x->puts.n; i += 2) {
+    const u32 k = x->puts.p[i];
+    const Ins *q = &f->code[k];
+    Held *g = top(w->held, w->node[fi] + q->a);
+    if (g->spoiled) continue;
+    Rng r = rd(x, x->oc.p[k], x->puts.p[i + 1], q->ty == T_U64);
+    if (none(r)) continue; // nothing gets here, as far as is known now
+    if (!inside(r, of_type(q->ty))) r = of_type(q->ty);
+    if (w->closer)
+      g->next = join(g->next, r);
+    else if (grow(&g->all, &g->grown, r, q->ty))
+      readers_again(w, g);
+  }
 }
 
 static void read_flow(Whole *w, u32 fi) {
@@ -1676,14 +2036,20 @@ static void read_flow(Whole *w, u32 fi) {
   const IrFunc *f = x->f = w->fs[fi];
   x->ngoal = 0;
   if (!read_code(x)) { // not understood: anything may go anywhere
-    for (u32 k = 0; k < f->ncode; k++)
+    for (u32 k = 0; k < f->ncode; k++) {
       if (f->code[k].op == IR_CALL) goes_in(w, f->code[k].a, NULL);
+      if ((f->code[k].op == IR_STX || f->code[k].op == IR_ST) && w->held) {
+        Held *g = top(w->held, w->node[fi] + f->code[k].a);
+        if (!g->spoiled) g->spoiled = true, readers_again(w, g);
+      }
+    }
     comes_out(w, fi, NULL);
     return;
   }
   twins(x);
   number_places(x);
   solve(x);
+  if (w->held) read_stores(w, fi, x);
   static _Thread_local VEC(Rng) r;
   for (u32 i = 0; i < x->flow.n;) {
     const Ins *q = &f->code[x->flow.p[i++]];
@@ -1707,6 +2073,84 @@ static void read_flow(Whole *w, u32 fi) {
   }
 }
 
+// ---------------------------------------------------------------- a closer look
+// While the program is read, a range that keeps growing is soon set to a round limit, or the reading would go on for
+// as many rounds as a loop has. That limit is often too generous: `at = stack.pop()` may hold any number then, even
+// though every number pushed has passed a test. So, when nothing grows any more, everything is read once more, and
+// what goes into the functions and lists now is collected apart. That cannot be more than before, since the program
+// has been read to the end with what was known before. If it is less, it is only a guess: it holds if reading the
+// program with the guess yields nothing outside of it. Then it has been shown in the same way as the first result,
+// and the next guess is made from it. At most ROUNDS times.
+static void start(Whole *w, u32 n, u32 entry) { // what nobody in the program passes
+  goes_in(w, entry, NULL);
+  for (u32 i = 0; i < n; i++)
+    for (u32 j = 0; w->fs[i] && j < w->fs[i]->ncode; j++)
+      if (w->fs[i]->code[j].op == IR_FNADDR) goes_in(w, w->fs[i]->code[j].a, NULL);
+}
+
+// How `next` compares to what is known: -1 something lies outside, 0 the same, 1 inside and less somewhere.
+static int collect(Whole *w, u32 n, u32 entry, u32 nheld) {
+  for (u32 i = 0; i < n; i++)
+    for (u32 j = 0; w->fs[i] && j < w->fs[i]->nparams + w->fs[i]->nrets; j++) w->know[i].next[j] = NOTHING;
+  for (u32 i = 0; i < nheld; i++) w->held[i].next = w->held[i].zeros ? ZERO : NOTHING;
+  w->closer = true;
+  start(w, n, entry);
+  for (u32 i = 0; i < n; i++)
+    if (w->fs[i] && w->know[i].reached) read_flow(w, i);
+  w->closer = false;
+  int less = 0;
+#define COMPARE(now, next)                          \
+  do {                                              \
+    if (none(next)) next = now; /* never without */ \
+    if (!inside(next, now)) return -1;              \
+    less |= next.lo != now.lo || next.hi != now.hi; \
+  } while (0)
+  for (u32 i = 0; i < n; i++)
+    for (u32 j = 0; w->fs[i] && w->know[i].reached && j < w->fs[i]->nparams + w->fs[i]->nrets; j++)
+      COMPARE(w->know[i].in[j], w->know[i].next[j]);
+  for (u32 i = 0; i < nheld; i++)
+    if (w->held[i].up == i && !w->held[i].spoiled) COMPARE(w->held[i].all, w->held[i].next);
+#undef COMPARE
+  return less;
+}
+
+static void swap_known(Whole *w, u32 n, u32 nheld, Rng *kept, bool save) { // all of it to `kept` or back
+  for (u32 i = 0; i < n; i++)
+    for (u32 j = 0; w->fs[i] && j < w->fs[i]->nparams + w->fs[i]->nrets; j++, kept++)
+      if (save)
+        *kept = w->know[i].in[j];
+      else
+        w->know[i].in[j] = *kept;
+  for (u32 i = 0; i < nheld; i++, kept++)
+    if (save)
+      *kept = w->held[i].all;
+    else
+      w->held[i].all = *kept;
+}
+
+static void look_closer(Whole *w, u32 n, u32 entry, u32 nheld) {
+  enum { ROUNDS = 4 };
+
+  u64 all = nheld;
+  for (u32 i = 0; i < n; i++) all += w->fs[i] ? w->fs[i]->nparams + w->fs[i]->nrets : 0;
+  Rng *shown = NULL; // the last that was shown to hold
+  for (int round = 0; round < ROUNDS; round++) {
+    const int less = collect(w, n, entry, nheld);
+    if (less < 0) break; // this guess does not hold
+    if (!less && !shown) return;
+    if (!shown) shown = malloc((all + 1) * sizeof *shown);
+    swap_known(w, n, nheld, shown, true);
+    if (!less) break;
+    for (u32 i = 0; i < n; i++) // the next guess
+      for (u32 j = 0; w->fs[i] && w->know[i].reached && j < w->fs[i]->nparams + w->fs[i]->nrets; j++)
+        w->know[i].in[j] = w->know[i].next[j];
+    for (u32 i = 0; i < nheld; i++)
+      if (w->held[i].up == i && !w->held[i].spoiled) w->held[i].all = w->held[i].next;
+  }
+  if (shown) swap_known(w, n, nheld, shown, false);
+  free(shown);
+}
+
 void find_safe_all(IrFunc **fs, u32 n, u32 entry) {
   Whole w = {.fs = fs, .know = calloc(n, sizeof *w.know)};
   if (ON(callers)) {
@@ -1716,7 +2160,8 @@ void find_safe_all(IrFunc **fs, u32 n, u32 entry) {
       if (!f) continue;
       Known *q = &w.know[i];
       const u32 k = f->nparams + f->nrets;
-      q->in = malloc((k + 1) * sizeof *q->in), q->out = q->in + f->nparams, q->grown = calloc(k + 1, 1);
+      q->in = malloc(2 * (k + 1ull) * sizeof *q->in), q->out = q->in + f->nparams, q->grown = calloc(k + 1, 1);
+      q->next = q->in + k + 1;
       for (u32 j = 0; j < k; j++) q->in[j] = NOTHING;
       for (u32 j = 0; j < f->ncode; j++)
         if (f->code[j].op == IR_CALL) w.know[f->code[j].a].ncaller++, ncall++;
@@ -1730,15 +2175,26 @@ void find_safe_all(IrFunc **fs, u32 n, u32 entry) {
           w.caller[q->first + q->ncaller++] = i;
         }
     mine.know = w.know;
-    goes_in(&w, entry, NULL);
-    for (u32 i = 0; i < n; i++)
-      for (u32 j = 0; fs[i] && j < fs[i]->ncode; j++)
-        if (fs[i]->code[j].op == IR_FNADDR) goes_in(&w, fs[i]->code[j].a, NULL);
-    while (w.work.n) {
-      u32 fi = w.work.p[--w.work.n];
-      w.know[fi].waits = false;
-      read_flow(&w, fi);
+    u32 nheld = 0;
+    if (ON(holds)) {
+      find_lists(&w, n);
+      mine.held = w.held, mine.nodes = w.node;
+      for (u32 i = 0; i < n; i++) nheld += fs[i] ? fs[i]->nvreg + fs[i]->nrets : 0;
     }
+    start(&w, n, entry);
+    do {
+      while (w.work.n) {
+        u32 fi = w.work.p[--w.work.n];
+        w.know[fi].waits = false;
+        read_flow(&w, fi);
+      }
+      // A list that is read, but into which nothing is ever stored: then its memory came from somewhere out of sight.
+      for (u32 i = 0; i < nheld; i++) {
+        Held *g = &w.held[i];
+        if (g->up == i && g->nreader && !g->spoiled && none(g->all)) g->spoiled = true, readers_again(&w, g);
+      }
+    } while (w.work.n);
+    if (ON(closer)) look_closer(&w, n, entry, nheld);
     for (u32 i = 0; i < n; i++)
       if (fs[i] && !w.know[i].reached) goes_in(&w, i, NULL), comes_out(&w, i, NULL); // never called
   }
@@ -1755,7 +2211,7 @@ void find_safe_all(IrFunc **fs, u32 n, u32 entry) {
     ir_check(f);
 #endif
   }
-  mine.know = NULL;
+  mine.know = NULL, mine.held = NULL, mine.nodes = NULL;
   for (u32 i = 0; i < n; i++) free(w.know[i].in), free(w.know[i].grown);
-  free(w.know), free(w.caller), free(w.work.p);
+  free(w.know), free(w.caller), free(w.work.p), free(w.held), free(w.node), free(w.reader);
 }

@@ -20,6 +20,10 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
   as fast for a Mandelbrot set
 - `build -O`: after a call that changes the numbers of a list but not the list, indexes are not checked a second time
 - Windows: a large list that grows in its place asks the system only for its new pages
+- `build -O` knows what a program stores into a list, and how long a list is after a loop has filled it. An index that
+  comes out of a list, as in `i = parent[i]`, is not checked if every number stored there fits. A union-find has no
+  index check left
+- `build -O` learns from `if i % width > 0` that `i - 1` is a good index, and from `< width - 1` that `i + 1` is one
 
 ## 0.2.0
 

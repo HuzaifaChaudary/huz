@@ -1,0 +1,401 @@
+# Lists of indexes into other lists. build -O knows what a program stores into a list and how long a list is, and leaves
+# out the test of an index if it must fit. Here a number that does not fit gets into a list in many ways, or the other
+# list gets shorter, and the program must stop where the index is used. An argument is the name of a case and a
+# number, as in push=12. Every case has its own lists and its own loop: together they would hide each other.
+const N = 12
+name := args()[0].split("=")[0]
+bad := args()[0].split("=")[1].to_int() or 0
+
+rec Links(next: [u32], data: [int])
+
+fun poke(xs!: [u32], v: int): xs[1] = u32(v)
+fun made(v: int) [u32] = [u32(v), u32(0)]
+fun keep(own xs: [u32], v: int) [u32]
+  xs.push(u32(v))
+  ret xs
+fun set_first[T](xs!: [T], v: T): xs[0] = v
+fun drop(xs!: [int]): xs.pop()
+fun add_but(xs!: [int], i, but: int)
+  if i != but: xs.push(i)
+
+fun store(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  next[3] = u32(bad)
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun push(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  next.push(u32(bad))
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun param(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  poke(next!, bad)
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun each(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  for x! in next: x += u32(bad)
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun swapped(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  other := [u32(bad): 3]
+  swap(next!, other!)
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum + int(other[0])
+fun appended(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  next.append([u32(bad)])
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun inserted(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  next.insert(2, u32(bad))
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun filled(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  next.fill(u32(bad))
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun field(bad: int) int
+  l := Links([u32(i) for i in 0..N], [i * 3 for i in 0..N])
+  l.next[2] = u32(bad)
+  sum := 0
+  for i in 0..l.next.len: sum += l.data[int(l.next[i])]
+  ret sum
+fun rows(bad: int) int
+  data := [i * 3 for i in 0..N]
+  all := [[u32(i) for i in 0..N] for _ in 0..2]
+  all[1][2] = u32(bad)
+  sum := 0
+  for i in 0..all[1].len: sum += data[int(all[1][i])]
+  ret sum
+fun mapped(bad: int) int
+  data := [i * 3 for i in 0..N]
+  m: {str: [u32]} = {}
+  m["a"] = [u32(i) for i in 0..N]
+  m["a"].push(u32(bad))
+  sum := 0
+  if xs := m["a"]
+    for i in 0..xs.len: sum += data[int(xs[i])]
+  ret sum
+fun returned(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  next = made(bad)
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun chosen(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := if bad > 0 then made(bad) else [u32(i) for i in 0..N]
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun popped(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  other := [u32(bad)]
+  next[0] = other.pop() or 0
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun wrapped(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  next[0] = u32%(bad + 4294967296)
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun text(bad: int) int
+  data := [i * 3 for i in 0..200]
+  s := "\x01\x02"
+  s.push(u8(bad))
+  b := s.bytes()
+  sum := 0
+  for i in 0..b.len: sum += data[int(b[i])]
+  ret sum
+fun owned(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  next = keep(next, bad)
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun copied(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  c := copy next
+  c[0] = u32(bad)
+  sum := 0
+  for i in 0..c.len: sum += data[int(c[i])]
+  ret sum + int(next[0])
+fun generic(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  set_first(next!, u32(bad))
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun optional(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  if v! := next.last(): v = u32(bad)
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun negative(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [i32(i) for i in 0..N]
+  next[5] = i32(bad)
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun whole(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [i for i in 0..N]
+  next[5] = bad
+  sum := 0
+  for i in 0..next.len: sum += data[next[i]]
+  ret sum
+fun zeros(bad: int) int
+  data: [int] = []
+  for i in 0..bad: data.push(i)
+  next := [u32(0): N]
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun itself(bad: int) int
+  next := [u32(i) for i in 0..N]
+  next[4] = u32(bad)
+  at := u32(0)
+  for _ in 0..N: at = next[int(next[int(at)])] + 1
+  ret int(at)
+
+# The other list gets shorter.
+fun shrink_pop(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  for _ in 0..bad: data.pop()
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun shrink_truncate(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  data.truncate(bad)
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun shrink_clear(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  if bad > 0: data.clear()
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun shrink_assign(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  if bad > 0: data = [1, 2]
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun shrink_callee(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  if bad > 0: drop(data!)
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+fun shrink_swap(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  small := [1, 2, 3]
+  if bad > 0: swap(data!, small!)
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum + small[0]
+fun shrink_remove(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  if bad > 0: data.remove(0)
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+
+# A list filled in a loop is as long as the loop has rounds, but only if every round adds one element.
+fun count_if(bad: int) int
+  p: [int] = []
+  for i in 0..N
+    if i != bad: p.push(i)
+  ret p[N - 1]
+fun count_break(bad: int) int
+  p: [int] = []
+  for i in 0..N
+    if i == bad: break
+    p.push(i)
+  ret p[N - 1]
+fun count_pop(bad: int) int
+  p: [int] = []
+  for i in 0..N
+    p.push(i)
+    if i == bad: p.pop()
+  ret p[N - 1]
+fun count_two(bad: int) int
+  a: [int] = []
+  b: [int] = []
+  for i in 0..N
+    a.push(i)
+    if i < bad: b.push(i)
+  ret a[N - 1] + b[N - 1]
+fun count_steps(bad: int) int
+  p: [int] = []
+  i := 0
+  while i < N
+    p.push(i)
+    i += bad
+  ret p[N - 1]
+fun count_from(bad: int) int
+  p: [int] = []
+  for i in bad..N: p.push(i)
+  ret p[N - 1]
+fun count_nested(bad: int) int
+  p: [int] = []
+  for i in 0..N
+    for j in 0..2
+      if j == bad: p.push(i)
+  ret p[N - 1]
+fun count_callee(bad: int) int
+  p: [int] = []
+  for i in 0..N: add_but(p!, i, bad)
+  ret p[N - 1]
+fun count_twice(bad: int) int
+  p: [int] = []
+  for i in 0..N
+    p.push(i)
+    if i == bad: p.push(i)
+  q: [int] = []
+  for i in 0..p.len: q.push(p[i])
+  ret q[N + 1]
+
+# What a remainder says about a number.
+fun rem_right(at: int) int
+  data := [i * 3 for i in 0..N]
+  if at < 0 or at >= N: ret -1
+  if at % 4 < 3: ret data[at + 2]
+  ret 0
+fun rem_unfit(at: int) int
+  data := [i * 3 for i in 0..10]
+  if at < 0 or at >= 10: ret -1
+  if at % 4 < 3: ret data[at + 1]
+  ret 0
+fun rem_negative(at: int) int
+  data := [i * 3 for i in 0..N]
+  if at < -5 or at >= N: ret -1
+  if at % 4 != 0: ret data[at - 1]
+  ret 0
+fun rem_equal(at: int) int
+  data := [i * 3 for i in 0..10]
+  if at < 0 or at >= 10: ret -1
+  if at % 5 == 4: ret data[at + 1]
+  ret 0
+fun rem_left(at: int) int
+  data := [i * 3 for i in 0..N]
+  if at < 0 or at >= N: ret -1
+  if at % 4 > 0: ret data[at - 2]
+  ret 0
+fun rem_other(at: int) int
+  data := [i * 3 for i in 0..N]
+  if at < 0 or at >= N: ret -1
+  m := 3 + at / 100
+  if at % m < m - 1: ret data[at + 2]
+  ret 0
+fun rem_not_last(at: int) int
+  data := [i * 3 for i in 0..N]
+  if at < 0 or at >= N: ret -1
+  if at % 4 != 3: ret data[at + 2]
+  ret 0
+
+fun eat(own xs: [u32], data: [int], v: int) int
+  xs[0] = u32(v)
+  ret data[int(xs[1])]
+fun eaten(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  next[1] = u32(bad)
+  ret eat(next, data, 2)
+fun look(xs: [u32], data: [int], at: int) int = data[int(xs[at])]
+fun looked(bad: int) int
+  data := [i * 3 for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  next[2] = u32(bad)
+  ret look(next, data, 2)
+if name == "store": say store(bad)
+if name == "push": say push(bad)
+if name == "param": say param(bad)
+if name == "each": say each(bad)
+if name == "swapped": say swapped(bad)
+if name == "appended": say appended(bad)
+if name == "inserted": say inserted(bad)
+if name == "filled": say filled(bad)
+if name == "field": say field(bad)
+if name == "rows": say rows(bad)
+if name == "mapped": say mapped(bad)
+if name == "returned": say returned(bad)
+if name == "chosen": say chosen(bad)
+if name == "popped": say popped(bad)
+if name == "wrapped": say wrapped(bad)
+if name == "text": say text(bad)
+if name == "owned": say owned(bad)
+if name == "copied": say copied(bad)
+if name == "generic": say generic(bad)
+if name == "optional": say optional(bad)
+if name == "negative": say negative(bad)
+if name == "whole": say whole(bad)
+if name == "zeros": say zeros(bad)
+if name == "itself": say itself(bad)
+if name == "shrink_pop": say shrink_pop(bad)
+if name == "shrink_truncate": say shrink_truncate(bad)
+if name == "shrink_clear": say shrink_clear(bad)
+if name == "shrink_assign": say shrink_assign(bad)
+if name == "shrink_callee": say shrink_callee(bad)
+if name == "shrink_swap": say shrink_swap(bad)
+if name == "shrink_remove": say shrink_remove(bad)
+if name == "count_if": say count_if(bad)
+if name == "count_break": say count_break(bad)
+if name == "count_pop": say count_pop(bad)
+if name == "count_two": say count_two(bad)
+if name == "count_steps": say count_steps(bad)
+if name == "count_from": say count_from(bad)
+if name == "count_nested": say count_nested(bad)
+if name == "count_callee": say count_callee(bad)
+if name == "count_twice": say count_twice(bad)
+if name == "rem_right": say rem_right(bad)
+if name == "rem_unfit": say rem_unfit(bad)
+if name == "rem_negative": say rem_negative(bad)
+if name == "rem_equal": say rem_equal(bad)
+if name == "rem_left": say rem_left(bad)
+if name == "rem_other": say rem_other(bad)
+if name == "rem_not_last": say rem_not_last(bad)
+if name == "eaten": say eaten(bad)
+if name == "looked": say looked(bad)
+say "no mistake found"

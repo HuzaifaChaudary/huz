@@ -7,6 +7,7 @@
                           standard input. A file that another test uses needs none of them.
                           With NAME.cases the program runs once for each line `ARGUMENT: MESSAGE` and
                           must stop with exit code 101 and that message, after printing NAME.out.
+                          NAME.checks holds the number of index tests that build -O leaves in it.
   tests/errors/NAME.huz   a program with a mistake. It says which: # error: LINE: text of the message
   tests/check/NAME.huz    a file of `test` blocks for `huz test`; NAME.err holds the report
 
@@ -68,6 +69,12 @@ def program(o, name, backend, tmp):
         code, out, err = run([o.compiler, "build", "-O", name + ".huz", "-o", exe], folder, timeout=60)
         if code != 0 or err:
             return f"it does not compile (exit code {code})\n    " + err.strip()[:1500].replace("\n", "\n    ")
+        checks = read(base + ".checks")
+        if checks is not None:  # the compiler's own code for it, before LLVM: every index test is a line with BOUND
+            code, out, err = run([o.compiler, "build", "-O", "--emit-ir", name + ".huz", "-o", exe + ".none"], folder, timeout=60)
+            left = len(re.findall(r"^ +BOUND\b", out, re.M))
+            if code != 0 or left != int(checks):
+                return f"build -O leaves {left} index tests in it instead of {int(checks)}" if code == 0 else f"--emit-ir: exit code {code}"
     if cases is None:
         return outcome(base, run(start + args, folder, stdin), want_code, want_err)
     problems = []

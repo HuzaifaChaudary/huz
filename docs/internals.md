@@ -99,6 +99,8 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 |---|---|---|
 | `ranges` | For every integer the compiler works out between which numbers it always lies, and for pairs, which one is always smaller. Checks that can never fail are left out: in `while lo < hi`, the middle of the two is a good index. | `ranges.c` |
 | `callers` | The same across functions: what all callers pass is known inside, and what a function returns is known outside. | `ranges.c` |
+| `holds` | What a list holds is what the program stores into it. In `i = parent[i]` the index comes out of the list itself, but every number that any store of the program puts there fits, so no test is needed. A list counts only while all its memory is reached by plain stores and loads of whole elements; after anything else, such as a copy by the runtime or an address into it, nothing is assumed. | `ranges.c` |
+| `closer` | While the program is read, a range that keeps growing is set to a round limit. When nothing grows any more, everything is read once more with what is known, and a smaller result is kept if a further reading confirms it. | `ranges.c` |
 | `once` | A loop that counts makes its index checks once, before the first round. If something would go wrong, a second copy of the loop runs that checks each round, so the program stops at the same place, with the same output before it. | `lower.c` |
 | `sums` | The same for totals and for products with the loop variable: one test in front shows that they cannot overflow. | `lower.c` |
 

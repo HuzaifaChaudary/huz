@@ -1,0 +1,181 @@
+# What a program stores into a list is what comes out of it. So an index that is loaded from a list needs no test if
+# everything stored there fits (rules `holds` and `closer` of build -O), and a list that a loop fills is as long as the
+# loop has rounds. holds.checks says how many index tests build -O leaves in this file: the one at the end, which is
+# needed. Without these two rules it leaves 18.
+const N = 1000
+const W = 40
+const H = 25
+
+fun lcg(x: u64) u64 = x *% 6364136223846793005 +% 1442695040888963407
+
+# Things that are joined two at a time: how many groups are left?
+fun root(parent!: [u32], start: u32) u32
+  i := start
+  while parent[int(i)] != i
+    parent[int(i)] = parent[int(parent[int(i)])]
+    i = parent[int(i)]
+  ret i
+
+fun groups() int
+  parent := [u32(i) for i in 0..N]
+  size: [u32] = [1: N]
+  left := N
+  x: u64 = 7
+  for _ in 0..N / 2
+    x = lcg(x)
+    a := root(parent!, u32((x >> 32) % u64(N)))
+    x = lcg(x)
+    b := root(parent!, u32((x >> 32) % u64(N)))
+    if a == b: continue
+    if size[int(a)] < size[int(b)]: a, b = b, a
+    parent[int(b)] = a
+    size[int(a)] +%= size[int(b)]
+    left -= 1
+  ret left
+
+# Every element names the next one.
+fun ring() int
+  next := [u16((i + 7) % N) for i in 0..N]
+  at := 0
+  sum := 0
+  for _ in 0..3 * N
+    at = int(next[at])
+    sum += at
+  ret sum
+
+# A shuffled order and its cycles. Swapping elements does not change what the list holds.
+fun cycles() int
+  perm := [i for i in 0..N]
+  x: u64 = 99
+  for i in 1..N
+    x = lcg(x)
+    perm.swap(i, int((x >> 33) % u64(i + 1)))
+  seen := [false: N]
+  count := 0
+  for i in 0..N
+    if seen[i]: continue
+    count += 1
+    at := i
+    while not seen[at]
+      seen[at] = true
+      at = perm[at]
+  ret count
+
+# Keys count themselves.
+fun counted() int
+  x: u64 = 5
+  keys: [u8] = []
+  for _ in 0..N
+    x = lcg(x)
+    keys.push(u8((x >> 40) % 50))
+  counts := [0: 50]
+  for k in keys: counts[int(k)] += 1
+  sum := 0
+  for i, c in counts: sum += i * c * c
+  ret sum
+
+# A graph with two ways out of every place: how many places can be reached from the first?
+fun reach() int
+  to: [u32] = []
+  x: u64 = 3
+  for _ in 0..2 * N
+    x = lcg(x)
+    to.push(u32((x >> 32) % u64(N)))
+  seen := [false: N]
+  queue: [u32] = [0]
+  seen[0] = true
+  head := 0
+  while head < queue.len
+    v := int(queue[head])
+    head += 1
+    for e in 0..2
+      w := to[2 * v + e]
+      if not seen[int(w)]
+        seen[int(w)] = true
+        queue.push(w)
+  ret queue.len
+
+# A grid in one list. The remainder says whether there is a neighbour to the left and to the right.
+fun flood() int
+  wall := [false: W * H]
+  x: u64 = 11
+  for i in 0..W * H
+    x = lcg(x)
+    wall[i] = (x >> 40) % 3 == 0
+  wall[0] = false
+  seen := [false: W * H]
+  stack := [0]
+  seen[0] = true
+  count := 0
+  while at := stack.pop()
+    count += 1
+    if at % W > 0 and not wall[at - 1] and not seen[at - 1]
+      seen[at - 1] = true
+      stack.push(at - 1)
+    if at % W < W - 1 and not wall[at + 1] and not seen[at + 1]
+      seen[at + 1] = true
+      stack.push(at + 1)
+    if at >= W and not wall[at - W] and not seen[at - W]
+      seen[at - W] = true
+      stack.push(at - W)
+    if at < W * H - W and not wall[at + W] and not seen[at + W]
+      seen[at + W] = true
+      stack.push(at + W)
+  ret count
+
+# Sorted and turned around, a list holds what it held.
+fun sorted() int
+  x: u64 = 17
+  order: [int] = []
+  for _ in 0..N
+    x = lcg(x)
+    order.push(int((x >> 32) % u64(N)))
+  order.sort()
+  order.reverse()
+  weight := [i % 7 for i in 0..N]
+  sum := 0
+  for i in 0..N: sum += weight[order[i]] * (i % 3)
+  ret sum
+
+# A list of zeros, and one that a function fills.
+fun fill(xs!: [i32], n: int)
+  for i in 0..n: xs.push(i32(n - 1 - i))
+
+fun filled() int
+  zeros := [u32(0): N]
+  data := [i * i for i in 0..N]
+  back: [i32] = []
+  fill(back!, N)
+  sum := 0
+  for z in zeros: sum += data[int(z)]
+  for v in back: sum += data[int(v)] % 10
+  ret sum
+
+# Both lists are one element shorter: still no test.
+fun short() int
+  data := [i for i in 0..N - 1]
+  next := [u32(i) for i in 0..N - 1]
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  data.pop()
+  ret sum + (data.last() or 0)
+
+# This test is needed: a number that the compiler cannot know gets into the list.
+fun outside() int
+  data := [i for i in 0..N]
+  next := [u32(i) for i in 0..N]
+  next[5] = u32(args().len)
+  sum := 0
+  for i in 0..next.len: sum += data[int(next[i])]
+  ret sum
+
+say groups()
+say ring()
+say cycles()
+say counted()
+say reach()
+say flood()
+say sorted()
+say filled()
+say short()
+say outside()

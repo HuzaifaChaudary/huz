@@ -15,6 +15,8 @@ extern uint8_t g_build_id[16];
   X(choose)  /* small ifs become choices without a jump, see choose.h (needs ranges) */            \
   X(sums)    /* sums and products of a loop variable are tested once, in front of the loop */      \
   X(callers) /* what all callers of a function pass is known in it, and what it returns in them */ \
+  X(holds)   /* what a list holds is what the program stores into it (needs callers) */            \
+  X(closer)  /* a range that was set to a round limit is worked out again (needs callers) */       \
   X(words)   /* loops that copy up to 64 bytes become 8-byte moves */                              \
   X(twice)   /* a search in a map is not repeated if nothing has changed since */                  \
   X(parts)   /* for x in text.split(c) and text.lines() finds the parts on the way */              \

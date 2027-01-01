@@ -8,6 +8,7 @@ import os, subprocess, sys
 folder, seed, case, kind = sys.argv[1], sys.argv[2], int(sys.argv[3]), (sys.argv + ["nests"])[4]
 env = {**os.environ, "HUZ_CACHE": "", "HUZ_JOBS": "1", "HUZ_LLVM_NESTS": "1", "HUZ_TEST_" + kind.upper(): f"{seed} {case + 1} {case}"}
 one = os.path.join(folder, "shrink")
+LIBS = [] if sys.platform == "darwin" else ["-lm", "-lpthread"]
 
 
 def show(cut):
@@ -22,7 +23,7 @@ def fails(cut):
     if subprocess.run([f"{folder}/ops_gen", one], env=e, capture_output=True).returncode:
         return False
     objects = [os.path.join(folder, f) for f in os.listdir(folder) if f.startswith("shrink.") and f.endswith(".o")]
-    subprocess.run(["clang", *objects, f"{folder}/{os.environ.get('HARNESS', 'ops_harness.o')}", f"{folder}/ir.o", "-o", one + ".run"], check=True)
+    subprocess.run(["clang", *objects, f"{folder}/{os.environ.get('HARNESS', 'ops_harness.o')}", f"{folder}/ir.o", "-o", one + ".run", *LIBS], check=True)
     try:
         return subprocess.run([one + ".run", *(["10", "7"] if kind in ("nests", "jams") else ["100"])], env=e, capture_output=True, timeout=20).returncode == 1
     except subprocess.TimeoutExpired:
