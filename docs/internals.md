@@ -156,7 +156,9 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
   at once and then usually looks at one entry. Compiled code is made for each type of key.
 - **Every type gets its own code** for copying, comparing, hashing and freeing.
 - **Borrowing instead of copying** is the rule, and copies are visible: `copy x`.
-- **Aliasing is known.** Two owners never share memory, and LLVM is told.
+- **Aliasing is known.** Two owners never share memory, and LLVM is told: for one call of a function, and only for
+  lists that keep their names in it. Lists that swap, go round, or pass through a call that may change them count
+  as one.
 - **Output is collected** and written in large pieces.
 
 ## What the speed costs
@@ -244,6 +246,11 @@ A wrong rule gives wrong results, so most of the tests are about that:
   condition was not needed, and it is gone.
   What `lines` tells LLVM had 4. The tests found the one that says the opposite. The other three say it for loops
   where it is not known to be true, and LLVM makes no use of it there that an output would show.
+  Which lists lie apart is said in two layers: each place that moves a list to another name says that both names
+  are one list, and a net under them joins whatever a move connects in the finished function. Six such places
+  were taken out one at a time: with the net the test `moved` still passes, and without the net it fails for each
+  of the six. It also fails without the claim for a call that gives nothing back, and without the declaration that
+  a claim holds for one call of its function.
   The step of `ends` that does again what follows a call had 7: the tests found 5. One of the other two showed that
   a condition was not needed, and it is gone. The last one copies more kinds of instructions than the step was
   measured with, which gives the same results.

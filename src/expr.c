@@ -1493,8 +1493,10 @@ static Val tuple_expr(Lower *L, Node *n, Type *want) {
     at[k] = x;
     ty[k] = v[k].ty;
     if (!v[k].ty->pod && !v[k].own && v[k].cat != C_STR) {
+      Val src = v[k];
       u32 *r = consume(L, &v[k], x);
       v[k] = own_var_regs(L, &v[k], r);
+      alias_escape(L, &src, &v[k]); // the new registers lead to the same list
       v[k].var = false;
       add_tmp(L, &v[k]);
     }
@@ -2663,10 +2665,10 @@ static Val call_fun(Lower *L, Node *n, Decl *d, Node *recv, Type *want) {
   if (d->inl) L->code.p[L->code.n - 1].x = CALL_INLINE;
   for (u32 i = 0; i < d->nparams; i++)
     if (d->params[i].mode == M_MUT && v[i].cat != C_REG) store(L, &v[i], back[i]);
-  if (ret->kind == TY_VOID) return (Val){.ty = ty_void, .cat = C_VOID, .root = -1};
-  Val o = vreg_val(ret, rr);
-  Val *prev = ret->pod ? NULL : &o;
-  for (u32 i = 0; i < d->nparams; i++) // buffers may have changed hands inside the call
+  bool none = ret->kind == TY_VOID;
+  Val o = none ? (Val){.ty = ty_void, .cat = C_VOID, .root = -1} : vreg_val(ret, rr);
+  Val *prev = none || ret->pod ? NULL : &o;
+  for (u32 i = 0; i < d->nparams; i++) // buffers may have changed hands inside the call, whatever it gives back
     if (d->params[i].mode != M_READ && !pty[i]->pod) {
       if (prev) {
         alias_escape(L, &v[i], prev);
@@ -2674,6 +2676,7 @@ static Val call_fun(Lower *L, Node *n, Decl *d, Node *recv, Type *want) {
       }
       prev = &v[i];
     }
+  if (none) return o;
   add_tmp(L, &o);
   return o;
 }
@@ -2711,8 +2714,10 @@ static Val construct(Lower *L, Node *n, Decl *d, Type *want) { // record or vari
       }
     if (v[i].ty && v[i].cat == C_MEM && v[i].ty->pod) v[i] = snapshot(L, v[i]);
     if (v[i].ty && !v[i].ty->pod && !v[i].own && v[i].cat != C_STR) { // take it now, before later fields run
+      Val src = v[i];
       u32 *r = consume(L, &v[i], x);
       v[i] = own_var_regs(L, &v[i], r);
+      alias_escape(L, &src, &v[i]); // the new registers lead to the same list
       v[i].var = false;
       add_tmp(L, &v[i]);
     }

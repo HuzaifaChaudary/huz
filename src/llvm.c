@@ -347,6 +347,7 @@ typedef struct { // a search on vectors: the type of the elements, the compariso
 typedef struct {
   bool ovf[6][4], bitop[3][4], fun1[5][2], fuse[2][2], sat[2][4][2], mem[3], prefetch, rt[RT_COUNT];
   bool assume;
+  bool scopes; // llvm.experimental.noalias.scope.decl
   uint8_t lanes_any, lanes_ovf[6][4], lanes_fun1[5][2], lanes_fuse[2][2]; // the same on vectors: see LANE_BIT
   uint16_t reduce[8], stop[2];                                                 // see vl_shape()
   ScanKind scans[24];                                                          // see put_long_scan()
@@ -2262,6 +2263,15 @@ static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, u
     e->used.assume = true;
   }
 
+  // What the alias classes say holds for one call of this function. LLVM has to know that: when it copies the
+  // function into a loop of its caller and unrolls that loop, two rounds may have passed the same lists the other
+  // way round. With the scopes declared here it makes new ones for each copy.
+  for (uint32_t c = 1; c < 256; c++) {
+    if (!e->cls[c]) continue;
+    room(&e->t, 96);
+    P("  call void @llvm.experimental.noalias.scope.decl(metadata !", e->cls[c], ")\n");
+    e->used.scopes = true;
+  }
   put_nest_slots(e);
   put_vector_slots(e);
   e->open = true;
@@ -2332,6 +2342,7 @@ static void put_declarations(Em *e) {
   if (u->fence[0]) P("declare double @llvm.arithmetic.fence.f64(double)\n");
   if (u->fence[1]) P("declare float @llvm.arithmetic.fence.f32(float)\n");
   if (u->assume) P("declare void @llvm.assume(i1)\n");
+  if (u->scopes) P("declare void @llvm.experimental.noalias.scope.decl(metadata)\n");
   for (uint32_t n = 8; n <= 16; n += 4)
     if (u->lanes_any >> (n - 8) / 4 & 1) P("declare i64 @llvm.vector.reduce.or.v", n, "i64(<", n, " x i64>)\n");
   for (int k = 0; k < 8 * 16; k++) {

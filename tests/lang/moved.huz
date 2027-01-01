@@ -1,0 +1,187 @@
+# A list that goes from one name to another is still the same memory. Each function here has two or three lists,
+# writes one under one name and reads it under another, and between the two the names change in a different way.
+# build -O tells LLVM which lists of a function lie apart: tests/run.py counts them (moved.apart), and runs a
+# build in which a wrong claim shows as a wrong result.
+rec Pair(first: [int], second: [int])
+
+fun sum(a: [int]) int
+  total := 0
+  for x in a: total = total *% 31 +% x
+  ret total
+
+# a, b = b, a
+fun swapped(n: int) int
+  cur := [0: n + 2]
+  next := [0: n + 2]
+  cur[(n + 2) / 2] = 1
+  for _ in 0..6
+    for i in 1..cur.len - 1: next[i] = cur[i - 1] ^ cur[i + 1]
+    cur, next = next, cur
+  ret sum(cur) *% 7 +% sum(next)
+
+# three lists go round
+fun rotated(n: int) int
+  a := [0: n + 2]
+  b := [0: n + 2]
+  c := [0: n + 2]
+  a[(n + 2) / 2] = 1
+  for _ in 0..7
+    for i in 1..a.len - 1: b[i] = a[i - 1] ^ a[i + 1] ^ c[i]
+    a, b, c = b, c, a
+  ret sum(a) *% 7 +% sum(b) *% 3 +% sum(c)
+
+# new names for both, and back
+fun renamed(n: int) int
+  cur := [0: n + 2]
+  next := [0: n + 2]
+  cur[(n + 2) / 2] = 1
+  for _ in 0..6
+    for i in 1..cur.len - 1: next[i] = cur[i - 1] ^ cur[i + 1]
+    x, y := next, cur
+    cur = x
+    next = y
+  ret sum(cur) *% 7 +% sum(next)
+
+# into a tuple, and out of it into the old names
+fun tupled(n: int) int
+  cur := [0: n + 2]
+  next := [0: n + 2]
+  cur[(n + 2) / 2] = 1
+  for _ in 0..6
+    for i in 1..cur.len - 1: next[i] = cur[i - 1] ^ cur[i + 1]
+    both := (next, cur)
+    cur, next = both
+  ret sum(cur) *% 7 +% sum(next)
+
+# into a tuple, and out of it into new names
+fun untupled(n: int) int
+  cur := [0: n + 2]
+  next := [0: n + 2]
+  cur[(n + 2) / 2] = 1
+  for _ in 0..6
+    for i in 1..cur.len - 1: next[i] = cur[i - 1] ^ cur[i + 1]
+    both := (next, cur)
+    x, y := both
+    cur = x
+    next = y
+  ret sum(cur) *% 7 +% sum(next)
+
+# into a record: its two fields are two lists still, and each is the list that it was
+fun packed(n: int) int
+  cur := [0: n + 2]
+  next := [0: n + 2]
+  cur[(n + 2) / 2] = 1
+  for i in 1..cur.len - 1: next[i] = cur[i - 1] ^ cur[i + 1]
+  p := Pair(next, cur)
+  for i in 1..p.first.len - 1: p.second[i] = p.first[i - 1] ^ p.first[i + 1]
+  for _ in 0..5
+    for i in 1..p.first.len - 1: p.second[i] = p.first[i - 1] ^ p.first[i + 1]
+    swap(p.first!, p.second!)
+  ret sum(p.first) *% 7 +% sum(p.second)
+
+# through a third name
+fun third(n: int) int
+  cur := [0: n + 2]
+  next := [0: n + 2]
+  cur[(n + 2) / 2] = 1
+  for _ in 0..6
+    for i in 1..cur.len - 1: next[i] = cur[i - 1] ^ cur[i + 1]
+    t := cur
+    cur = next
+    next = t
+  ret sum(cur) *% 7 +% sum(next)
+
+# with swap
+fun exchanged(n: int) int
+  cur := [0: n + 2]
+  next := [0: n + 2]
+  cur[(n + 2) / 2] = 1
+  for _ in 0..6
+    for i in 1..cur.len - 1: next[i] = cur[i - 1] ^ cur[i + 1]
+    swap(cur!, next!)
+  ret sum(cur) *% 7 +% sum(next)
+
+# inside a function that gives nothing back
+fun exchange(a!: [int], b!: [int]): a, b = b, a
+
+fun given(n: int) int
+  cur := [0: n + 2]
+  next := [0: n + 2]
+  cur[(n + 2) / 2] = 1
+  for _ in 0..6
+    for i in 1..cur.len - 1: next[i] = cur[i - 1] ^ cur[i + 1]
+    exchange(cur!, next!)
+  ret sum(cur) *% 7 +% sum(next)
+
+# inside a function that gives both back
+fun both(own a: [int], own b: [int]) ([int], [int]) = (b, a)
+
+fun handed(n: int) int
+  cur := [0: n + 2]
+  next := [0: n + 2]
+  cur[(n + 2) / 2] = 1
+  for _ in 0..6
+    for i in 1..cur.len - 1: next[i] = cur[i - 1] ^ cur[i + 1]
+    cur, next = both(cur, next)
+  ret sum(cur) *% 7 +% sum(next)
+
+# The loop is in a function of its own, where the two lists do lie apart: for one call. LLVM copies it into the
+# loop of its caller, and there the next round passes them the other way round.
+fun step(cur: [int], next!: [int])
+  for i in 1..cur.len - 1: next[i] = cur[i - 1] ^ cur[i + 1]
+
+fun stepped(n: int) int
+  cur := [0: n + 2]
+  next := [0: n + 2]
+  cur[(n + 2) / 2] = 1
+  for _ in 0..6
+    step(cur, next!)
+    cur, next = next, cur
+  ret sum(cur) *% 7 +% sum(next)
+
+# a function that calls itself with its two lists the other way round
+fun turn(a!: [int], b!: [int], k: int)
+  if k == 0: ret
+  for i in 1..a.len - 1: b[i] = a[i - 1] ^ a[i + 1]
+  turn(b!, a!, k - 1)
+
+fun turned(n: int) int
+  cur := [0: n + 2]
+  next := [0: n + 2]
+  cur[(n + 2) / 2] = 1
+  turn(cur!, next!, 6)
+  if true: cur, next = next, cur
+  ret sum(cur) *% 7 +% sum(next)
+
+# a row leaves a list of rows and goes back into it
+fun popped(n: int) int
+  rows := [[0: n + 2] for _ in 0..2]
+  rows[0][(n + 2) / 2] = 1
+  for _ in 0..3
+    for i in 1..n + 1: rows[1][i] = rows[0][i - 1] ^ rows[0][i + 1]
+    last := rows.pop() or [0: n + 2]
+    for i in 1..n + 1: rows[0][i] = last[i - 1] ^ last[i + 1]
+    rows.push(last)
+  ret sum(rows[0]) *% 7 +% sum(rows[1])
+
+# a row changes places with a list that has a name of its own
+fun across(n: int) int
+  rows := [[0: n + 2] for _ in 0..2]
+  next := [0: n + 2]
+  rows[0][(n + 2) / 2] = 1
+  for _ in 0..6
+    for i in 1..n + 1: next[i] = rows[0][i - 1] ^ rows[0][i + 1]
+    swap(rows[0]!, next!)
+  ret sum(rows[0]) *% 7 +% sum(next)
+
+# Two lists that keep their names: these do lie apart.
+fun apart(n: int) int
+  cur := [0: n + 2]
+  next := [0: n + 2]
+  cur[(n + 2) / 2] = 1
+  for i in 1..cur.len - 1: next[i] = cur[i - 1] ^ cur[i + 1]
+  ret sum(cur) *% 7 +% sum(next)
+
+for n in [0, 1, 2, 3, 5, 7, 9, 10, 16, 33, 100, 300]
+  say "{n}: {swapped(n)} {rotated(n)} {renamed(n)} {tupled(n)} {untupled(n)} {packed(n)} {third(n)}"
+  say "  {exchanged(n)} {given(n)} {handed(n)} {stepped(n)} {turned(n)} {popped(n)} {across(n)} {apart(n)}"

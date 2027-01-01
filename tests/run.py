@@ -17,6 +17,10 @@
                           NAME.tables holds the number of loops of which build -O makes 16 or 32 rounds at
                           once around a look into a table: first for ARM processors, then for those of Intel
                           and AMD that have AVX2, which take smaller tables.
+                          NAME.apart holds the number of lists of which build -O tells LLVM that they lie
+                          apart from the other lists of their function. Each must be declared for one call of
+                          that function. The program is also built and run with HUZ_LLVM_LINES=0: then a
+                          wrong claim about two lists shows in what it prints.
   tests/errors/NAME.huz   a program with a mistake. It says which: # error: LINE: text of the message
   tests/check/NAME.huz    a file of `test` blocks for `huz test`; NAME.err holds the report
 
@@ -127,6 +131,23 @@ def program(o, name, backend, tmp):
             want = int(want.split()[platform.machine() not in ("arm64", "aarch64")])
             if code != 0 or loops != want:
                 return f"build -O makes many rounds at once of {loops} loops with tables instead of {want}" if code == 0 else f"--emit-ll: exit code {code}"
+        want = read(base + ".apart")
+        if want is not None:  # the claims are the front end's: counted without the rules of llvm.c, so on every processor the same
+            ll, lined = exe + ".apart.ll", os.path.join(tmp, backend + "-" + name + "-lined" + o.ending)
+            code, out, err = run([o.compiler, "build", "-O", "--emit-ll", ll, name + ".huz", "-o", exe + ".apart"], folder, timeout=60, env={"HUZ_NO": "all"})
+            parts = "".join(read(os.path.join(tmp, f)) for f in sorted(os.listdir(tmp)) if f == os.path.basename(ll) or f.startswith(os.path.basename(ll) + "."))
+            scopes = len(re.findall(r"^!\d+ = distinct !\{!\d+, !12\}$", parts, re.M))
+            said = len(re.findall(r"^  call void @llvm\.experimental\.noalias\.scope\.decl\(metadata !\d+\)$", parts, re.M))
+            if code != 0:
+                return f"--emit-ll: exit code {code}"
+            if scopes != int(want):
+                return f"build -O holds {scopes} lists apart from the other lists of their function instead of {int(want)}"
+            if said != scopes:
+                return f"build -O holds {scopes} lists apart, but declares only {said} of them for one call of their function"
+            code, out, err = run([o.compiler, "build", "-O", name + ".huz", "-o", lined], folder, timeout=60, env={"HUZ_LLVM_LINES": "0"})
+            if code != 0 or err:
+                return f"with HUZ_LLVM_LINES=0 it does not compile (exit code {code})\n    " + err.strip()[:1500].replace("\n", "\n    ")
+            starts.append(("with HUZ_LLVM_LINES=0: ", [lined]))
     problems = []
     for what, start in starts:
         if cases is None:

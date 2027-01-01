@@ -52,6 +52,10 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
   `u32` read eight bytes of the list, so `if xs.len > int(xs[k])` could go the wrong way
 - Fixed, Intel and AMD processors without `-O`: a division whose numbers do not change in a loop was computed in front
   of the loop. If the loop made no round, the program could stop there with a division by zero
+- Fixed, `build -O`: LLVM was told that two lists lie apart after they had changed names, as in `a, b = b, a`, in a
+  function that changes both and gives nothing back, or in a function that LLVM copies into a loop which passes them
+  the other way round each time. A loop could then read an element before it was written. No program is known that
+  went wrong with the settings huz ships; a setting of the tests showed it
 
 ## 0.2.0
 

@@ -485,6 +485,38 @@ static u8 class_of(Lower *L, Val *v, u32 c, bool deep) {
 
 u8 alias_class(Lower *L, Val *v, bool deep) { return class_of(L, v, 0, deep); }
 
+static u32 moved_from(u32 *up, u32 r) {
+  while (up[r] != r) r = up[r] = up[up[r]];
+  return r;
+}
+
+// A buffer that one register takes from another is the same buffer under both names, so their classes are one.
+// The code that moves a list says so itself (alias_escape). This is the net under it: it reads the finished
+// function, and whatever a plain move, a choice between two or a step into a buffer connects ends in one class.
+static void join_moved(Lower *L) {
+  u32 n = L->vty.n;
+  u32 *up = malloc((n + 1) * sizeof *up);
+  u8 *first = calloc(n + 1, 2);
+  for (u32 r = 0; r <= n; r++) up[r] = r;
+  for (u32 k = 0; k < L->code.n; k++) {
+    const Ins *q = &L->code.p[k];
+    u32 from[2], nfrom = 0;
+    if (q->op == IR_MOV && q->ty == T_PTR) from[nfrom++] = q->a;
+    if (q->op == IR_LEA) from[nfrom++] = q->a;
+    if (q->op == IR_SEL && q->ty == T_PTR) from[nfrom++] = q->b, from[nfrom++] = q->c;
+    for (u32 j = 0; j < nfrom; j++)
+      if (q->dst <= n && from[j] <= n) up[moved_from(up, q->dst)] = moved_from(up, from[j]);
+  }
+  for (u32 k = 0; k < L->nacs; k++) {
+    u32 r = L->acs[k].key >> 1;
+    if (r > n) continue;
+    u8 *seen = &first[moved_from(up, r) * 2 + (L->acs[k].key & 1)];
+    if (*seen) alias_merge(L, *seen, (u8)L->acs[k].id);
+    *seen = (u8)L->acs[k].id;
+  }
+  free(up), free(first);
+}
+
 void alias_escape(Lower *L, Val *a, Val *b) {
   if (!a || !b || !a->ty || !b->ty || a->ty->pod || b->ty->pod || a->cat == C_STR) return;
   if (a->cat == C_REG && b->cat == C_REG && a->ty == b->ty) { // the same shape: buffer by buffer
@@ -984,8 +1016,10 @@ static void tuple_let(Lower *L, Node *n) { // a, b := ...
       if (v[k].ty->pod)
         v[k] = snapshot(L, v[k]);
       else if (!v[k].own && v[k].cat != C_STR) {
+        Val src = v[k];
         u32 *r = consume(L, &v[k], x);
         v[k] = own_var_regs(L, &v[k], r);
+        alias_escape(L, &src, &v[k]); // the new registers lead to the same list
         add_tmp(L, &v[k]);
       }
     }
@@ -998,8 +1032,10 @@ static void tuple_let(Lower *L, Node *n) { // a, b := ...
       err(L, n->a, "%u names need %u values, but this is %s", n->n, n->n, ty_name(t.ty));
     if (!t.ty->pod && !t.own && !whole_var(L, &t))
       err(L, n->a, "copy the tuple first: it stays where it is, and %s has one owner", ty_name(t.ty));
+    Val src = t;
     u32 *r = consume(L, &t, n->a);
     Val whole = own_var_regs(L, &t, r);
+    alias_escape(L, &src, &whole); // the new registers lead to the same lists
     for (; k < n->n; k++) {
       v[k] = load_comp_range(L, &whole, t.ty->fields[k].comp, 0, t.ty->fields[k].ty);
       v[k].var = false;
@@ -1053,8 +1089,10 @@ static void tuple_set(Lower *L, Node *n) { // a, b = b, a
       err(L, n->b, "%u targets need %u values, but this is %s", k, k, ty_name(t.ty));
     if (!t.ty->pod && !t.own && !whole_var(L, &t))
       err(L, n->b, "copy the tuple first: it stays where it is, and %s has one owner", ty_name(t.ty));
+    Val src = t;
     u32 *r = consume(L, &t, n->b);
     Val whole = own_var_regs(L, &t, r);
+    alias_escape(L, &src, &whole); // the new registers lead to the same lists
     for (u32 i = 0; i < k; i++) {
       v[i] = load_comp_range(L, &whole, t.ty->fields[i].comp, 0, t.ty->fields[i].ty);
       v[i].var = false;
@@ -1074,8 +1112,10 @@ static void tuple_set(Lower *L, Node *n) { // a, b = b, a
       if (v[i].own || v[i].cat == C_STR) continue;
       if (x->k != N_ID)
         err(L, x, "a %s moves only from a whole variable; use swap(a!, b!) for elements", ty_name(v[i].ty));
+      Val src = v[i];
       u32 *r = consume(L, &v[i], x);
       v[i] = own_var_regs(L, &v[i], r);
+      alias_escape(L, &src, &v[i]); // the new registers lead to the same list: what `a` was is `b` from here on
       add_tmp(L, &v[i]);
     }
   }
@@ -3188,6 +3228,7 @@ IrFunc *lower_fn(Lower *L, u32 i, bool keep) {
     if (L->vars.p[k].name) L->local_of[L->vars.p[k].name->id] = L->vars.p[k].shadow;
   if (L->sized) known_sizes(L);
   if (L->nacs) { // rewrite alias classes to their merged number
+    join_moved(L);
     u8 map[256];
     for (u32 k = 0; k <= L->nacs; k++) map[k] = ac_find(L, (u8)k);
     for (u32 k = 0; k < L->code.n; k++) {
