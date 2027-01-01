@@ -81,6 +81,7 @@ test: all debug
 	python3 tests/examples.py --compiler $(B)/huz & d=$$!; \
 	wait $$a && wait $$b && wait $$c && wait $$d
 	python3 tests/backend/run.py --build $(B)
+	python3 tests/extern/run.py --compiler $(B)/huz --seed 2
 	python3 tests/math/tables.py --check
 	python3 tests/math/accuracy.py --compiler $(B)/huz --count 10000
 	python3 tests/math/many.py --compiler $(B)/huz --count 1000000
@@ -93,6 +94,7 @@ debug:
 fuzz:
 	$(MAKE) B=build/ir CHECK=ir
 	python3 tests/random/run.py --compiler build/ir/huz --seed $(SEED) --count $(COUNT) -j 2
+	python3 tests/extern/run.py --compiler build/ir/huz --seed $(SEED) --functions $(COUNT)
 
 bench: all
 	python3 benchmarks/run.py

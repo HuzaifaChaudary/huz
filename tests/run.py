@@ -348,6 +348,16 @@ def other_lib(o, tmp):
         return f"another project's lib/mine.huz may call the runtime: exit code {code}, {err.strip()[:300]}"
 
 
+def calls_of_c(o, backend):
+    """Random functions in C, called from C and from huz. There are more of them in `make test` and `make fuzz`."""
+    if not shutil.which("clang"):
+        return None
+    modes = "-O" if backend == "llvm" else "run,build"
+    code, out, err = run([sys.executable, os.path.join(HERE, "extern", "run.py"), "--compiler", o.compiler, f"--modes={modes}", "--functions", "80"], HERE, timeout=120)
+    if code != 0:
+        return f"tests/extern/run.py --modes={modes} --functions 80: exit code {code}\n{(out + err)[:1500]}"
+
+
 def names_in(folder):
     path = os.path.join(HERE, folder)
     names = [f[:-4] for f in sorted(os.listdir(path)) if f.endswith(".huz")] if os.path.isdir(path) else []
@@ -385,6 +395,7 @@ def main():
         jobs += [(f"lang/{n} ({b})", program, (o, n, b, tmp)) for b in backends]
     if not o.memory:
         jobs += [(f"rebuild ({b})", rebuilds, (o, b, tmp)) for b in backends]
+        jobs += [(f"calls of C ({b})", calls_of_c, (o, b)) for b in backends]
         jobs += [(f"errors/{n}", mistake, (o, n)) for n in names_in("errors")]
         if "native" in backends:
             jobs += [(f"check/{n}", unit, (o, n)) for n in names_in("check")]

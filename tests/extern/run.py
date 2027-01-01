@@ -7,7 +7,7 @@ it need not keep with something else, and gives back a part of that number. Both
 `huz run`, `huz build` and `huz build -O`. Then: what a program says that needs a library or a function that is not there.
 
   --compiler PATH     the compiler, default build/huz
-  --cc COMMAND        the compiler for C, default clang
+  --cc COMMAND        the compiler for C, default clang (for Windows: for programs as MinGW makes them)
   --functions N       default 400
   --seed N            default 1
   --modes LIST        of run, build, -O; default all three
@@ -20,6 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 WINDOWS = os.name == "nt"
 LIBRARY = "cases.dll" if WINDOWS else "libcases.dylib" if sys.platform == "darwin" else "libcases.so"
 EXE = ".exe" if WINDOWS else ""
+CLANG = "clang -target x86_64-w64-windows-gnu" if WINDOWS else "clang"
 ROUNDS = 4
 
 # huz's name, the name in C, its bits; 0 for floats and pointers
@@ -253,7 +254,7 @@ def missing(o, folder, mode):
         ('extern "c" fun no_such_function() i32\nsay 1\nif false: say no_such_function()\n', None),
     ]
     bad = 0
-    for i, (text, err) in enumerate(cases):
+    for i, (text, err) in enumerate(cases if mode == "run" else cases[2:3]):  # all use the same function of the runtime
         save(folder, f"missing{i}.huz", text)
         got = start(o, folder, f"missing{i}.huz", mode, f"missing{i}")
         want = (1, "", err) if err else (0, "1\n", "")
@@ -266,7 +267,7 @@ def missing(o, folder, mode):
 def main():
     ap = argparse.ArgumentParser(usage=__doc__)
     ap.add_argument("--compiler", default=os.path.join(ROOT, "build", "huz"))
-    ap.add_argument("--cc", default="clang")
+    ap.add_argument("--cc", default=CLANG)
     ap.add_argument("--functions", type=int, default=400)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--modes", default="run,build,-O")
