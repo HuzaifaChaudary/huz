@@ -16,7 +16,7 @@ print("RESULT", cpu, "|", ver, flush=True)
 text = (here / os.environ.get("SORT", "picks_sort.huz")).read_text()
 src = tmp / "a.huz"
 src.write_text(text.replace("const COUNT = 50000", "const COUNT = 6000000").replace("const ROUNDS = 40", "const ROUNDS = 1"))
-for way, env in (("without", {"HUZ_NO": "picks"}), ("with", {"HUZ_LLVM_PICKS": str(4 << 20)})):
+for way, env in (("without", {"HUZ_NO": "picks"}), ("with", {})):
     ll = tmp / f"{way}.ll"
     subprocess.run([root / "build" / "huz", "build", "-O", "--emit-ll", ll, src, "-o", tmp / f"{way}.bin"], check=True, env={**os.environ, "HUZ_CACHE": "", **env})
     subprocess.run(["clang", "-O3", "-march=native" if X86 else "-mcpu=native", "-w", "-x", "ir", "-S", ll, "-o", tmp / f"{way}.s"], check=True)
