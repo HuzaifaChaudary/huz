@@ -1966,8 +1966,12 @@ static void emit_ins(Em *e, const Ins *n) {
     break;
   }
   case IR_RET: ret(e, n); break;
-  case IR_NOP: // from llvm_jam.h and llvm_chains.h
-    if (n->a && !n->x)
+  case IR_NOP: // from llvm_jam.h, llvm_chains.h and llvm_lines.h
+    if (n->a == 4 && !n->x) { // the counter b has not reached the end c: the loop behind has a round to make
+      const Val known = icmp(e, n->fl & F_NOT ? "sgt" : "slt", use(e, n->b), use(e, n->c));
+      P("  call void @llvm.assume(i1 ", known, ")\n");
+      e->used.assume = true;
+    } else if (n->a && !n->x)
       P(n->a == 1   ? "  ; four rounds of a loop at once\n"
         : n->a == 2 ? "  ; a chain in parts\n"
                     : "  ; four rows of a nest\n");

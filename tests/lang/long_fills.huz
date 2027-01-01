@@ -1,8 +1,9 @@
 # Loops that fill long lists. The optimising back end puts single rounds in front of such a loop until its writes
-# start at a 64-byte line of memory (src/llvm_lines.h), if the loop has enough rounds: 96 for numbers of 8 bytes,
-# 384 for 4, 1536 for 2, 6144 for bytes. Here every start from 0 to 8 is tried, up and down, with rounds that need
-# what an earlier round wrote, with writes that walk against the counter, and with rounds that read the list they
-# write at a place where the loop has not been yet (on an AMD Zen 4 those writes start in the middle of a line).
+# start at a line of memory (src/llvm_lines.h: a multiple of 64 bytes on Intel and AMD, of 16 or 32 on ARM), if the
+# loop has enough rounds: at most 96 for numbers of 8 bytes, 384 for 4, 1536 for 2, 6144 for bytes. Here every start
+# from 0 to 8 is tried, up and down, with rounds that need what an earlier round wrote, with writes that walk against
+# the counter, and with rounds that read the list they write at a place where the loop has not been yet (on an AMD
+# Zen 4 those writes start in the middle of a line).
 const N8 = 1100
 const N4 = 4200
 const N2 = 16500

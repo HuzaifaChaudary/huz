@@ -143,7 +143,7 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 | `place` | Functions move by a few bytes, so that their loops do not lie across the lines that the processor fetches. | `llvm.c` |
 | `whole` | A loop that writes records of four numbers is kept from being cut into pairs. | `llvm.c` |
 | `tables` | On x86-64, a loop that looks up in a table what it has just read is not run in vectors. | `llvm.c` |
-| `lines` | On x86-64, a loop that fills a list does single rounds first, until its writes start at a 64-byte line of memory. Vectors that are written across two lines take longer: 1.1 to 1.4 times on AMD processors, up to 1.2 times on Intel's while the list fits into the second cache, 2.5 times for one loop on an Intel Xeon. The loop needs about a hundred rounds for that (96 for numbers of 8 bytes): with fewer, the single rounds cost more than they bring. | `llvm_lines.h` |
+| `lines` | A loop that fills a list does single rounds first, until its writes start at a line of memory: at a multiple of 64 bytes on x86-64, of 16 on Apple's processors, of 32 on other ARM processors. Vectors that are written across the end of a 64-byte line take longer: 1.1 to 1.4 times on AMD processors, up to 1.2 times on Intel's while the list fits into the second cache, 2.5 times for one loop on an Intel Xeon, 1.05 to 1.2 times on ARM processors. The loop needs about a hundred rounds for that (96 for numbers of 8 bytes, 48 on Apple's processors): with fewer, the single rounds cost more than they bring. LLVM is told that the loop behind the single rounds has a round to make. Without that it no longer knows, and runs one vector a round instead of four. | `llvm_lines.h` |
 | `inline`, `tidy` | For instant builds, which have no LLVM: small functions go into their callers, values are reused, and what stays the same in a loop is computed before it. | `native_inline.h`, `native_tidy.h` |
 
 **The language itself.** The rest cannot be turned off, because it is how huz works:
@@ -236,6 +236,8 @@ A wrong rule gives wrong results, so most of the tests are about that:
   signed bytes. Two of the rest are conditions that no program can reach, because the language refuses it before: a
   list that is changed under two names, and an index that may lie behind its table. The last one showed that a
   condition was not needed, and it is gone.
+  What `lines` tells LLVM had 4. The tests found the one that says the opposite. The other three say it for loops
+  where it is not known to be true, and LLVM makes no use of it there that an output would show.
 - `make CHECK=ir` builds a compiler that checks its own intermediate code after each step, and `CHECK=1` one whose
   programs check their memory.
 

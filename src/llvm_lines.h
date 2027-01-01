@@ -1,35 +1,59 @@
-// llvm_lines.h - a loop that fills a list starts its writes at the beginning of a 64-byte line. Included by llvm.c.
+// llvm_lines.h - a loop that fills a list starts its writes at the beginning of a line of memory. Included by llvm.c.
 //
 //     for j in 1..n - 1: b[i * n + j] = 0.25 * (a[(i - 1) * n + j] + ...)
 //
-// Such a loop runs on vectors of 32 or 64 bytes from its first round on. Memory comes in lines of 64 bytes, and where
-// the first write falls inside a line is chance: a list starts at a line, the loop above at its second number. Then
-// every vector, or every second one, is written across the end of a line, which takes a processor longer than a write
-// inside one. Measured with jacobi (1200 x 1200 numbers, 200 times) on an AMD EPYC 9V45: 58 ms as it falls, 49 ms when
-// the writes start at a line. Other processors of AMD gain about 10%, those of Intel nothing.
+// Such a loop runs on vectors from its first round on: of 32 or 64 bytes on Intel's and AMD's processors, of 16 bytes
+// on ARM's, where one instruction often writes two of them. Memory comes in lines of 64 bytes, and where the first
+// write falls inside a line is chance: a list starts at a line, the loop above at its second number. Then every
+// vector, or every second or fourth one, is written across the end of a line, which takes a processor longer than a
+// write inside one. Measured with jacobi (1200 x 1200 numbers, 200 times) on an AMD EPYC 9V45: 58 ms as it falls,
+// 49 ms when the writes start at a line. Other processors of AMD gain about 10%, those of Intel nothing.
 //
-// So single rounds come first, in a loop of their own, until the write is at a line: its address is a multiple of 64,
-// or the address behind it if the loop walks down. A round finds that out just before its write, and then it leaves:
-// the loop itself does that round again from its start. These are at most 64 / size - 1 rounds, and they cost more
-// than the same rounds on vectors. So a short loop stays as it is: one of less than LINE_LEAST / size^2 rounds, which
-// are 96 rounds for numbers of 8 bytes.
+// So single rounds come first, in a loop of their own, until the write is at a multiple of LINE bytes, or the address
+// behind it is if the loop walks down. A round finds that out just before its write, and then it leaves: the loop
+// itself does that round again from its start. These are at most LINE / size - 1 rounds, and they cost more than the
+// same rounds on vectors. So a short loop stays as it is: one of less than LINE_LEAST / size^2 rounds.
 //
-// That limit was measured with a[j] = a[j] - f * row[j] over rows of 11 to 1024 numbers of 8 bytes, on AMD Zen 3 (two
-// machines) and Zen 4 and on Intel Xeon 8573C and 6975P. From 95 rounds on, lined up writes are faster on all five: by
-// 10 to 40% on AMD, and by 8 to 19% on Intel while the rows fit into the second cache. With 64 rounds they are slower
-// on two of the five, with 32 on all. An LU decomposition of 900 equations takes 37 ms instead of 46 on Zen 4.
+// Intel and AMD: LINE is 64, and a loop needs 96 rounds for numbers of 8 bytes. That limit was measured with
+// a[j] = a[j] - f * row[j] over rows of 11 to 1024 numbers of 8 bytes, on AMD Zen 3 (two machines) and Zen 4 and on
+// Intel Xeon 8573C and 6975P. From 95 rounds on, lined up writes are faster on all five: by 10 to 40% on AMD, and by
+// 8 to 19% on Intel while the rows fit into the second cache. With 64 rounds they are slower on two of the five, with
+// 32 on all. An LU decomposition of 900 equations takes 37 ms instead of 46 on Zen 4.
+//
+// ARM: where the writes should start was measured with three benchmark programs, in ms:
+//
+//                              as it falls   at 16   at 32   at 64
+//     Apple M5       lu            38.7       35.3            35.2
+//                    jacobi        48.9       47.0            55.4
+//                    knapsack      31.5       26.1            25.9
+//     Neoverse N2    lu            79.4       75.1    75.7    77.8
+//                    jacobi       127.9      126.2   125.3   125.7
+//                    knapsack      78.1       70.8    70.8    70.8
+//     Neoverse V3    lu            55.4       50.3    49.9    50.5
+//                    jacobi       136.1      138.3   119.8   120.0
+//                    knapsack      82.3       74.4    74.4    74.3
+//
+// An Apple M1 takes 180 to 215 ms for jacobi as it falls and at 16, and 260 to 280 at 32 and at 64. So LINE is 16 on
+// Apple's processors and 32 on the others. With the loop of the limit above, an Apple M5 is 6 to 24% faster from 48
+// numbers on, and as fast or slower with 17 to 33: there a loop needs 48 rounds for numbers of 8 bytes.
 //
 // What a loop needs: nothing but its counter ends it, the counter goes up or down by one, there is no jump and no call
 // in it, its first write moves by one element with every round, and what stands in front of that write can be done
 // twice (see line_again).
 //
-// Where the write should start was measured for six kinds of loops (up and down, filling a list from another one,
-// changing it with another one, changing it with itself) on AMD Zen 3, 4 and 5 and on three kinds of Intel Xeon: at a
-// line for all of them, with one exception on Zen 4 (see line_up). On an Intel Xeon 8573C the loop that fills a list
-// walking down takes 50 ms from a line and 128 ms from any other place.
-enum { LINE_LEAST = 6144 };
-#ifdef __x86_64__
-enum { LINE_LOOPS = 64, LINE = 64, LINE_STEPS = 512 };
+// Where the write should start on Intel's and AMD's processors was measured for six kinds of loops (up and down,
+// filling a list from another one, changing it with another one, changing it with itself) on AMD Zen 3, 4 and 5 and on
+// three kinds of Intel Xeon: at a line for all of them, with one exception on Zen 4 (see line_up). On an Intel Xeon
+// 8573C the loop that fills a list walking down takes 50 ms from a line and 128 ms from any other place.
+#if defined __x86_64__
+enum { LINE = 64, LINE_LEAST = 6144 };
+#elif defined __aarch64__ && defined __APPLE__
+enum { LINE = 16, LINE_LEAST = 3072 };
+#else
+enum { LINE = 32, LINE_LEAST = 6144 };
+#endif
+#if defined __x86_64__ || defined __aarch64__
+enum { LINE_LOOPS = 64, LINE_STEPS = 512 };
 #define LINE_UNKNOWN INT64_MIN
 
 typedef struct {
@@ -39,6 +63,7 @@ typedef struct {
   bool down, back;           // the counter goes down; so do the addresses
   uint32_t at;               // where in a line the write shall start: 0, or LINE / 2 (see line_up)
   uint32_t least;            // the rounds that the loop needs, times size^2: LINE_LEAST, or less in tests
+  bool known;                // the loop is reached only with a round to make (see line_known)
   uint32_t steps;            // how much of the search is left
 } Lines;
 
@@ -103,6 +128,52 @@ static bool line_again(const Lines *L) {
     }
   }
   return true;
+}
+
+static bool line_target(const IrFunc *f, uint32_t label) { // does a jump go there?
+  for (uint32_t i = 0; i < f->ncode; i++) {
+    const Ins *n = &f->code[i];
+    if (n->op == IR_JMP && n->a == label) return true;
+    if ((n->op == IR_JCC || n->op == IR_JNZ || n->op == IR_JZ) && n->c == label) return true;
+    for (uint32_t k = 0; n->op == IR_SWITCH && k < n->c; k++)
+      if (f->extra[n->b + k] == label) return true;
+  }
+  return false;
+}
+
+// Is the loop reached only with a round to make? Its own test comes behind the first round, so that is known only
+// if a test in front of it leaves unless the counter's first number is below the end (above it, counting down), and
+// nothing gets to the loop past that test.
+static bool line_known(const Lines *L) {
+  const IrFunc *f = L->f;
+  const Ins *c = f->code, *test = &c[L->end - 1];
+  if (test->x == CC_NE || L->loop < 2 || c[L->loop - 1].op != IR_MOV || c[L->loop - 1].dst != L->iv) return false;
+  const uint32_t first = c[L->loop - 1].a;
+  for (uint32_t i = L->loop - 1, steps = LINE_STEPS; i-- > 0 && steps-- > 0;) {
+    const Ins *n = &c[i];
+    uint32_t w[4], nw = writes(f, n, w, 4);
+    if (nw > 4) return false;
+    while (nw-- > 0)
+      if (w[nw] == first || (!(test->fl & F_IMM) && w[nw] == test->b)) return false;
+    switch (n->op) {
+    case IR_LABEL:
+      if (line_target(f, n->a)) return false;
+      break;
+    case IR_JCC:
+      if (n->a == first && n->b == test->b && n->ty == test->ty && n->x == (L->down ? CC_LE : CC_GE) &&
+          (n->fl & (F_IMM | F_NOT)) == (test->fl & F_IMM))
+        return true;
+      break;
+    case IR_LOOP:
+    case IR_ENDLOOP:
+    case IR_JMP:
+    case IR_RET:
+    case IR_SWITCH:
+    case IR_TRAP: return false;
+    default: break;
+    }
+  }
+  return false;
 }
 
 static bool plan_lines(Lines *L) {
@@ -196,6 +267,13 @@ static void put_lines(Copy *c, const Lines *L) {
   jam_ins(&o, IR_JCC, test->ty, 0, L->iv, last, top, L->down ? CC_GT : CC_LT, 0);
   jam_ins(&o, IR_ENDLOOP, 0, 0, 0, 0, 0, 0, 0);
   jam_ins(&o, IR_LABEL, 0, 0, old, 0, 0, 0, 0);
+  // The loop has two ways in now, and LLVM no longer sees that it starts with a round to make: it then counts the
+  // rounds as max(first, end - 1) - first + 1, and for a loop with such a count it makes no copies side by side
+  // (one vector a round instead of four). So it is told. Here that is true on both ways: with fewer than `least`
+  // rounds the counter is as the test in front of the loop saw it, and else the single rounds were fewer than
+  // those that were left. An LU decomposition of 900 equations on an Apple M5: 38.7 ms as it falls, 38.8 with
+  // lined up writes and one vector a round, 35.0 with four; on an AMD Zen 3 63, 61 and 55.
+  if (L->known) jam_ins(&o, IR_NOP, test->ty, 0, 4, L->iv, end, 0, L->down ? F_NOT : 0);
 }
 
 // The function with such loops in front of those that fill lists, or NULL. Loops that run in step stay.
@@ -219,7 +297,7 @@ static IrFunc *line_up(const Em *e, const IrFunc *f) {
     // writes from the middle, 31 ms as it falls and 35 ms with writes from a line, on three machines. Why is not
     // known; the same loop walking up has no such wish. So that loop starts in the middle.
     plan[n].at = e->mod->zen4 && plan[n].back && line_reads_itself(&plan[n]) ? LINE / 2 : 0;
-    plan[n].least = e->mod->line_least;
+    plan[n].least = e->mod->line_least, plan[n].known = line_known(&plan[n]);
     n++;
     loop = NONE; // only innermost loops
   }

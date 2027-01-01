@@ -17,6 +17,9 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
 - `build -O` on Intel and AMD processors: a loop of about a hundred rounds or more that fills a list starts its writes
   at a 64-byte line of memory: 1.1 to 1.4 times as fast on AMD, up to 1.2 times on Intel while the list fits into the
   second cache, and one kind of loop 2.5 times on Intel. An LU decomposition is 1.15 to 1.25 times as fast on AMD
+- `build -O` on ARM processors: such a loop lines up its writes too, at 16 bytes on Apple's processors and at 32 on
+  others. An LU decomposition is 1.05 to 1.1 times as fast, a knapsack 1.1 to 1.2 times. On every processor the loop
+  behind the single rounds keeps its four vectors a round: an LU decomposition on AMD Zen 3 is 1.1 times as fast again
 - `build -O` with AVX-512: loops around a loop whose steps wait for each other run sixteen rounds side by side: 1.4 times
   as fast for a Mandelbrot set
 - `build -O`: after a call that changes the numbers of a list but not the list, indexes are not checked a second time
