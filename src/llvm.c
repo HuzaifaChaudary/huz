@@ -376,7 +376,7 @@ typedef struct { // facts about the module, shared by the parts it is split into
   uint32_t off;  // optimisations that are switched off, one bit per OPT_*
   bool any_nest; // for tests: run nests in step even if that does not pay
   uint8_t more_lanes; // for tests: and so many rounds at a time (12 or 16)
-  uint8_t scan_one, scan_bytes, scan_form; // a search: so many elements one by one, then so many bytes at once, see llvm_scans.h
+  uint8_t scan_one, scan_bytes, scan_two; // a search: so many elements one by one, then so many bytes at once, see llvm_scans.h
   bool fuses;    // there are sums of products with one rounding
   const char *triple, *layout;
   bool old; // LLVM 16 to 18: no range(...) in signatures, no trunc nuw
@@ -3224,12 +3224,12 @@ static void prepare(Mod *mod, const IrModule *m) {
   uint32_t nf = m->nfuncs, sp = 0;
   mod->m = m, mod->off = switched_off(), mod->any_nest = getenv("HUZ_LLVM_NESTS") != NULL;
   if (mod->any_nest) mod->more_lanes = !strcmp(getenv("HUZ_LLVM_NESTS"), "16") ? 16 : !strcmp(getenv("HUZ_LLVM_NESTS"), "12") ? 12 : 0;
-  mod->scan_one = SCAN_ONE, mod->scan_bytes = SCAN_BYTES;
+  mod->scan_one = SCAN_ONE, mod->scan_bytes = SCAN_BYTES, mod->scan_two = SCAN_TWO;
   if (getenv("HUZ_LLVM_SCANS")) {
-    unsigned one = 0, bytes = 0, form = 0;
-    sscanf(getenv("HUZ_LLVM_SCANS"), "%u,%u,%u", &one, &bytes, &form);
-    mod->scan_form = (uint8_t)form;
+    unsigned one = 0, bytes = 0, two = 0;
+    sscanf(getenv("HUZ_LLVM_SCANS"), "%u,%u,%u", &one, &bytes, &two);
     mod->scan_one = (uint8_t)(one > 32 ? 32 : one), mod->scan_bytes = (uint8_t)(bytes > 64 ? 64 : bytes);
+    mod->scan_two = (uint8_t)(two > 32 ? 32 : two);
   }
   mod->name = xzalloc(nf * sizeof *mod->name), mod->symbol = xzalloc(nf * sizeof *mod->symbol);
   mod->reach = xzalloc(nf), mod->addr_taken = xzalloc(nf), mod->shared = xzalloc(nf);

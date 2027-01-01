@@ -1,0 +1,41 @@
+# Searches that find nothing and walk out of the list. build -O reads several elements ahead in such loops, but the mistake
+# is reported where one round after the other would find it. An argument is the name of a case and the length of the
+# list, as in up-17; in the cases with `late` the element that stops the loop comes first, but the search starts behind it.
+name := args()[0].split("-")[0]
+n := args()[0].split("-")[1].to_int() or 0
+
+fun up(a: [u64], from: int) int
+  i := from
+  while a[i] < 5: i += 1
+  ret i
+fun down(a: [u64], from: int) int
+  i := from
+  while a[i] < 5: i -= 1
+  ret i
+fun kept_up(a: [int], key, from: int) int
+  i := from
+  x := a[i]
+  while x != key
+    i += 1
+    x = a[i]
+  ret i
+fun kept_down(a: [f64], from: int) int
+  i := from
+  x := a[i]
+  while x < 5.0
+    i -= 1
+    x = a[i]
+  ret i
+fun starts_outside(a: [u64], from: int) int
+  i := from
+  while a[i] < 5: i += 1
+  ret i
+
+if name == "up": say up([u64(1): n], 0)
+if name == "down": say down([u64(1): n], n - 1)
+if name == "late_up": say up([if i == 0 then u64(9) else u64(1) for i in 0..n], 1)
+if name == "late_down": say down([if i == n - 1 then u64(9) else u64(1) for i in 0..n], n - 2)
+if name == "kept_up": say kept_up([1: n], 9, 0)
+if name == "kept_down": say kept_down([1.0: n], n - 1)
+if name == "starts_outside": say starts_outside([u64(1): n], n)
+say "no mistake found"

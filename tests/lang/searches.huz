@@ -1,0 +1,117 @@
+# Loops that look for the place where a list stops being small, or large, or the same. build -O reads several elements
+# of such a loop ahead, so the element that stops the loop is put at every place of lists of many lengths, with elements
+# behind it that would go on and others that would stop too. Each line is a sum of the places found and the number of
+# wrong ones, which must be 0.
+const LENGTHS: [int] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 23, 24, 25, 31, 32, 33, 63, 64, 65, 70, 129]
+
+# Elements in front of `at` go on (1), the one at `at` stops (9), behind it both kinds.
+fun up(n, at: int) [int] = [if i < at then 1 else if i == at then 9 else (if i % 3 == 0 then 1 else 9) for i in 0..n]
+fun down(n, at: int) [int] = [if i > at then 1 else if i == at then 9 else (if i % 3 == 0 then 1 else 9) for i in 0..n]
+
+fun plain_up(a: [u64], key: u64, from: int) int
+  i := from
+  while a[i] < key: i += 1
+  ret i
+fun plain_down(a: [u64], key: u64, from: int) int
+  i := from
+  while key > a[i]: i -= 1
+  ret i
+fun kept_up(a: [u64], key: u64, from: int) int
+  i := from
+  x := a[i]
+  while x < key
+    i += 1
+    x = a[i]
+  ret i
+fun kept_down(a: [u64], key: u64, from: int) int
+  i := from
+  x := a[i]
+  while key > x
+    i -= 1
+    x = a[i]
+  ret i
+fun below_0_up(a: [int], from: int) int
+  i := from
+  while a[i] <= -5: i += 1
+  ret i
+fun below_0_down(a: [int], key, from: int) int
+  i := from
+  while a[i] <= key: i -= 1
+  ret i
+fun the_same_up(a: [int], from: int) int
+  i := from
+  while a[i] == 1: i += 1
+  ret i
+fun other_down(a: [int], key, from: int) int
+  i := from
+  while a[i] != key: i -= 1
+  ret i
+fun floats_up(a: [f64], key: f64, from: int) int
+  i := from
+  while a[i] < key: i += 1
+  ret i
+fun floats_down(a: [f64], key: f64, from: int) int
+  i := from
+  x := a[i]
+  while not (x >= key)
+    i -= 1
+    x = a[i]
+  ret i
+fun small_floats_up(a: [f32], from: int) int
+  i := from
+  while a[i] < f32(5.0): i += 1
+  ret i
+fun halves_up(a: [i32], key: i32, from: int) int
+  i := from
+  while a[i] < key: i += 1
+  ret i
+fun halves_down(a: [u32], key: u32, from: int) int
+  i := from
+  while a[i] < key: i -= 1
+  ret i
+fun shorts_up(a: [i16], from: int) int
+  i := from
+  while a[i] < 5: i += 1
+  ret i
+fun bytes_up(a: [u8], key: u8, from: int) int
+  i := from
+  while a[i] != key: i += 1
+  ret i
+fun bytes_down(a: [u8], from: int) int
+  i := from
+  while a[i] == 1: i -= 1
+  ret i
+
+sums := [0: 18]
+wrong := [0: 18]
+fun note(sums!, wrong!: [int], which, found, at: int)
+  sums[which] += found
+  if found != at: wrong[which] += 1
+
+nan := 0.0
+nan = nan / nan
+for n in LENGTHS
+  for at in 0..n
+    for from in [0, at / 2, at]
+      u := up(n, at)
+      note(sums!, wrong!, 0, plain_up([u64(x) for x in u], 5, from), at)
+      note(sums!, wrong!, 1, kept_up([u64(x) for x in u], 5, from), at)
+      note(sums!, wrong!, 2, below_0_up([x * 5 - 10 for x in u], from), at)
+      note(sums!, wrong!, 3, the_same_up(u, from), at)
+      note(sums!, wrong!, 4, floats_up([f64(x) for x in u], 5.0, from), at)
+      note(sums!, wrong!, 5, floats_up([if x == 9 then nan else 1.0 for x in u], 5.0, from), at)
+      note(sums!, wrong!, 6, small_floats_up([f32(x) for x in u], from), at)
+      note(sums!, wrong!, 7, halves_up([i32(x) - 100 for x in u], -95, from), at)
+      note(sums!, wrong!, 8, shorts_up([i16(x) for x in u], from), at)
+      note(sums!, wrong!, 9, bytes_up([u8(x) for x in u], 9, from), at)
+    for from in [n - 1, at + (n - 1 - at) / 2, at]
+      d := down(n, at)
+      note(sums!, wrong!, 10, plain_down([u64(x) for x in d], 5, from), at)
+      note(sums!, wrong!, 11, kept_down([u64(x) for x in d], 5, from), at)
+      note(sums!, wrong!, 12, below_0_down([x * 5 - 50 for x in d], -9, from), at)
+      note(sums!, wrong!, 13, other_down(d, 9, from), at)
+      note(sums!, wrong!, 14, floats_down([f64(x) for x in d], 5.0, from), at)
+      note(sums!, wrong!, 15, floats_down([if d[i] == 9 then 9.0 else (if i % 2 == 0 then nan else 1.0) for i in 0..n], 5.0, from), at)
+      note(sums!, wrong!, 16, halves_down([u32(x) for x in d], 5, from), at)
+      note(sums!, wrong!, 17, bytes_down([u8(x) for x in d], from), at)
+for which in 0..18: say "{which}: {sums[which]} wrong {wrong[which]}"
