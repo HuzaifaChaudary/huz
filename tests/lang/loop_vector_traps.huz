@@ -1,5 +1,5 @@
-# Checks that fail in loops over lists. build -O runs such loops on eight or more elements at once, so the mistake is put
-# at the first and last element of a vector, into the second vector and into the rest. It is reported at the line where
+# Checks that fail in loops over lists. build -O runs such loops on eight, sixteen or more elements at once, so the mistake
+# is put at the first and last element of a vector, into the second vector and into the rest. It is reported at the line where
 # one round after the other would find it. An argument is the name of a case and that place, as in add-17.
 const BIG = 9223372036854775807
 name := args()[0].split("-")[0]
@@ -64,6 +64,8 @@ fun first_of_two(b, c: [int])
     y[i] = c[i] - 1
 fun next_to_each_other(xs!: [int])
   for i in 0..xs.len - 1: xs[i] = xs[i + 1] + 1
+# Numbers below 0 among the others: the quick look at the signs of a whole vector is not enough for these.
+fun mixed(at, special: int) [int] = [if i == at then special else if i % 3 == 0 then -7 - i else i % 50 for i in 0..77]
 
 pick name
   "add": add(list(at, BIG - 3), [4: 77])
@@ -72,6 +74,10 @@ pick name
   "add_less": add_the_same(list(at, -BIG), -3)
   "subtract_the_same": subtract_the_same(list(at, -BIG), 3)
   "subtract_less": subtract_the_same(list(at, BIG), -3)
+  "add_mixed": add_the_same(mixed(at, BIG - 3), 4)
+  "add_less_mixed": add_the_same(mixed(at, -BIG), -3)
+  "subtract_mixed": subtract_the_same(mixed(at, -BIG), 3)
+  "subtract_less_mixed": subtract_the_same(mixed(at, BIG), -3)
   "add_a_constant"
     xs := list(at, BIG - 999)
     add_a_constant(xs!)

@@ -4,9 +4,13 @@
 //
 // LLVM makes a loop work on vectors only if nothing but its counter ends it. The index checks of this one are gone
 // already (lower.c makes them once, in front of the loop), but the check for overflow is left. So the vectors are made
-// here, in a new loop in front of the old one. It takes 64 bytes of each list at a time:
+// here, in a new loop in front of the old one. It takes 128 bytes of each list at a time:
 //
-//     load b[i .. i + 7]; add k; did any of the eight overflow? If not, store a[i .. i + 7]
+//     load b[i .. i + 15]; add k; did any of the sixteen overflow? If not, store a[i .. i + 15]
+//
+// (128 and not 64 bytes: one test for twice as many numbers. Measured with the knapsack loop: ARM Neoverse N2 82.0 ->
+// 78.2 ms, AMD Zen 3 40.2 -> 37.0, Zen 4 25.7 -> 24.1, Zen 5 14.4 -> 13.3, Intel Xeon 8573C 37.1 -> 36.7. 256 bytes are
+// slower on ARM.)
 //
 // Nothing is stored before all checks of these rounds are made. If one fails, the old loop takes over at the first of
 // them and does the rest as ever: it stops at the right round with the right message. It also does the rounds that are
@@ -18,14 +22,15 @@
 //     on the side that the loop leaves. Where that is not known, it is tested in front of the loop.
 //
 // Sums: s = s + b[i] is checked in every round, and a sum that overflows and comes back is a mistake, too. But if
-// s lies between -2^62 and 2^62 and each of the next eight numbers between -2^59 and 2^59, no order of adding them
-// overflows. That is one test for eight rounds. The largest or smallest number, and what is made with + % & | ^, need none.
+// s lies between -2^62 and 2^62 and each of the next sixteen numbers between -2^58 and 2^58, no order of adding them
+// overflows. That is one test for sixteen rounds. The largest or smallest number, and what is made with + % & | ^, need none.
 //
 // Signs: if a[i] + k overflows with a k >= 0 that is the same in all rounds, the result is below 0; with a k < 0,
 // a[i] was. So the results (or the a[i]) of all lanes are put together with `or`, and one look at the highest bit
 // says that none of them overflowed. Only if it is set are the lanes compared one by one. Lists without numbers
-// below 0 never get there. On ARM that takes 7 instead of 10 instructions out of the 38 of a round of the knapsack loop.
-enum { VL_MOST = 48, VL_SUMS = 4, VL_PAIRS = 8, VL_LATE = 8, VL_BYTES = 64 };
+// below 0 never get there. On ARM that takes 7 instead of 10 instructions out of the 38 of a round of eight of the
+// knapsack loop (Neoverse N2: 96.7 -> 82.0 ms), on x86-64 with AVX2 two instead of four.
+enum { VL_MOST = 48, VL_SUMS = 4, VL_PAIRS = 8, VL_LATE = 8, VL_BYTES = 128, VL_LANES = 64 };
 
 typedef enum { VL_NEW, VL_DATA, VL_SAME, VL_STEP } VlKind; // not set yet; any number; the same in every round; it moves
 
@@ -429,13 +434,19 @@ static bool plan_vectors(const IrFunc *f, VecLoop *V, uint32_t loop, uint32_t en
     vl_set(V, i, to);
   }
   if (!V->checked || !V->dir) return false;
-  V->lanes = VL_BYTES / V->widest;
   const VlValue a = vl_value(V, test->a);
   if (a.how != VL_STEP || (a.by != 1 && a.by != -1) || (!(test->fl & F_IMM) && vl_find(V, test->b) >= 0)) return false;
   if (test->x != CC_NE && test->x != (a.by > 0 ? CC_LT : CC_GT)) return false;
   bool counter = false; // a is a counter, or that plus a constant
   for (uint32_t k = 0; k < V->n; k++) counter |= V->known[k].counts && vl_mix(V->known[k].v, 0, 1) == a.root;
-  return counter && vl_apart(V);
+  if (!counter) return false;
+  // Half as many rounds at once, if the loop reads what it wrote a few rounds ago: a[i] = a[i - 8] + 1
+  for (uint32_t bytes = VL_BYTES; bytes >= VL_BYTES / 2; bytes /= 2) {
+    V->lanes = bytes / V->widest > VL_LANES ? VL_LANES : bytes / V->widest;
+    V->npair = 0;
+    if (vl_apart(V)) return true;
+  }
+  return false;
 }
 
 static void find_vectors(Em *e) {
