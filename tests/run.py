@@ -47,6 +47,8 @@ Names select tests: every test whose path contains one of them. Only failures ar
 """
 import argparse, concurrent.futures, os, platform, re, shutil, subprocess, sys, tempfile, time
 
+import started
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 UNDER = []  # see --under
@@ -107,6 +109,7 @@ def program(o, name, backend, tmp):
         code, out, err = run([o.compiler, "build", "-O", name + ".huz", "-o", exe], folder, timeout=60)
         if code != 0 or err:
             return f"it does not compile (exit code {code})\n    " + err.strip()[:1500].replace("\n", "\n    ")
+        starts = [("", [started.known(exe)])]
         # The compiler's own code for it, before LLVM: an index test is a line with BOUND, a request for memory one with PREFETCH.
         for ending, word, what in ((".checks", "BOUND", "leaves {} index tests in it"), (".asks", "PREFETCH", "asks for memory early at {} places")):
             want = read(base + ending)
