@@ -130,7 +130,7 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 | `merge` | A function that only computes may be called once where the program calls it twice with the same arguments. Its checks do not prevent that: they would stop the program both times. | `llvm.c` |
 | `order` | `f(n - 2) + f(n - 1)` calls `f(n - 1)` first, so that `merge` works however the sum is written. | `llvm.c` |
 | `unroll` | A recursive function contains a few copies of itself, so it calls less often. On x86-64, which has fewer registers, not if it calls itself in a loop. | `llvm.c` |
-| `ends` | A function that calls itself in a loop, as a search that tries every way does, often returns at once: there is nothing left to try. Its first tests are made where it is called, and if one of them ends it, no call is made. If none does, the rest of the function is called: a second function that starts behind these tests and gets what they found. Of the 27 million calls that count the ways to put 14 queens on a board, a third are not made. Also for a function that is too large for `unroll`. | `llvm_ends.h` |
+| `ends` | A function that calls itself in a loop, as a search that tries every way does, often returns at once: there is nothing left to try. Its first tests are made where it is called, and if one of them ends it, no call is made. If none does, the rest of the function is called: a second function that starts behind these tests and gets what they found. Of the 27 million calls that count the ways to put 14 queens on a board, a third are not made. Also for a function that is too large for `unroll`. On x86-64, what the caller does with the result is done again where a call is left out: there the result is often a known number, and adding 0 is no work at all. | `llvm_ends.h` |
 | `kept` | `sort(a!, from, to)` changes numbers in the list, not where the list lies or how long it is. The caller goes on with the values it had and takes nothing out of the result, so indexes that were checked before the call need no second check. | `llvm.c` |
 
 **Better machine code**
@@ -238,6 +238,9 @@ A wrong rule gives wrong results, so most of the tests are about that:
   condition was not needed, and it is gone.
   What `lines` tells LLVM had 4. The tests found the one that says the opposite. The other three say it for loops
   where it is not known to be true, and LLVM makes no use of it there that an output would show.
+  The step of `ends` that does again what follows a call had 7: the tests found 5. One of the other two showed that
+  a condition was not needed, and it is gone. The last one copies more kinds of instructions than the step was
+  measured with, which gives the same results.
 - `make CHECK=ir` builds a compiler that checks its own intermediate code after each step, and `CHECK=1` one whose
   programs check their memory.
 

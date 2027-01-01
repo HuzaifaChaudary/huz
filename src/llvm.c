@@ -3282,7 +3282,8 @@ static void find_kept(Mod *mod) {
 
 static void prepare(Mod *mod, const IrModule *m) {
   mod->off = switched_off();
-  if (enabled(mod, OPT_ends) && (mod->ends = split_ends(m, enabled(mod, OPT_unroll)))) m = &mod->ends->m;
+  const bool again = END_AGAIN || getenv("HUZ_LLVM_ENDS") != NULL; // for tests: on every processor
+  if (enabled(mod, OPT_ends) && (mod->ends = split_ends(m, enabled(mod, OPT_unroll), again))) m = &mod->ends->m;
   uint32_t nf = m->nfuncs, sp = 0;
   mod->m = m, mod->any_nest = getenv("HUZ_LLVM_NESTS") != NULL;
   mod->line_least = getenv("HUZ_LLVM_LINES") ? (uint32_t)atoi(getenv("HUZ_LLVM_LINES")) : LINE_LEAST; // for tests

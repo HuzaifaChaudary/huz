@@ -39,8 +39,13 @@
 #else
 #define END_WITH_COPIES true
 #endif
+#ifdef __x86_64__
+#define END_AGAIN true // see end_after
+#else
+#define END_AGAIN false
+#endif
 
-enum { END_STEPS = 24, END_WAYS = 4, END_OUT = 8, END_WALK = 96, END_LIVE = 8, END_RESULTS = 16 };
+enum { END_STEPS = 24, END_WAYS = 4, END_OUT = 8, END_WALK = 96, END_LIVE = 8, END_RESULTS = 16, END_AFTER = 4 };
 
 typedef struct {
   uint32_t at;  // the instruction
@@ -65,6 +70,7 @@ typedef struct {
   uint32_t nlive, live[END_LIVE];    // what the rest gets from the first steps
   uint32_t nknown, known[END_STEPS]; // first steps that the rest makes itself: they set a fixed number it needs
   bool bad;                          // a step reads what the way has not set
+  bool again;                        // what follows a call is done again on each way out (see end_after)
 } Ends;
 
 // An instruction that can be made ahead of the call: it changes nothing but its result.
@@ -294,8 +300,50 @@ static Ins end_copy(Copy *c, Ends *E, Ins n, uint32_t *map) {
   return n;
 }
 
-// The first steps in place of one call, and a call of the rest (function number `rest`) behind them.
-static void put_ends(Copy *c, Ends *E, const Ins *call, uint32_t rest, uint32_t *map) {
+// A way out often gives a number that is known there, as 0 and 1 are in the example. Then what the caller does with
+// the result is done again on each way out, where the number can be used: n += 0 is no sum at all, and the dead end,
+// the most common of the three ways, goes straight to the next round. Otherwise it jumps to a sum with 0 and its
+// test and back, and all three ways meet in front of one add. Returns how many instructions behind the call at `at`
+// that is: those up to the last one that reads a result, of the next few that change nothing but their results.
+//
+// On Intel's and AMD's processors. queens in ms, C (clang -O3), huz before and huz with this:
+//     Intel Xeon 8573C   208   233   201        AMD EPYC 9V74      154   150   144
+//     Intel Xeon 6975P   156   162   158        AMD EPYC 7763      184   179   174
+//     AMD Zen 5          155   151   147        AMD EPYC 9V45      153   148   145
+// An AMD Zen 3 under Windows takes 187 and 189. Not on ARM's processors: a Neoverse N2 takes 125 ms before and 130
+// with it (C 141), and there the rest of the function has copies that share what the ways out compute.
+static uint32_t end_after(const Ends *E, uint32_t at) {
+  const IrFunc *f = E->f;
+  const Ins *call = &f->code[at];
+  bool known = false;
+  for (uint32_t w = 0; E->again && w < E->nway; w++) {
+    const Ins *r = &f->code[E->way[w].ret];
+    for (uint32_t k = 0; k < f->nrets; k++) {
+      const uint32_t v = f->extra[r->b + k];
+      for (uint32_t q = 0; q < E->way[w].n + E->used; q++) {
+        const Ins *n = &f->code[q < E->way[w].n ? E->way[w].at[q] : E->step[q - E->way[w].n].at];
+        known |= n->op == IR_ICONST && n->dst == v;
+      }
+    }
+  }
+  uint32_t more = 0;
+  for (uint32_t k = 0; known && k < END_AFTER && at + 1 + k < f->ncode; k++) {
+    const Ins *n = &f->code[at + 1 + k];
+    if (!end_step(n)) break;
+    const uint8_t o = OPND[n->op];
+    const uint32_t r[3] = {o & UA ? n->a : NONE, o & UB && !(n->fl & F_IMM) ? n->b : NONE, o & UC ? n->c : NONE};
+    for (uint32_t x = 0; x < f->nrets; x++) {
+      const uint32_t v = f->extra[call->b + f->nparams + x];
+      if (r[0] == v || r[1] == v || r[2] == v) more = k + 1;
+    }
+  }
+  return more;
+}
+
+// The first steps in place of one call, and a call of the rest (function number `rest`) behind them. On the ways out,
+// the `more` instructions behind the call (they start at `next`) are made there, and the way goes on at `after`.
+static void put_ends(Copy *c, Ends *E, const Ins *call, uint32_t rest, uint32_t *map, uint32_t next, uint32_t more,
+                     uint32_t after) {
   const IrFunc *f = E->f;
   JamOut o = {.c = c, .line = call->line};
   memset(map, 0xff, f->nvreg * sizeof *map);
@@ -349,7 +397,8 @@ static void put_ends(Copy *c, Ends *E, const Ins *call, uint32_t rest, uint32_t 
       const uint32_t to = f->extra[call->b + f->nparams + k];
       if (from[k] != to) jam_ins(&o, IR_MOV, f->rets[k], to, from[k], 0, 0, 0, 0);
     }
-    jam_ins(&o, IR_JMP, 0, 0, done, 0, 0, 0, 0);
+    for (uint32_t k = 0; k < more; k++) copy_ins(c, f->code[next + k]);
+    jam_ins(&o, IR_JMP, 0, 0, more ? after : done, 0, 0, 0, 0);
   }
   jam_ins(&o, IR_LABEL, 0, 0, done, 0, 0, 0, 0);
 }
@@ -359,7 +408,7 @@ static void put_ends(Copy *c, Ends *E, const Ins *call, uint32_t rest, uint32_t 
 static IrFunc *end_make(Ends *E, uint32_t fi, uint32_t rest, bool whole) {
   const IrFunc *f = E->f;
   Copy *c = start_copy(f);
-  uint32_t *map = xzalloc((f->nvreg + 1) * sizeof *map), go = NONE;
+  uint32_t *map = xzalloc((f->nvreg + 1) * sizeof *map), go = NONE, after = NONE, after_at = NONE;
   if (!whole) {
     JamOut o = {.c = c};
     for (uint32_t k = 0; k < E->nknown; k++) copy_ins(c, f->code[E->known[k]]);
@@ -367,12 +416,16 @@ static IrFunc *end_make(Ends *E, uint32_t fi, uint32_t rest, bool whole) {
   }
   for (uint32_t i = 0; i < f->ncode; i++) {
     const Ins *n = &f->code[i];
+    if (i == after_at) copy_ins(c, (Ins){.op = IR_LABEL, .a = after, .line = n->line});
     if (!whole && i == E->pre) copy_ins(c, (Ins){.op = IR_LABEL, .a = go, .line = n->line});
     if (!whole && !E->reach[i] && n->op != IR_LOOP && n->op != IR_ENDLOOP) continue; // what only the first steps need
-    if (end_call(f, fi, n))
-      put_ends(c, E, n, rest, map);
-    else
+    if (end_call(f, fi, n)) {
+      const uint32_t more = end_after(E, i);
+      if (more) after = c->f.nlabels++, after_at = i + 1 + more;
+      put_ends(c, E, n, rest, map, i + 1, more, after);
+    } else {
       copy_ins(c, *n);
+    }
   }
   free(map);
   return &c->f;
@@ -395,8 +448,8 @@ static void free_ends(EndSplit *s) {
   free(s->made), free(s->own), free(s->m.funcs), free(s);
 }
 
-// NULL if no function of m is cut. unroll: that rule is on.
-static EndSplit *split_ends(const IrModule *m, bool unroll) {
+// NULL if no function of m is cut. unroll: that rule is on. again: see end_after.
+static EndSplit *split_ends(const IrModule *m, bool unroll, bool again) {
   EndSplit *s = NULL;
   for (uint32_t fi = 0; fi < m->nfuncs; fi++) {
     const IrFunc *f = m->funcs[fi];
@@ -408,7 +461,7 @@ static EndSplit *split_ends(const IrModule *m, bool unroll) {
     }
     // Without a loop the copies of unroll do the same, and share what they compute (see order_calls).
     if (!calls || (unroll && !(inside && END_WITH_COPIES) && recursion_levels(f, fi))) continue;
-    Ends E = {.f = f, .label_at = xzalloc((f->nlabels + 1) * sizeof *E.label_at)};
+    Ends E = {.f = f, .label_at = xzalloc((f->nlabels + 1) * sizeof *E.label_at), .again = again};
     E.reach = xzalloc(f->ncode + 1), E.set = xzalloc(f->nvreg + 1);
     for (uint32_t i = 0; i < f->ncode; i++)
       if (f->code[i].op == IR_LABEL) E.label_at[f->code[i].a] = i;

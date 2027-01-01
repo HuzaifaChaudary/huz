@@ -36,6 +36,7 @@ WAYS = {  # options and environment. One thread for LLVM, whose work is heavy; f
     "-O, HUZ_NO=unroll": (["-O"], {"HUZ_JOBS": "1", "HUZ_NO": "unroll"}),  # a function that calls itself is cut in two on every processor (llvm_ends.h)
     "-O, HUZ_NO=unroll, HUZ_RANGES=check": (["-O"], {"HUZ_JOBS": "1", "HUZ_NO": "unroll", "HUZ_RANGES": "check"}),
     "-O, HUZ_LLVM_LINES=1": (["-O"], {"HUZ_JOBS": "1", "HUZ_LLVM_LINES": "1"}),  # Intel, AMD and ARM: short loops line up their writes too (llvm_lines.h)
+    "-O, HUZ_NO=unroll, HUZ_LLVM_ENDS=1": (["-O"], {"HUZ_JOBS": "1", "HUZ_NO": "unroll", "HUZ_LLVM_ENDS": "1"}),  # and what follows its calls is done again where a call is left out
 }
 MEMORY = 1 << 30
 KINDS = {"mixed": gen.Gen, "maps": maps.Maps, "blocks": blocks.Blocks, "ranges": ranges.Ranges, "chains": chains.Chains, "rows": rows.Rows, "lists": lists.Lists, "steps": steps.Steps, "links": links.Links, "jumps": jumps.Jumps, "calls": calls.Calls, "bytes": byteloops.Bytes}
