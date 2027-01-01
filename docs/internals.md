@@ -245,8 +245,8 @@ Both back ends assume that such a function may change any memory. If it does not
 `native_tidy.h` can say so. One that reads something from outside of the program sets `huz_outside = 1`, so that `huz test`
 runs a test again although nothing has changed.
 
-Files of the library are those that are part of the compiler, and those in a folder named `lib`, so that `huz test
-lib/NAME.huz` works. `tests/lang/lib/` has an example.
+Files of the library are those that are part of the compiler, and those in a folder named `lib` of this repository, so that
+`huz test lib/NAME.huz` works. `tests/lang/lib/` has an example. In the folders `lib` of other projects it is a mistake.
 
 ## Math
 

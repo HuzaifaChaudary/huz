@@ -7,6 +7,9 @@
 // Each of them becomes a declaration of its own (D_FUN) that has an Extern. The library "huz" is the runtime: only
 // files of huz's own library may use it, and the types must be those that HUZ_RT in rt.h gives the function.
 #include "lower.h"
+#include <unistd.h>
+
+enum { MOST = 32 }; // parameters, as in calls of functions of huz
 
 // ---------------------------------------------------------------- the declaration
 static bool word(const char *p, const char *w) {
@@ -37,10 +40,18 @@ static const char *over_line(const char *p, const char *end, int *depth) {
   return p < end ? p : end;
 }
 
-// A file that belongs to huz: it is part of the compiler, or lies in a folder named lib as it does in huz's repository
+// A file that belongs to huz: it is part of the compiler, or lies in a folder named lib of huz's repository, which is
+// known by one of its source files. Many other projects have a folder of that name.
 static bool of_huz(const Module *m) {
-  const size_t dir = (size_t)(os_file_name(m->path) - m->path);
-  return m->lib || (dir > 3 && !memcmp(m->path + dir - 4, "lib", 3) && (dir == 4 || strchr("/\\", m->path[dir - 5])));
+  const int dir = (int)(os_file_name(m->path) - m->path) - 4; // what stands before lib/
+  if (m->lib) return true;
+  if (dir < 0 || memcmp(m->path + dir, "lib", 3) || (dir && !strchr("/\\", m->path[dir - 1]))) return false;
+  for (int up = 0; up <= 6; up += 3) { // lib/ itself, or tests/lang/lib/
+    char path[4096];
+    const int n = snprintf(path, sizeof path, "%.*s%.*ssrc/extern.c", dir, m->path, up, "../../");
+    if (n < (int)sizeof path && !access(path, R_OK)) return true;
+  }
+  return false;
 }
 
 static Decl *one_function(const Extern *from, Decl *d, u32 pos, u32 line) {
@@ -96,6 +107,7 @@ void extern_rest(Diags *dg, Toks *tk, Arena *syms, Decl *d) {
   Extern *x = d->ext;
   x->name = d->name;
   if (d->ntparams) fail_at(dg, d->m, d->line, d->col, "a function of another library has no type parameters");
+  if (d->nparams > MOST) fail_at(dg, d->m, d->line, d->col, "a function of another library has at most 32 parameters");
   lex(tk, dg, syms, d->m, d->body, d->end, d->body_line, false);
   const Tok *t = tk->p;
   if (t->k == TK_ASSIGN && t[1].k == TK_STR) {
@@ -154,7 +166,7 @@ static const char *result_letters(const Type *t) {
 
 void extern_check(Diags *dg, Decl *d) {
   Extern *x = d->ext;
-  char args[2 * 64 + 1];
+  char args[2 * MOST + 1]; // at most two letters for each
   u32 n = 0;
   for (u32 i = 0; i < d->nparams; i++) {
     const Param *p = &d->params[i];
@@ -229,7 +241,7 @@ static u32 narrow(Lower *L, u32 r, const Type *t) {
 
 Val extern_call(Lower *L, Decl *d, Val *v) {
   const Extern *x = d->ext;
-  u32 args[2 * 64], na = 0, cells[64], res[2], nr = 0;
+  u32 args[2 * MOST], na = 0, cells[MOST], res[2], nr = 0;
   for (u32 i = 0; i < d->nparams; i++) {
     const Type *t = d->params[i].ty;
     u32 *r = to_regs(L, &v[i]);

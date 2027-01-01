@@ -334,6 +334,17 @@ def rebuilds(o, backend, tmp):
                 return f"{what}: got {got}, expected {want}"
 
 
+def other_lib(o, tmp):
+    """Many projects have a folder named lib. Only the one in huz's repository is huz's library."""
+    folder = os.path.join(tmp, "other", "lib")
+    os.makedirs(folder)
+    with open(os.path.join(folder, "mine.huz"), "w") as f:
+        f.write('extern "huz" fun now() int = "clock_ns"\nsay now()\n')
+    code, out, err = run([o.compiler, "check", "mine.huz"], folder)
+    if code != 1 or "only for the files of huz's own library" not in err:
+        return f"another project's lib/mine.huz may call the runtime: exit code {code}, {err.strip()[:300]}"
+
+
 def names_in(folder):
     path = os.path.join(HERE, folder)
     names = [f[:-4] for f in sorted(os.listdir(path)) if f.endswith(".huz")] if os.path.isdir(path) else []
@@ -374,6 +385,7 @@ def main():
         jobs += [(f"errors/{n}", mistake, (o, n)) for n in names_in("errors")]
         if "native" in backends:
             jobs += [(f"check/{n}", unit, (o, n)) for n in names_in("check")]
+            jobs += [("extern in another lib folder", other_lib, (o, tmp))]
     if o.names:
         jobs = [j for j in jobs if any(n in j[0] for n in o.names)]
     t0, bad = time.time(), 0
