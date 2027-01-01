@@ -3066,6 +3066,7 @@ static Node *parse_range(Lower *L, u32 pos, u32 end, u32 line, bool *is_expr, bo
 }
 
 Node *read_body(Lower *L, Decl *d) {
+  if (d->ext) return NULL;
   jmp_buf out;
   Diags quiet = {.arena = &L->a, .out = &out}; // an error is reported where the function itself is compiled
   if (setjmp(out)) {

@@ -1,0 +1,3 @@
+extern "huz" fun clock_ns() int
+say clock_ns()
+# error: 1: extern "huz" is only for the files of huz's own library

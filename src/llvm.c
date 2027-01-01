@@ -226,6 +226,11 @@ static const char *const RT_ARG[RT_COUNT] = {
 #undef X
 };
 
+enum { RT_ARGS = 16 }; // at most
+#define X(n, r, a) _Static_assert(sizeof(a) <= RT_ARGS + 1, #n " has too many arguments");
+HUZ_RT(X)
+#undef X
+
 // What LLVM may assume about the runtime, read off rt.c. Memory effects are stated only for
 // functions that touch neither the free lists in huz_ctx nor memory they were not handed.
 //
@@ -1740,9 +1745,9 @@ static uint32_t rt_types(const char *sig, uint8_t *ty) {
 static void rt_call(Em *e, const Ins *n) {
   uint32_t id = n->a, na = n->c & 0xffff, nr = n->c >> 16;
   const uint32_t *x = e->f->extra + n->b;
-  uint8_t at[8], rt[2];
+  uint8_t at[RT_ARGS], rt[2];
   uint32_t want = rt_types(RT_ARG[id], at), nres = rt_types(RT_RES[id], rt);
-  Val arg[8];
+  Val arg[RT_ARGS];
   for (uint32_t i = 0; i < want; i++) {
     arg[i] = i < na ? use(e, x[i]) : v_int(0, at[i]);
     if (at[i] == T_F64 && arg[i].ty == T_F32) arg[i] = conv(e, "fpext", arg[i], T_F64);
@@ -2443,7 +2448,7 @@ static void put_declarations(Em *e) {
   if (u->same) put_same_at(e);
   for (uint32_t id = 0; id < RT_COUNT; id++) {
     if (!u->rt[id]) continue;
-    uint8_t at[8], rt[2];
+    uint8_t at[RT_ARGS], rt[2];
     uint32_t na = rt_types(RT_ARG[id], at), nr = rt_types(RT_RES[id], rt);
     const char *attr = RT_ATTR[id] ? RT_ATTR[id] : "nounwind";
     if ((id == RT_trap || id == RT_check_fail) && !merge) attr = "cold noreturn nounwind";

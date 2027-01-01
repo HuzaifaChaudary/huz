@@ -1,0 +1,5 @@
+extern "huz"
+  fun clock_ns() int
+  fun str_find(text: str) int
+say str_find("a")
+# error: 3: str_find is "pipi" -> "i" in src/rt.h, but "pi" -> "i" here
