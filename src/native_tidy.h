@@ -104,6 +104,14 @@ static inline bool writes(const Ins *in) { // may it change memory that LD can s
   }
 }
 
+// On x86-64 a division by zero stops the program, and so does the smallest number divided by -1, even if nobody reads
+// the result. On arm64 both just give a number.
+#ifdef __x86_64__
+enum { DIVISION_STOPS = 1 };
+#else
+enum { DIVISION_STOPS = 0 };
+#endif
+
 // Can it be left out when nobody reads the result, and be computed early? (P in OPK, or proven safe.)
 static inline bool pure(const Ins *in) {
   if (OPK[in->op] & P) return true;
@@ -545,6 +553,8 @@ static void enter_loop(Tidy *t, u32 at) {
       if (!room_for[cl]) continue;
       if ((u->op == IR_ADD || u->op == IR_ADDW) && rebase(t, j, id, start)) k = OPK[IR_LEA];
       if (!pure(u)) continue;
+      // What makes a division safe where it stands, such as the test of the loop, may not hold in front of the loop.
+      if (DIVISION_STOPS && (u->op == IR_DIV || u->op == IR_REM) && (!(u->fl & F_IMM) || u->b + 1 < 2)) continue;
       if (u->op == IR_ICONST && !l->inner && !u->c && u->b < 65536) continue; // one instruction either way
       if ((k & A) && !fixed_in(t, now(t, u->a), id, start)) continue;
       if ((k & B) && !(u->fl & F_IMM) && !fixed_in(t, now(t, u->b), id, start)) continue;

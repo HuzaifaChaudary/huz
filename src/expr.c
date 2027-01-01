@@ -1714,6 +1714,7 @@ static Val slice_expr(Lower *L, Node *n) {
   Val lo = n->b ? ex_to(L, n->b, g_prim[P_INT]) : int_val(g_prim[P_INT], 0);
   if (lo.cat == C_MEM || (n->c && n->c->fl & NF_MUTS)) lo = snapshot(L, lo);
   Val hi = n->c ? ex_to(L, n->c, g_prim[P_INT]) : scalar_val(L, g_prim[P_INT], r[1]);
+  if (n->c) hi = snapshot(L, hi); // a slice from 0 keeps this as its length: a variable may change later
   L->holds.n = nh;
   if (n->c && n->fl & NF_INCL) hi = arith(L, n, TK_ADD, hi, int_val(g_prim[P_INT], 1));
   u32 h = to_reg(L, &hi), *q = regs(L, 3);

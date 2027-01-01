@@ -1,0 +1,53 @@
+# Divisions that are safe where they stand, because of a test around them, and whose numbers do not change in a loop.
+# Nothing may compute them where that test has not been made: on Intel and AMD processors a division by zero stops
+# the program, and so does the smallest number divided by -1.
+
+fun rounds(k, n: int) int # no round if k is 0
+  total := 0
+  z := 100
+  while 1 < k
+    z -= 1
+    if z < 0: break
+    total +%= n / k + n % k
+  ret total
+
+fun both(k, n: int) int
+  total := 0
+  z := 3
+  while 1 < k and z > 0
+    z -= 1
+    total +%= (if k % k <= n then total else 8) - 2
+  ret total
+
+fun counted(xs: [int], d: int) int
+  total := 0
+  if d > 0
+    for x in xs: total +%= x + 1000 / d
+  ret total
+
+fun inside(xs: [int], d: int) int
+  total := 0
+  for x in xs
+    if d != 0: total +%= x / d + 7 % d
+  ret total
+
+fun least(xs: [int], a, d: int) int # a / -1 has no result if a is the smallest number
+  total := 0
+  for x in xs
+    if d < -1 or d > 0: total +%= x + a / d
+  ret total
+
+fun guarded(n, d: int) int = if d != 0 then n / d else -1
+
+fun small(xs: [i32], d: i32) i32
+  total: i32 = 0
+  for x in xs
+    if d > 1: total +%= x % d
+  ret total
+
+const LEAST = -9223372036854775807 - 1
+xs := [1, 2, 3, 4, 5, 6, 7]
+for k in [0, 1, 2, 3, -1]: say "{k}: {rounds(k, 10)} {both(k, 10)} {counted(xs, k)} {inside(xs, k)} {guarded(9, k)}"
+for d in [0, -1, -2, 3]: say "{d}: {least(xs, LEAST, d)} {least([], LEAST, d)} {inside([], d)}"
+ys: [i32] = [5, 6, 7, -8]
+for d in [0, 1, 2, 5]: say "{d}: {small(ys, i32(d))}"

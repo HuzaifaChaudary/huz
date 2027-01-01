@@ -346,7 +346,9 @@ static bool reads_memory(const Cg *c, const Ins *d, const Ins *u, u32 v) {
     if (ty_is_float(u->ty)) return false;
     // fall through
   case IR_BOUND:
-    if (ty_size(d->ty) < (u->op == IR_BOUND ? 8 : 4)) return false;
+    // A compare reads 8 bytes of memory if its own type has 8, and 4 otherwise. The load may be narrower than that
+    // type: a cast that only passes the 64 bits of a register on is gone by now (same_bits).
+    if (ty_size(d->ty) != (u->op == IR_BOUND || ty_size(u->ty) == 8 ? 8 : 4)) return false;
     return imm || u->b == v || (bconst(c, u, &k) && k == (i32)k);
   case IR_ADD:
   case IR_SUB:
