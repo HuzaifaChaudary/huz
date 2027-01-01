@@ -29,4 +29,11 @@ for n in os.environ["PROGRAMS"].split(","):
     d = subprocess.run(["objdump", "-d", "--no-show-raw-insn", out], capture_output=True, text=True).stdout
     for line in d.splitlines():
         print(f"DUMP| {n} C asm| {line}")
+    if n == "queens":  # and the shapes of benchmarks/probe/queens_var.c
+        for v in (3, 4, 6):
+            out = tmp / f"qv{v}{EXE}"
+            subprocess.run(["clang", "-O3", "-march=native" if X86 else "-mcpu=native", f"-DV={v}", pathlib.Path(__file__).resolve().parent / "queens_var.c", "-o", out], check=True)
+            d = subprocess.run(["objdump", "-d", "--no-show-raw-insn", out], capture_output=True, text=True).stdout
+            for line in d.splitlines():
+                print(f"DUMP| {n} c{v} asm| {line}")
     sys.stdout.flush()
