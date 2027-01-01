@@ -160,7 +160,7 @@ static void put_vector(Em *e, Val a) { // a register, or a constant for all lane
 }
 
 #define VT(ty) ((VtArg){(uint8_t)(ty)})         // <8 x double>, or <16 x double>
-#define LANE_BIT(e) ((e)->lanes == LANES ? 1 : 2) // in the lists of what has to be declared
+#define LANE_BIT(e) (1 << ((e)->lanes - 8) / 4)  // 8, 12 or 16 lanes in the lists of what has to be declared
 
 static Val vec2(Em *e, const char *op, Val a, Val b) {
   room(&e->t, 4096);
@@ -213,8 +213,13 @@ static Val vec_fit(Em *e, Val a, int ty) {
 // Masks: -1 in the lanes that are meant, 0 in the others. Either vectors, or one whole number of 64 or 128
 // bits (e->word) that holds the eight elements side by side. Constants are the same for all lanes.
 static const char *word_type(const Em *e, int ty) {
-  const int bits = BITS[ty] * e->lanes;
-  return bits == 64 ? "i64" : bits == 128 ? "i128" : "i256";
+  switch (BITS[ty] * e->lanes) {
+  case 64: return "i64";
+  case 96: return "i96";
+  case 128: return "i128";
+  case 192: return "i192";
+  default: return "i256";
+  }
 }
 
 static Val to_word(Em *e, Val a) { // the vector a in ordinary registers
@@ -1610,13 +1615,16 @@ static int recurrence(const Nest *N, const Inner *l) {
 
 // Sixteen rounds at a time? In mandelbrot's z = z * z + c a step waits ten cycles for the one before, and eight
 // rounds of it are work for six: half of the vector units stand still. A second eight rounds fill them, and as many
-// steps do twice the work. That needs registers of 32 bytes; where 16 bytes are all there is (arm64), eight rounds
-// keep the units busy already, and sixteen bring nothing (measured on an Apple M5: 39.4 and 39.9 ms).
-// It does not pay if the divider is what a step waits for, or if the units are busy: then twice the rounds take
-// twice as long, and the lanes that have left their loop wait longer for the last one.
+// steps do twice the work: mandelbrot takes 31 ms instead of 44 on an AMD Zen 4 and 49 instead of 73 on an Intel
+// Xeon 8573C. It does not pay if the divider is what a step waits for, or if the units are busy: then twice the
+// rounds take twice as long, and the lanes that have left their loop wait longer for the last one.
+// Only with registers of 64 bytes. In 16 registers of 32 bytes the four values of sixteen rounds do not fit, they
+// go through memory, and what is left of the gain is 7% (AMD Zen 3: 55.3 and 51.6 ms); twelve rounds LLVM takes
+// apart into single numbers. With registers of 16 bytes (arm64) eight rounds keep the units busy already (Apple M5:
+// 39.4 ms, and 39.9 with sixteen).
 static bool more_pays(const Nest *N) {
 #ifdef __x86_64__
-  if (!enabled(N->e->mod, OPT_sixteen)) return false;
+  if (!enabled(N->e->mod, OPT_sixteen) || !N->e->mod->wide512) return false;
   bool any = false;
   for (uint32_t k = 0; k < N->ninner; k++) {
     const Inner *l = &N->inner[k];
@@ -1682,7 +1690,7 @@ static Nest *plan_nest(Em *e, uint32_t loop, uint32_t end, uint32_t id) {
     for (uint32_t p = 0; p < N->nplace; p++) N->slots = set_or(N->slots, set_or(N->place[p].vary, N->place[p].differ));
   }
   if (N->ok && N->commit && N->latch - N->commit <= 48 && separate(N) && (e->mod->any_nest || pays(N))) {
-    if (e->mod->more_lanes || more_pays(N)) N->lanes = MORE_LANES;
+    N->lanes = e->mod->more_lanes ? e->mod->more_lanes : more_pays(N) ? MORE_LANES : LANES;
     return N;
   }
   free_nest(N);

@@ -283,7 +283,7 @@ static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id ==
   X(jam)     /* an outer loop runs four rounds at once around its inner loop */                          \
   X(wide)    /* four rounds of the loop around such a nest go together, see llvm_jam.h */                \
   X(lanes)   /* eight rounds of an outer loop run in step, one in each lane of the vectors */            \
-  X(sixteen) /* x86-64: sixteen, if the steps of its inner loop wait for each other, see more_pays */    \
+  X(sixteen) /* x86-64 with AVX-512: sixteen, if the steps of its inner loop wait for each other */     \
   X(chains)  /* h = h * 31 + x: several rounds are made at a time and then joined, see llvm_chains.h */  \
   X(tiny)    /* a tiny loop that jumps about in memory does four rounds between two tests of its end */  \
   X(place)   /* functions are moved a little so that their loops do not lie in bad places */             \
@@ -337,7 +337,7 @@ enum { MEM_COPY, MEM_MOVE, MEM_FILL };
 typedef struct {
   bool ovf[6][4], bitop[3][4], fun1[5][2], fuse[2][2], sat[2][4][2], mem[3], prefetch, rt[RT_COUNT];
   bool assume;
-  uint8_t lanes_any, lanes_ovf[6][4], lanes_fun1[5][2], lanes_fuse[2][2]; // the same on vectors: bit 0 of 8 lanes, bit 1 of 16
+  uint8_t lanes_any, lanes_ovf[6][4], lanes_fun1[5][2], lanes_fuse[2][2]; // the same on vectors: see LANE_BIT
   uint16_t reduce[8], stop[2];                                                 // see vl_shape()
   bool minus0[2], fence[2];                                                    // see find_sums()
   bool traps, fails; // the functions that look up the line and call huz_trap or huz_check_fail
@@ -373,10 +373,11 @@ typedef struct { // facts about the module, shared by the parts it is split into
   uint32_t nparts;
   uint32_t off;  // optimisations that are switched off, one bit per OPT_*
   bool any_nest; // for tests: run nests in step even if that does not pay
-  bool more_lanes; // for tests: and sixteen rounds at a time
+  uint8_t more_lanes; // for tests: and so many rounds at a time (12 or 16)
   bool fuses;    // there are sums of products with one rounding
   const char *triple, *layout;
   bool old; // LLVM 16 to 18: no range(...) in signatures, no trunc nuw
+  bool wide512, zen4; // x86-64: the processor has registers of 64 bytes (AVX-512); it is an AMD Zen 4
 } Mod;
 
 static inline bool enabled(const Mod *m, int opt) { return !(m->off >> opt & 1); }
@@ -2235,8 +2236,8 @@ static void put_declarations(Em *e) {
     TyArg t = TY(W[w]);
     for (int k = 0; k < 6; k++) {
       if (u->ovf[k][w]) P("declare { ", t, ", i1 } @llvm.", OVF[k], ".with.overflow.", t, "(", t, ", ", t, ")\n");
-      for (uint32_t n = 8; n <= 16; n += 8)
-        if (u->lanes_ovf[k][w] & n >> 3)
+      for (uint32_t n = 8; n <= 16; n += 4)
+        if (u->lanes_ovf[k][w] >> (n - 8) / 4 & 1)
           P("declare { <", n, " x ", t, ">, <", n, " x i1> } @llvm.", OVF[k], ".with.overflow.v", n, t),
               P("(<", n, " x ", t, ">, <", n, " x ", t, ">)\n");
     }
@@ -2250,14 +2251,14 @@ static void put_declarations(Em *e) {
     TyArg t = TY(T_F64 + s);
     for (int k = 0; k < 5; k++) {
       if (u->fun1[k][s]) P("declare ", t, " @llvm.", FUN1[k], ".", FW[s], "(", t, ")\n");
-      for (uint32_t n = 8; n <= 16; n += 8)
-        if (u->lanes_fun1[k][s] & n >> 3)
+      for (uint32_t n = 8; n <= 16; n += 4)
+        if (u->lanes_fun1[k][s] >> (n - 8) / 4 & 1)
           P("declare <", n, " x ", t, "> @llvm.", FUN1[k], ".v", n, FW[s], "(<", n, " x ", t, ">)\n");
     }
     for (int k = 0; k < 2; k++) {
       if (u->fuse[k][s]) P("declare ", t, " @llvm.", FUSE[k], ".", FW[s], "(", t, ", ", t, ", ", t, ")\n");
-      for (uint32_t n = 8; n <= 16; n += 8)
-        if (u->lanes_fuse[k][s] & n >> 3)
+      for (uint32_t n = 8; n <= 16; n += 4)
+        if (u->lanes_fuse[k][s] >> (n - 8) / 4 & 1)
           P("declare <", n, " x ", t, "> @llvm.", FUSE[k], ".v", n, FW[s]),
               P("(<", n, " x ", t, ">, <", n, " x ", t, ">, <", n, " x ", t, ">)\n");
     }
@@ -2267,12 +2268,12 @@ static void put_declarations(Em *e) {
   if (u->fence[0]) P("declare double @llvm.arithmetic.fence.f64(double)\n");
   if (u->fence[1]) P("declare float @llvm.arithmetic.fence.f32(float)\n");
   if (u->assume) P("declare void @llvm.assume(i1)\n");
-  if (u->lanes_any & 1) P("declare i64 @llvm.vector.reduce.or.v8i64(<8 x i64>)\n");
-  if (u->lanes_any & 2) P("declare i64 @llvm.vector.reduce.or.v16i64(<16 x i64>)\n");
+  for (uint32_t n = 8; n <= 16; n += 4)
+    if (u->lanes_any >> (n - 8) / 4 & 1) P("declare i64 @llvm.vector.reduce.or.v", n, "i64(<", n, " x i64>)\n");
   for (int k = 0; k < 8 * 16; k++) {
     const uint32_t lanes = 8u << k % 16 / 4;
     TyArg t = TY(W[k % 4]);
-    if (!(u->reduce[k / 16] >> k % 16 & 1) || (k == VL_OR * 16 && u->lanes_any & 1) || (k == VL_OR * 16 + 4 && u->lanes_any & 2))
+    if (!(u->reduce[k / 16] >> k % 16 & 1) || (k == VL_OR * 16 && u->lanes_any & 1) || (k == VL_OR * 16 + 4 && u->lanes_any & 4))
       continue;
     P("declare ", t, " @llvm.vector.reduce.", VL_SUM[k / 16], ".v", lanes, t, "(<", lanes, " x ", t, ">)\n");
   }
@@ -3209,7 +3210,7 @@ static void find_kept(Mod *mod) {
 static void prepare(Mod *mod, const IrModule *m) {
   uint32_t nf = m->nfuncs, sp = 0;
   mod->m = m, mod->off = switched_off(), mod->any_nest = getenv("HUZ_LLVM_NESTS") != NULL;
-  mod->more_lanes = mod->any_nest && !strcmp(getenv("HUZ_LLVM_NESTS"), "16");
+  if (mod->any_nest) mod->more_lanes = !strcmp(getenv("HUZ_LLVM_NESTS"), "16") ? 16 : !strcmp(getenv("HUZ_LLVM_NESTS"), "12") ? 12 : 0;
   mod->name = xzalloc(nf * sizeof *mod->name), mod->symbol = xzalloc(nf * sizeof *mod->symbol);
   mod->reach = xzalloc(nf), mod->addr_taken = xzalloc(nf), mod->shared = xzalloc(nf);
   mod->part = xzalloc(nf * sizeof *mod->part), mod->levels = xzalloc(nf);
@@ -3273,12 +3274,21 @@ static int by_number(const void *a, const void *b) {
   return (x > y) - (x < y);
 }
 
+// Is this one of the machine flags (a whole line of them)?
+static bool has_flag(const char *flags, const char *line) {
+  const size_t n = strlen(line);
+  for (const char *at = flags; (at = strstr(at, line)) != NULL; at += n)
+    if ((at == flags || at[-1] == '\n') && (at[n] == '\n' || !at[n])) return true;
+  return false;
+}
+
 // Compile all parts. The result is the same for any number of jobs.
 static bool pool_run(Pool *p, const IrModule *m, const LlvmOptions *opt, char *err, size_t errcap) {
   Tools *tools = xrealloc(NULL, sizeof *tools);
   p->tools = tools, p->opt = opt;
   if (!load_tools(tools, opt->cpu, err, errcap)) return false;
   p->mod.triple = tools->triple, p->mod.layout = tools->layout, p->mod.old = !strcmp(tools->old, "old");
+  p->mod.wide512 = has_flag(tools->flags, "+avx512f"), p->mod.zen4 = has_flag(tools->flags, "znver4");
   prepare(&p->mod, m);
   uint32_t n = p->mod.nparts;
   set_command(p);
