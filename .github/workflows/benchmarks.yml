@@ -27,4 +27,4 @@ jobs:
         run: make -j3
       - if: runner.os == 'Windows'
         run: mingw32-make -j4 CC="clang -target x86_64-w64-windows-gnu"
-      - run: python benchmarks/run.py --rounds 10 | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python benchmarks/run.py --rounds 30 | tee -a "$GITHUB_STEP_SUMMARY"
