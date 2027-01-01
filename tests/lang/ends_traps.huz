@@ -1,0 +1,73 @@
+# Functions whose first tests are made in front of their calls (rule `ends`, see ends.huz), and a call that must stop
+# the program: in one of these first steps, on a way out, or in the rest of the function. The program must stop at the
+# same line with the same message as without the rule, after the same output. An argument is the name of a case and a
+# number, as in look=12. With a second argument the program shows how far it got.
+name := args()[0].split("=")[0]
+bad := args()[0].split("=")[1].to_int() or 0
+show := args().len > 1
+
+# The first steps read a place that the list does not have.
+fun look(a: [int], i: int, show: bool) int
+  if a[i] == 0: ret 0
+  if show: say "look {i}"
+  total := a[i]
+  for k in 1..3
+    total += look(a, i + k, show)
+  ret total
+
+# A first step overflows.
+fun grow(n, depth, bad: int, show: bool) int
+  big := n * n
+  if depth == 0: ret big
+  if show: say "grow {n}"
+  s := 0
+  for i in 0..2
+    s += grow(n * (2 + bad) + i, depth - 1, bad, show) % 7
+  ret s
+
+# A way out divides by nothing.
+fun part(n, by: int, show: bool) int
+  if n < 3: ret 100 / by
+  if show: say "part {n} {by}"
+  s := 0
+  for i in 1..3
+    s += part(n - i, by - 1, show)
+  ret s
+
+# The rest overflows, with what the calls gave.
+fun heap(n, bad: int, show: bool) int
+  if n == 0: ret bad
+  if show: say "heap {n}"
+  s := 0
+  for i in 0..4
+    s += heap(n - 1, bad, show) * 1000
+  ret s
+
+# The rest writes past the end of a list that it got.
+fun fill(a!: [int], from, to, bad: int, show: bool)
+  if to - from < 2: ret
+  mid := from + (to - from) / 2
+  if show: say "fill {from} {to}"
+  a[mid + bad / 100] += 1
+  for half in 0..2
+    fill(a!, if half == 0 then from else mid, if half == 0 then mid else to, bad, show)
+
+# The test of a loop that makes no round reads a place that is not there.
+fun chain(to: [int], at, depth: int, show: bool) int
+  n := 0
+  here := at
+  while to[here] != here and n < 3
+    if show: say "chain {here} {n}"
+    n += 1 + chain(to, to[here] + depth, depth + 1, show) % 5
+    here = to[here]
+  ret n
+
+if name == "look": say look([1 + i % 3 for i in 0..bad], 0, show)
+if name == "grow": say grow(3, 6, bad, show)
+if name == "part": say part(9, bad, show)
+if name == "heap": say heap(7, bad, show)
+if name == "fill"
+  a := [0: 64]
+  fill(a!, 0, 64, bad, show)
+  say a[31]
+if name == "chain": say chain([(i * 5 + bad) % 40 for i in 0..30], 1, 0, show)

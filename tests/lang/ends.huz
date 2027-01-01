@@ -1,0 +1,140 @@
+# A function that calls itself tests first whether the call would return at once, and then calls the rest of
+# itself (rule `ends`, src/llvm_ends.h). Each function here has another kind of first steps.
+const ALL: u32 = (1 << 9) - 1
+
+# Two ways out: a result, and a loop that makes no round. The rest starts inside the loop.
+fun place(cols, left, right: u32) int
+  if cols == ALL: ret 1
+  n := 0
+  free := ALL & ~(cols | left | right)
+  while free != 0
+    bit := free & (~free + 1)
+    free ^= bit
+    n += place(cols | bit, (left | bit) << 1, (right | bit) >> 1)
+  ret n
+
+# A list that is changed, and comes back as it went in.
+fun sort(a!: [int], from, to: int)
+  lo, hi := from, to
+  while hi - lo > 1
+    pivot := a[lo + (hi - lo) / 2]
+    i, j := lo, hi - 1
+    while i <= j
+      while a[i] < pivot: i += 1
+      while a[j] > pivot: j -= 1
+      if i <= j
+        t := a[i]
+        a[i] = a[j]
+        a[j] = t
+        i += 1
+        j -= 1
+    sort(a!, lo, j + 1)
+    lo = i
+
+# The way out computes its result from what the first steps found.
+fun walk(n, depth: int) int
+  twice := n * 2
+  if depth > 4: ret twice + 1
+  sum := 0
+  for i in 0..3
+    sum += walk(n + i, depth + 1) % 1000
+  ret sum
+
+# The first steps read a list.
+fun look(a: [int], i: int) int
+  if a[i] == 0: ret 0
+  total := a[i]
+  for k in 1..3
+    total += look(a, i + k)
+  ret total
+
+# Two results.
+fun both(n: int) (int, int)
+  if n <= 0: ret (0, 1)
+  a, b := 0, 0
+  for i in 0..2
+    x, y := both(n - 1 - i)
+    a += x + 1
+    b += y
+  ret (a, b)
+
+# Numbers with a point. One that is not a number goes the way it went before: it is not below 1.
+fun shrink(x: f64, depth: int) f64
+  if x < 1.0: ret x
+  if depth > 5: ret -1.0
+  s := 0.0
+  for i in 0..2
+    s += shrink(x / 3.0 + f64(i), depth + 1)
+  ret s
+
+# The first steps make a number of their own from a parameter.
+fun count(n: int) int
+  m := n - 1
+  if m < 0: ret 0
+  t := 1
+  for i in 0..2
+    t += count(m - i)
+  ret t
+
+# Results that come back crosswise, into the places the arguments came from.
+fun turn(a, b, n: int) (int, int)
+  if n == 0: ret (b, a)
+  x, y := a, b
+  for i in 0..2
+    x, y = turn(x, y + i, n - 1)
+  ret (x, y)
+
+# Three ways out in a row.
+fun grade(n, depth: int) int
+  if n < 0: ret -1
+  if n == 0: ret 0
+  if depth == 0: ret n
+  best := 0
+  for step in 1..4
+    got := grade(n - step * depth, depth - 1)
+    if got > best: best = got
+  ret best + 1
+
+# A loop in a loop: the rest starts in the outer one.
+fun grid(n: int) int
+  sum := 0
+  for i in 0..n
+    for j in 0..n
+      sum += grid(n - 1 - j) + i
+  ret sum
+
+# Nothing to test first: the function speaks before it asks.
+fun loud(n: int) int
+  say "loud {n}"
+  if n == 0: ret 0
+  ret loud(n - 1) + 1
+
+# Without a loop: the tests in front of two calls.
+fun pair(n: int) int
+  if n < 2: ret n
+  say "pair {n}"
+  ret pair(n - 1) + pair(n - 3)
+
+say "place {place(0, 0, 0)}"
+a := [(i * 7919 + 13) % 1000 for i in 0..500]
+sort(a!, 0, a.len)
+sorted := true
+for i in 1..a.len
+  if a[i - 1] > a[i]: sorted = false
+say "sort {sorted} {a[0]} {a[250]} {a[499]}"
+say "walk {walk(3, 0)}"
+links := [if i < 14 then (i * 7 + 3) % 4 else 0 for i in 0..40]
+say "look {look(links, 0)}"
+x, y := both(9)
+say "both {x} {y}"
+say "shrink {shrink(50.0, 0):.6} {shrink(0.25, 0):.6}"
+nan := 0.0 / 0.0
+lost := shrink(nan, 0)
+say "shrink of what is not a number: {lost != lost}"
+say "count {count(12)}"
+p, q := turn(3, 1000, 6)
+say "turn {p} {q}"
+say "grade {grade(40, 5)} {grade(-3, 2)} {grade(0, 2)}"
+say "grid {grid(5)}"
+say "loud {loud(3)}"
+say "pair {pair(7)}"

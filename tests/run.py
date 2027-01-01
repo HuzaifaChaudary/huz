@@ -9,6 +9,8 @@
                           must stop with exit code 101 and that message, after printing NAME.out.
                           NAME.checks holds the number of index tests that build -O leaves in it.
                           NAME.asks holds the number of places where build -O asks for memory early.
+                          NAME.cuts holds the number of functions that build -O cuts into their first tests
+                          and the rest, with HUZ_NO=unroll, so that it is the same on every processor.
   tests/errors/NAME.huz   a program with a mistake. It says which: # error: LINE: text of the message
   tests/check/NAME.huz    a file of `test` blocks for `huz test`; NAME.err holds the report
 
@@ -36,10 +38,10 @@ def read(path, default=None):
         return f.read().decode("utf-8", "surrogateescape")
 
 
-def run(cmd, cwd, stdin="", timeout=20):
-    """Returns (exit code, stdout, stderr); a hang gives the code None."""
+def run(cmd, cwd, stdin="", timeout=20, env=None):
+    """Returns (exit code, stdout, stderr); a hang gives the code None. env: settings on top of those of this process."""
     try:
-        p = subprocess.run(UNDER + cmd, cwd=cwd, input=stdin.encode("utf-8", "surrogateescape"), capture_output=True, timeout=timeout)
+        p = subprocess.run(UNDER + cmd, cwd=cwd, input=stdin.encode("utf-8", "surrogateescape"), capture_output=True, timeout=timeout, env=dict(os.environ, **env) if env else None)
         return p.returncode, p.stdout.decode("utf-8", "surrogateescape"), p.stderr.decode("utf-8", "surrogateescape")
     except subprocess.TimeoutExpired:
         return None, "", ""
@@ -79,6 +81,13 @@ def program(o, name, backend, tmp):
             left = len(re.findall(rf"^ +{word}\b", out, re.M))
             if code != 0 or left != int(want):
                 return f"build -O {what.format(left)} instead of {int(want)}" if code == 0 else f"--emit-ir: exit code {code}"
+        want = read(base + ".cuts")
+        if want is not None:  # the rests are functions of their own in what LLVM gets
+            ll = exe + ".ll"
+            code, out, err = run([o.compiler, "build", "-O", "--emit-ll", ll, name + ".huz", "-o", exe + ".none"], folder, timeout=60, env={"HUZ_NO": "unroll"})
+            cut = len(re.findall(r'^define [^\n]*\.rest(#\d+)?"\(', read(ll) or "", re.M))
+            if code != 0 or cut != int(want):
+                return f"build -O cuts {cut} functions in two instead of {int(want)}" if code == 0 else f"--emit-ll: exit code {code}"
     if cases is None:
         return outcome(base, run(start + args, folder, stdin), want_code, want_err)
     problems = []

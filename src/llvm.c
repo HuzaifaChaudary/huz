@@ -280,6 +280,7 @@ static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id ==
   X(merge)   /* a function that only computes is pure although it may trap: equal calls are made once */ \
   X(order)   /* f(n - 2) + f(n - 1) calls f(n - 1) first, see order_calls */                             \
   X(unroll)  /* recursive functions are inlined into themselves a few levels deep */                     \
+  X(ends)    /* a function tests before it calls itself if that call returns at once, see llvm_ends.h */ \
   X(jam)     /* an outer loop runs four rounds at once around its inner loop */                          \
   X(wide)    /* four rounds of the loop around such a nest go together, see llvm_jam.h */                \
   X(lanes)   /* eight rounds of an outer loop run in step, one in each lane of the vectors */            \
@@ -374,6 +375,7 @@ typedef struct { // facts about the module, shared by the parts it is split into
   uint32_t *part;           // which part defines it
   uint32_t *weight;         // of each part: its number of instructions, about
   uint8_t *levels;          // how many levels of its recursion to unroll
+  struct EndSplit *ends;    // the module with the functions that call themselves cut in two, or NULL
   uint8_t *plain;           // see plain() in llvm_inline.h
   IrFunc **flat;            // the function with small calls in its nests replaced or its own calls ordered, or NULL
   uint8_t *ordered;         // it is the latter
@@ -2017,6 +2019,7 @@ static void alias_metadata(Em *e, const uint32_t *classes) {
 #include "llvm_jam.h"
 #include "llvm_chains.h"
 #include "llvm_lines.h"
+#include "llvm_ends.h"
 #include "llvm_vectors.h"
 #include "llvm_scans.h"
 
@@ -3232,8 +3235,10 @@ static void find_kept(Mod *mod) {
 }
 
 static void prepare(Mod *mod, const IrModule *m) {
+  mod->off = switched_off();
+  if (enabled(mod, OPT_ends) && (mod->ends = split_ends(m, enabled(mod, OPT_unroll)))) m = &mod->ends->m;
   uint32_t nf = m->nfuncs, sp = 0;
-  mod->m = m, mod->off = switched_off(), mod->any_nest = getenv("HUZ_LLVM_NESTS") != NULL;
+  mod->m = m, mod->any_nest = getenv("HUZ_LLVM_NESTS") != NULL;
   if (mod->any_nest) mod->more_lanes = !strcmp(getenv("HUZ_LLVM_NESTS"), "16") ? 16 : !strcmp(getenv("HUZ_LLVM_NESTS"), "12") ? 12 : 0;
   mod->scan_one = mod->triple && !strncmp(mod->triple, "aarch64", 7) ? SCAN_ONE_ARM_SERVER : SCAN_ONE; // Apple: arm64
   mod->scan_bytes = SCAN_BYTES;
@@ -3321,6 +3326,7 @@ static bool pool_run(Pool *p, const IrModule *m, const LlvmOptions *opt, char *e
   p->mod.triple = tools->triple, p->mod.layout = tools->layout, p->mod.old = !strcmp(tools->old, "old");
   p->mod.wide512 = has_flag(tools->flags, "+avx512f"), p->mod.zen4 = has_flag(tools->flags, "znver4");
   prepare(&p->mod, m);
+  m = p->mod.m; // with the functions that `ends` cut in two
   uint32_t n = p->mod.nparts;
   set_command(p);
   cache_open(&p->cache);
@@ -3353,6 +3359,7 @@ static void pool_free(Pool *p) {
   free(m->order), free(m->name), free(m->name_arena), free(m->symbol), free(m->symbol_arena), free(m->line),
       free(m->line_at);
   free(m->reach), free(m->addr_taken), free(m->shared), free(m->part), free(m->weight), free(m->levels);
+  free_ends(m->ends);
   free(p);
 }
 
