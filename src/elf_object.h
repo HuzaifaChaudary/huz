@@ -147,6 +147,7 @@ static bool relocate(const Obj *o, const Elf64_Shdr *rs, uint8_t *out, uint64_t 
   const Elf64_Rela *r = (const Elf64_Rela *)(const void *)(o->p + rs->sh_offset), *end = r + rs->sh_size / sizeof *r;
   for (; r < end; r++) {
     const uint32_t ix = (uint32_t)ELF64_R_SYM(r->r_info);
+    if (!r->r_info) continue; // see link_keep
     if (ix >= o->nsym || r->r_offset + 4 > o->sec[sec].sh_size) return false;
     // What is relative to a section means the place there, wherever its function has gone.
     const Elf64_Sym *s = &o->sym[ix];

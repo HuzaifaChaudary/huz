@@ -16,7 +16,7 @@
 #include <immintrin.h>
 #endif
 
-// The shared slow paths (native_x64.h) keep every register except rax and rdx:
+// The shared slow paths (image_x64.h) keep every register except rax and rdx:
 //   CALL_NEW    rax = bytes, a multiple of 16 -> rax = block
 //   CALL_GROW   [rsp] = ptr, cap, len, element size -> [rsp] = ptr, cap
 
@@ -27,6 +27,9 @@ enum { RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI, R8, R9, R10, R11, R12, R13, R14, 
 enum { S0 = RAX, S1 = RDX, CTX = R15, FS0 = 13, FS1 = 14, FS2 = 15 };
 
 enum { ARGS_MIN = 7, TWO_OPERANDS = 1 };
+
+// A division by zero stops the program, and so does the smallest number divided by -1, even if nobody reads the result.
+enum { DIVISION_STOPS = 1 };
 
 static const uint32_t CALLER[2] = {0x0fc2u, 0x1fffu};
 static const uint32_t CALLEE[2] = {0x7028u, 0};
@@ -602,8 +605,9 @@ static void call_image(Cg *c, u32 target) {
 }
 
 static void call_rt(Cg *c, u32 id) {
+  c->b->calls[id] = true;
   if (!c->calls) alu_imm(c, W, AND, R(RSP), -16); // this one does not return, and the frame was not made for it
-  ins(c, 0xff, 2, at(CTX, (i32)id * 8));
+  ins(c, 0xff, 2, at(CTX, (i32)HUZ_SLOT(id) * 8));
 }
 
 static void trap_call(Cg *c, u32 kind) {

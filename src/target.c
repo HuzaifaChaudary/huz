@@ -40,14 +40,17 @@ enum { OWN = LINUX_X64 };
 #endif
 
 const Target *g_target = &TARGET[OWN];
+static bool named;
 
-bool target_is_own(void) { return g_target == &TARGET[OWN]; }
+bool target_is_named(void) { return named; }
+
+bool target_runs_here(void) { return g_target == &TARGET[OWN]; }
 
 bool target_has_own_processor(void) { return g_target->arch == TARGET[OWN].arch; }
 
 bool target_choose(const char *name) {
   for (int i = 0; i < TARGETS; i++)
-    if (!strcmp(TARGET[i].name, name)) return g_target = &TARGET[i], true;
+    if (!strcmp(TARGET[i].name, name)) return g_target = &TARGET[i], named = true;
   return false;
 }
 

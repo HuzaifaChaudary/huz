@@ -28,11 +28,11 @@ TARGET = -D_GNU_SOURCE -D__USE_MINGW_ANSI_STDIO=1 -D__USE_MINGW_SETJMP_NON_SEH
 LIBS = -static -lpthread -Wl,--stack,16777216
 endif
 CHECK_FLAGS = $(if $(CHECK),-DHUZ_IR_CHECK $(if $(CHECK:ir=),-DHUZ_SMALL_MAX=0 -DHUZ_RT_DEBUG))
-CFLAGS = -std=gnu17 $(OPT) $(TARGET) $(CHECK_FLAGS) -Wall -Wextra -Wno-initializer-overrides -fno-math-errno
+CFLAGS = -std=gnu17 $(OPT) $(TARGET) $(CHECK_FLAGS) -DHUZ_MORE -Wall -Wextra -Wno-initializer-overrides -fno-math-errno
 # There is no optimising back end for Intel Macs.
 LLVM = $(if $(and $(X86),$(MAC)),no_llvm,llvm)
-SRC = main decl library lex parse types lower expr math glue ahead ranges ir ir_check os target $(if $(X86),x64,a64) other \
-  native runtime linker $(LLVM) rt
+SRC = main decl library lex parse types lower expr extern math glue ahead ranges ir ir_check os target \
+  $(if $(X86),x64,a64) other native runtime linker $(LLVM) rt
 OBJ = $(SRC:%=$(B)/%.o) $(B)/prelude.o
 SEED = 1
 COUNT = 400

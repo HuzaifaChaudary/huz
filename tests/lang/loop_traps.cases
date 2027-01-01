@@ -38,3 +38,4 @@ sum_of_choices: integer overflow at loop_traps.huz:198
 sum_of_rests: integer overflow at loop_traps.huz:202
 small_sum: integer overflow at loop_traps.huz:207
 product: integer overflow at loop_traps.huz:211
+sum_of_an_own_ctz: integer overflow at loop_traps.huz:216

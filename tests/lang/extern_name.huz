@@ -1,0 +1,8 @@
+# `extern` is a word of the language only in front of a name in quotes
+extern := 5
+extern += 1
+say extern
+extern = [1, 2, 3][1]
+say "{extern}"
+fun twice(extern: int) int = extern * 2
+say twice(extern)

@@ -2,7 +2,7 @@
 //
 // They are a copy of the embedded stub program (stub.c), which holds the runtime, with the compiled program behind it
 // as the last thing that is loaded into memory. exe_elf.h and exe_pe.h know the two file formats:
-//   open_stub    reads the stub: where the program goes, and the symbols of the runtime if there are any
+//   open_stub    chooses the stub and reads it: where the program goes, and the symbols of the runtime if there are any
 //   exe_new      makes the whole file but for the program itself, for which it leaves `size` bytes at stub->at
 // The last bytes of the file say what it was made from and how long it is (Trailer).
 #pragma once
@@ -14,6 +14,7 @@ typedef struct {
 } ExeSym;
 
 typedef struct {
+  const uint8_t *file;
   uint64_t at;   // where in the file the program goes
   uint64_t base; // its address in memory
   uint64_t end;  // how much of the stub is copied
@@ -29,7 +30,7 @@ typedef struct {
 
 static const char TRAILER_MAGIC[8] = "huz-exe";
 
-extern const uint8_t stub_file[], stub_file_end[]; // native.c embeds it
+extern const uint8_t stub_file[], stub_more[]; // native.c embeds them: without and with HUZ_RT_MORE
 
 static void put_trailer(uint8_t *file, uint64_t total) {
   Trailer t = {.size = total};
@@ -46,6 +47,7 @@ static void put_trailer(uint8_t *file, uint64_t total) {
 
 #ifdef HUZ_STUB // in native.c
 EMBED(stub_file, HUZ_STUB);
+EMBED(stub_more, HUZ_STUB_MORE);
 
 bool native_write_exe(const NativeImage *im, const char *path, char *err, size_t errcap) {
   Stub stub;

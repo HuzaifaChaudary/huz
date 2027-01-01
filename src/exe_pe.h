@@ -12,21 +12,22 @@ static IMAGE_NT_HEADERS64 *pe_header(const uint8_t *f) {
 static uint64_t pe_round(uint64_t v, uint64_t to) { return (v + to - 1) & ~(to - 1); }
 
 static bool open_stub(Stub *s) {
-  const IMAGE_NT_HEADERS64 *nt = pe_header(stub_file);
+  const uint8_t *file = g_more ? stub_more : stub_file;
+  const IMAGE_NT_HEADERS64 *nt = pe_header(file);
   const IMAGE_SECTION_HEADER *sec = IMAGE_FIRST_SECTION(nt);
   const uint32_t n = nt->FileHeader.NumberOfSections;
   uint64_t top = 0;
-  *s = (Stub){0};
+  *s = (Stub){.file = file};
   for (uint32_t i = 0; i < n; i++) {
     if (sec[i].PointerToRawData + sec[i].SizeOfRawData > s->end)
       s->end = sec[i].PointerToRawData + sec[i].SizeOfRawData;
     if (sec[i].VirtualAddress + sec[i].Misc.VirtualSize > top) top = sec[i].VirtualAddress + sec[i].Misc.VirtualSize;
   }
   // There has to be room for the header of one more section.
-  if ((const uint8_t *)(sec + n + 1) > stub_file + nt->OptionalHeader.SizeOfHeaders) return false;
+  if ((const uint8_t *)(sec + n + 1) > file + nt->OptionalHeader.SizeOfHeaders) return false;
   s->at = pe_round(s->end, 4096);
   s->base = nt->OptionalHeader.ImageBase + pe_round(top, nt->OptionalHeader.SectionAlignment);
-  const IMAGE_SYMBOL *y = (const void *)(stub_file + nt->FileHeader.PointerToSymbolTable);
+  const IMAGE_SYMBOL *y = (const void *)(file + nt->FileHeader.PointerToSymbolTable);
   const uint32_t nsym = nt->FileHeader.PointerToSymbolTable ? nt->FileHeader.NumberOfSymbols : 0;
   const char *str = (const char *)(y + nsym);
   // Behind the symbols: copies of the names of exactly eight characters, which have no zero behind them.
@@ -53,7 +54,7 @@ static uint8_t *exe_new(const Stub *s, uint64_t size, const ExeSym *fn, uint32_t
   *total = s->at + raw + sizeof(Trailer);
   uint8_t *f = calloc(1, *total);
   if (!f) return NULL;
-  memcpy(f, stub_file, s->end);
+  memcpy(f, s->file, s->end);
   IMAGE_NT_HEADERS64 *nt = pe_header(f);
   IMAGE_SECTION_HEADER *sec = IMAGE_FIRST_SECTION(nt) + nt->FileHeader.NumberOfSections++;
   *sec = (IMAGE_SECTION_HEADER){.Name = ".huz",

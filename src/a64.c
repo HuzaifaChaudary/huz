@@ -14,7 +14,7 @@
 #include <arm_neon.h>
 #endif
 
-// The shared slow paths (native_a64.h) keep every register except x16, x17 and x30:
+// The shared slow paths (image_a64.h) keep every register except x16, x17 and x30:
 //   CALL_NEW    x16 = bytes, a multiple of 16 -> x16 = block
 //   CALL_GROW   [sp] = ptr, cap, len, element size -> [sp] = ptr, cap
 
@@ -25,6 +25,8 @@ enum { S0 = 16, S1 = 17, CTX = 28, FP = 29, LR = 30, ZR = 31, SP = 31 };
 enum { FS0 = 29, FS1 = 30, FS2 = 31 };
 
 enum { ARGS_MIN = 8, TWO_OPERANDS = 0 };
+
+enum { DIVISION_STOPS = 0 }; // both divisions that have no result just give a number
 
 static const uint32_t CALLER[2] = {0x0000ffffu, 0x1fff00ffu};
 static const uint32_t CALLEE[2] = {0x0ff80000u, 0x0000ff00u};
@@ -477,7 +479,8 @@ static void call_image(Cg *c, u32 target) {
 }
 
 static void call_rt(Cg *c, u32 id) {
-  E(c, LDRX | id << 10 | CTX << 5 | S0);
+  c->b->calls[id] = true;
+  E(c, LDRX | HUZ_SLOT(id) << 10 | CTX << 5 | S0);
   E(c, BLR | S0 << 5);
 }
 

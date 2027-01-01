@@ -11,8 +11,11 @@
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
 #include <mach-o/reloc.h>
-EMBED(huz_rt_image, HUZ_RT_DIR "/rt_llvm.image");
-EMBED(huz_rt_object, HUZ_RT_DIR "/rt_llvm.o");
+EMBED(rt_image, HUZ_RT_DIR "/rt_llvm.image");
+EMBED(rt_object, HUZ_RT_DIR "/rt_llvm.o");
+EMBED(rt_more_image, HUZ_RT_DIR "/rt_llvm_more.image"); // the same with the functions of HUZ_RT_MORE
+EMBED(rt_more_object, HUZ_RT_DIR "/rt_llvm_more.o");
+#define RUNTIME(what) (g_more ? rt_more_##what : rt_##what) // the one that this program needs
 
 static bool has_build_id(void) {
   static const uint8_t NOTHING[sizeof g_build_id];
@@ -152,13 +155,13 @@ static uint64_t defined_at(const Obj *o, const struct nlist_64 *s) {
 
 static void define_image_symbols(const Link *l) {
   const Image *im = &l->im;
-  const struct nlist_64 *sym = (const struct nlist_64 *)(huz_rt_image + im->sym->symoff);
-  const char *str = (const char *)huz_rt_image + im->sym->stroff;
+  const struct nlist_64 *sym = (const struct nlist_64 *)(RUNTIME(image) + im->sym->symoff);
+  const char *str = (const char *)RUNTIME(image) + im->sym->stroff;
   for (uint32_t i = 0; i < im->dsym->nextdefsym; i++) {
     const struct nlist_64 *s = &sym[im->dsym->iextdefsym + i];
     define(&l->names, str + s->n_un.n_strx, s->n_value);
   }
-  const uint32_t *indirect = (const uint32_t *)(huz_rt_image + im->dsym->indirectsymoff);
+  const uint32_t *indirect = (const uint32_t *)(RUNTIME(image) + im->dsym->indirectsymoff);
   uint32_t size = im->stubs->reserved2, n = size ? (uint32_t)(im->stubs->size / size) : 0;
   for (uint32_t i = 0; i < n; i++) {
     uint32_t ix = indirect[im->stubs->reserved1 + i];
@@ -241,9 +244,9 @@ static bool relocate(const Obj *o, uint32_t ix, uint8_t *out, uint64_t base) {
 static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *out) {
   const IrModule *m = mod->m;
   uint32_t njob = mod->nparts;
-  size_t nimage = (size_t)(huz_rt_image_end - huz_rt_image);
+  size_t nimage = (size_t)(RUNTIME(image_end) - RUNTIME(image));
   Bytes head = {0}; // a writable copy of the image up to the program's segment
-  bytes_add(&head, huz_rt_image, nimage);
+  bytes_add(&head, RUNTIME(image), nimage);
   Obj *obj = xzalloc(njob * sizeof *obj);
   Link l = {.mod = mod, .obj = obj, .nobj = njob};
   char *table_names = NULL;
@@ -356,7 +359,7 @@ static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *ou
 
   // __LINKEDIT: the tables before the symbols as they were; then symbols, with the program's functions
   // among the local ones so that profilers can name them; indirect symbols; strings.
-  const uint8_t *img = huz_rt_image;
+  const uint8_t *img = RUNTIME(image);
   memcpy(file + edit, img + old_edit, prefix);
   const struct nlist_64 *was = (const struct nlist_64 *)(img + im->sym->symoff);
   struct nlist_64 *now = (struct nlist_64 *)(file + symoff);
@@ -434,7 +437,7 @@ static bool link_with_ld(const Pool *p, const char *path, char *err, size_t errc
   if (access(ld, X_OK)) strcpy(ld, "/usr/bin/ld");
   Bytes image = {0};
   Image im;
-  bytes_add(&image, huz_rt_image, (size_t)(huz_rt_image_end - huz_rt_image));
+  bytes_add(&image, RUNTIME(image), (size_t)(RUNTIME(image_end) - RUNTIME(image)));
   read_image(image.p, &im);
   if (im.version) {
     snprintf(minos, sizeof minos, "%u.%u", im.version->minos >> 16, im.version->minos >> 8 & 255);
@@ -448,7 +451,7 @@ static bool link_with_ld(const Pool *p, const char *path, char *err, size_t errc
   char *fixed[] = {ld, "-arch", "arm64", "-platform_version", "macos", minos, sdk, "-o", out};
   for (size_t i = 0; i < sizeof fixed / sizeof *fixed; i++) argv[n++] = fixed[i];
   for (uint32_t k = 0; k < nfile; k++) {
-    Bytes rt = {(uint8_t *)huz_rt_object, (size_t)(huz_rt_object_end - huz_rt_object), 0};
+    Bytes rt = {(uint8_t *)RUNTIME(object), (size_t)(RUNTIME(object_end) - RUNTIME(object)), 0};
     snprintf(file[k], sizeof file[k], "%s/%u.o", dir, k);
     ok = ok && write_exe(file[k], k < nparts ? &p->job[k].obj : k == nparts ? &tables : &rt, err, errcap);
     argv[n++] = file[k];

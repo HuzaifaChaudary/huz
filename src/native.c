@@ -60,6 +60,8 @@ static bool fail(char *err, size_t cap, const char *what, const char *path) {
 
 static uint64_t round_up(uint64_t x, uint64_t to) { return (x + to - 1) & ~(to - 1); }
 
+_Atomic bool g_more;
+
 #define SHARED_AT 32 // behind the header
 
 typedef struct {
@@ -206,6 +208,14 @@ bool native_link_exe(const NativeImage *im, const char *path, char *err, size_t 
   write_image_with(im, &sh, &l, image);
   size_t files = 0; // the names of the files lie in front of the data, behind them is an empty one
   while (files < im->ndata && im->data[files]) files += strlen((const char *)im->data + files) + 1;
+  // Of the runtime only what the program calls gets into it.
+  uint32_t call[RT_COUNT], n = 0;
+  for (uint32_t id = 0; id < RT_COUNT; id++) {
+    bool used = id == RT_alloc || id == RT_grow; // by the code that every image has
+    for (uint32_t k = 0; k < im->nbufs; k++) used |= im->bufs[k].calls[id];
+    if (used) call[n++] = HUZ_SLOT(id);
+  }
+  link_keep(&runtime, "huz_ctx", call, n);
   const LinkTable table[] = {{"huz_image", image, l.size, 4096, true}, {"huz_files", im->data, files + 1, 1, false}};
   const Bytes *const obj[] = {&runtime};
   const LinkInput in = {.id = os_file_name(path), .obj = obj, .nobj = 1, .table = table, .ntable = 2};

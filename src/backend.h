@@ -1,10 +1,14 @@
 // backend.h - how the driver talks to the two back ends.
 #pragma once
 #include "ir.h"
+#include "rt.h"
 
 // Hash of everything that goes into the executable (main.c), or zeros. Both back ends store it in the file (as its
 // LC_UUID or build id), so that the next build can see that there is nothing to do.
 extern uint8_t g_build_id[16];
+
+// Does the program call a runtime function of HUZ_RT_MORE (rt.h)? Then both back ends give it the larger runtime.
+extern _Atomic bool g_more;
 
 // HUZ_NO=name,name turns single optimisations off, to measure and test them. These are the front end's
 // own; llvm.c has more.
@@ -61,7 +65,8 @@ typedef struct {
   uint32_t len, cap;
   CodeRel *rel;
   uint32_t nrel, relcap;
-  void *scratch; // private to the back end: reusable tables, so compiling a function does not allocate
+  bool calls[RT_COUNT]; // the functions of the runtime that the code calls
+  void *scratch;        // private to the back end: reusable tables, so compiling a function does not allocate
 } CodeBuf;
 
 typedef struct {

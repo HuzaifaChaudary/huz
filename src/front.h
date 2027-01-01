@@ -465,7 +465,7 @@ typedef struct {
 Type *ty_resolve(TyCtx *c, Node *n);
 
 // ---------------------------------------------------------------- declarations
-typedef enum { D_FUN, D_REC, D_KIND, D_CONST, D_TEST, D_STMT, D_USE, D_VARIANT } DeclKind;
+typedef enum { D_FUN, D_REC, D_KIND, D_CONST, D_TEST, D_STMT, D_USE, D_VARIANT, D_EXTERN } DeclKind;
 
 typedef enum { M_READ, M_MUT, M_OWN } Mode;
 
@@ -477,6 +477,13 @@ typedef struct {
   u8 mode;
   u32 line, col;
 } Param;
+
+typedef struct { // where a function comes from that huz does not compile, see extern.c
+  const char *lib; // the name of its library; "huz" is the runtime
+  u32 lib_len;
+  Sym *name; // what it is called there
+  u32 rt;    // huz: its RtId
+} Extern;
 
 struct Decl {
   u8 kind;
@@ -496,6 +503,7 @@ struct Decl {
   u32 body; // source position where the body starts
   u32 body_line;
   u32 fn; // function index if not generic
+  Extern *ext; // a function of other code, or NULL
   // kinds
   Decl **vars; // variants, as D_VARIANT declarations
   u32 nvars;
@@ -629,6 +637,13 @@ void program_declare(Lower *l, Diags *d); // find, parse and check all declarati
 void lower_const(Lower *l, Decl *d);
 void data_init(void);
 void fn_table_init(void);
+Decl *new_decl(int kind, Module *m, u32 pos, u32 line); // at the end of g_decls
+
+// ---------------------------------------------------------------- functions of other code (extern.c)
+bool extern_starts(const char *p);                                 // does the line at p declare some?
+void extern_split(Diags *dg, Decl *d);                             // one D_FUN for each function in it
+void extern_rest(Diags *dg, Toks *tk, Arena *syms, Decl *d);       // what follows the types of such a function
+void extern_check(Diags *dg, Decl *d);                             // now that its types are known
 
 // Front end driver state
 extern Module **g_mods;

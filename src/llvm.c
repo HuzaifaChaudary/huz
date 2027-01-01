@@ -214,6 +214,11 @@ static const char *const RT_ARG[RT_COUNT] = {
 #undef X
 };
 
+enum { RT_ARGS = 16 }; // at most
+#define X(n, r, a) _Static_assert(sizeof(a) <= RT_ARGS + 1, #n " has too many arguments");
+HUZ_RT(X)
+#undef X
+
 // What LLVM may assume about the runtime, read off rt.c. Memory effects are stated only for
 // functions that touch neither the free lists in huz_ctx nor memory they were not handed.
 //
@@ -1728,9 +1733,9 @@ static uint32_t rt_types(const char *sig, uint8_t *ty) {
 static void rt_call(Em *e, const Ins *n) {
   uint32_t id = n->a, na = n->c & 0xffff, nr = n->c >> 16;
   const uint32_t *x = e->f->extra + n->b;
-  uint8_t at[8], rt[2];
+  uint8_t at[RT_ARGS], rt[2];
   uint32_t want = rt_types(RT_ARG[id], at), nres = rt_types(RT_RES[id], rt);
-  Val arg[8];
+  Val arg[RT_ARGS];
   for (uint32_t i = 0; i < want; i++) {
     arg[i] = i < na ? use(e, x[i]) : v_int(0, at[i]);
     if (at[i] == T_F64 && arg[i].ty == T_F32) arg[i] = conv(e, "fpext", arg[i], T_F64);
@@ -2434,7 +2439,7 @@ static void put_declarations(Em *e) {
   if (u->same) put_same_at(e);
   for (uint32_t id = 0; id < RT_COUNT; id++) {
     if (!u->rt[id]) continue;
-    uint8_t at[8], rt[2];
+    uint8_t at[RT_ARGS], rt[2];
     uint32_t na = rt_types(RT_ARG[id], at), nr = rt_types(RT_RES[id], rt);
     const char *attr = RT_ATTR[id] ? RT_ATTR[id] : "nounwind";
     if ((id == RT_trap || id == RT_check_fail) && !merge) attr = "cold noreturn nounwind";
@@ -2469,7 +2474,7 @@ static void emit_module(Em *e) {
   room(&e->t, 1024);
   if (mod->layout[0]) P("target datalayout = \"", mod->layout, "\"\n");
   P("target triple = \"", mod->triple, "\"\n");
-  P("@huz_ctx = external hidden global [", (uint32_t)sizeof(HuzCtx), " x i8], align 8\n");
+  P("@huz_ctx = external hidden global [", (uint32_t)HUZ_OFF_MORE, " x i8], align 8\n");
   for (uint32_t k = 0; k < mod->n; k++) {
     uint32_t i = mod->order[k];
     if (mod->part[i] != e->part) continue;
@@ -2590,7 +2595,7 @@ static const char WHOLE[] = "-fno-split-cold-code";
 // see link_elf.h) and for which processor. Gives how many words these are: at most 5.
 static int put_target(const char **argv, bool native) {
   int n = 0;
-  if (!target_is_own() || g_target->system == SYS_WINDOWS) argv[n++] = "-target", argv[n++] = g_target->triple;
+  if (target_is_named() || g_target->system == SYS_WINDOWS) argv[n++] = "-target", argv[n++] = g_target->triple;
   if (native) argv[n++] = for_x64() ? "-march=native" : "-mcpu=native";
   for (int i = 0; !native && g_target->cpu[i]; i++) argv[n++] = g_target->cpu[i];
   return n;
@@ -2884,7 +2889,7 @@ typedef struct {
 // Only the system linker and link_macho.h, which puts programs for the Mac that it runs on together, want objects of
 // another kind.
 #ifdef __APPLE__
-#define OBJECTS_ARE_ELF (!target_is_own())
+#define OBJECTS_ARE_ELF (target_is_named())
 #else
 #define OBJECTS_ARE_ELF true
 #endif
@@ -2954,7 +2959,7 @@ static void set_command(Pool *p) {
   // to 63 where it did not, on Windows and on Linux, built by huz or by clang from C (15 builds on each of four
   // machines, no exception). So the innermost loops start at a line there. On Zen 3, Zen 4 and Intel's processors
   // the same crossing costs nothing or up to 2%.
-  if (target_is_own() && cpu_is_zen5()) p->argv[n++] = "-mllvm", p->argv[n++] = "-x86-experimental-pref-innermost-loop-alignment=6";
+  if (!target_is_named() && cpu_is_zen5()) p->argv[n++] = "-mllvm", p->argv[n++] = "-x86-experimental-pref-innermost-loop-alignment=6";
   // For ARM's Neoverse N2 LLVM makes at most two copies of a loop on vectors. With four, lu is 6% faster and jacobi
   // 3% (clang 18), and none of the other benchmark programs is slower.
   if (n2) p->argv[n++] = "-mllvm", p->argv[n++] = "-force-target-max-vector-interleave=4";
@@ -3093,6 +3098,7 @@ static bool build_elsewhere(Pool *p, const char *path, char *err, size_t errcap)
   Bytes runtime = {0}, exe = {0};
   if (!build_runtime(p, &runtime, err, errcap)) return free(runtime.p), false;
   const double t = now_ms();
+  link_keep(&runtime, "huz_ctx", NULL, 0); // the table of functions is for instant builds: this program calls by name
   const Bytes **obj = xzalloc((mod->nparts + 1ull) * sizeof *obj);
   for (uint32_t k = 0; k < mod->nparts; k++) obj[k] = &p->job[k].obj;
   obj[mod->nparts] = &runtime;
@@ -3108,8 +3114,7 @@ static bool build_elsewhere(Pool *p, const char *path, char *err, size_t errcap)
     to += sprintf(to, "huz:%s", mod->symbol[f]) + 1;
   }
   const LinkInput in = {.id = os_file_name(path), .obj = obj, .nobj = mod->nparts + 1,
-                        .nplaced = enabled(mod, OPT_place) ? mod->nparts : 0, .table = table, .ntable = n,
-                        .blank = "huz_ctx"}; // the table in there is for instant builds: the program calls by name
+                        .nplaced = enabled(mod, OPT_place) ? mod->nparts : 0, .table = table, .ntable = n};
   const bool ok = link_program(&in, &exe, err, errcap) && write_exe(path, &exe, err, errcap);
   if (ok && p->opt->verbose) fprintf(stderr, "huz: linked for %s in %.1f ms\n", g_target->name, now_ms() - t);
   free(obj), free(table), free(names), free(runtime.p), free(exe.p);
@@ -3531,13 +3536,13 @@ static void pool_free(Pool *p) {
 bool llvm_build(const IrModule *m, const char *path, const LlvmOptions *o, char *err, size_t errcap) {
   LlvmOptions opt = o ? *o : (LlvmOptions){0};
   if (opt.opt < 1 || opt.opt > 3) opt.opt = 3;
-  opt.portable |= !target_is_own();
+  opt.portable |= target_is_named();
   double t0 = now_ms();
   Pool *p = xzalloc(sizeof *p);
   bool ok = pool_run(p, m, &opt, err, errcap);
   for (uint32_t k = 0; opt.emit_ll && p->job && k < p->mod.nparts; k++)
     if (!write_text(opt.emit_ll, k, &p->job[k].em.t, err, errcap)) ok = false;
-  ok = ok && (target_is_own() ? put_together : build_elsewhere)(p, path, err, errcap);
+  ok = ok && (target_is_named() ? build_elsewhere : put_together)(p, path, err, errcap);
   if (opt.verbose) fprintf(stderr, "huz: optimised build in %.1f ms\n", now_ms() - t0);
   pool_free(p);
   return ok;

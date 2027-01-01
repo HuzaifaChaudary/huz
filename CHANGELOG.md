@@ -11,6 +11,8 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
   of a used file `re.huz` is spelled out, as `re.split(...)`. `x.area()` finds the function `area` in the file that
   declares the type of `x`, also if another used file has one, or if `area` is built in
 - Fixed: a small program that uses large files could stop with "too many different names"
+- Files of huz's own library can call the runtime: `extern "huz" fun clock_ns() int`, or a list of functions below
+  `extern "huz"`. `extern` is only special in front of a name in quotes
 - `build -O` on Apple's processors: a loop whose rounds take a root or a quotient and then change one place that every
   round changes and one of their own, as when every body of a simulation pulls every other one, computes two rounds
   side by side before it stores. All results keep their bits. A simulation of five bodies is 1.1 to 1.2 times as fast
@@ -79,6 +81,8 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
 - Fixed, `build -O`: a loop with a step of its own, as in `for j in a..b by s`, asks early for the place of a later
   round. Near the end that place lies behind the list, and LLVM was told that it lies inside. No program is known
   that went wrong; asking cannot fail, but the claim was not true
+- Fixed: a loop such as `n += clz(i)` was not tested for overflow if `clz`, `ctz` or `popcount` was a function of the
+  program itself, so the sum could be wrong instead of stopping the program
 
 ## 0.2.0
 

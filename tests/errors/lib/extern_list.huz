@@ -1,0 +1,3 @@
+extern "huz"
+  clock_ns() int
+# error: 2: expected 'fun' and a function of huz

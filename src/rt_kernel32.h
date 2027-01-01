@@ -26,6 +26,10 @@ typedef union {
   int64_t QuadPart;
 } LARGE_INTEGER;
 
+typedef struct {
+  DWORD dwLowDateTime, dwHighDateTime;
+} FILETIME;
+
 typedef struct EXCEPTION_RECORD {
   DWORD ExceptionCode, ExceptionFlags;
   struct EXCEPTION_RECORD *ExceptionRecord;
@@ -70,6 +74,7 @@ KERNEL32(int, WideCharToMultiByte,
          (UINT page, DWORD flags, const wchar_t *from, int n, char *to, int room, const char *other, BOOL *used));
 KERNEL32(void *, VirtualAlloc, (void *p, size_t n, DWORD how, DWORD rights));
 KERNEL32(BOOL, VirtualFree, (void *p, size_t n, DWORD how));
+KERNEL32(void, GetSystemTimePreciseAsFileTime, (FILETIME * time));
 KERNEL32(BOOL, QueryPerformanceFrequency, (LARGE_INTEGER * ticks));
 KERNEL32(BOOL, QueryPerformanceCounter, (LARGE_INTEGER * ticks));
 KERNEL32(void *, AddVectoredExceptionHandler, (ULONG first, LONG(CALLBACK *handler)(EXCEPTION_POINTERS *)));

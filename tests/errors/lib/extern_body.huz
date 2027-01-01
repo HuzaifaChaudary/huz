@@ -1,0 +1,4 @@
+extern "huz" fun clock_ns() int
+  ret 4
+say clock_ns()
+# error: 2: this function has its body in its library

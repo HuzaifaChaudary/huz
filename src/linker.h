@@ -23,7 +23,6 @@ typedef struct {
   uint32_t nplaced; // the functions of the first ones are placed one by one (place.h)
   const LinkTable *table;
   uint32_t ntable;
-  const char *blank; // stays empty, whatever the objects want to have in there, or NULL
 } LinkInput;
 
 // The program is in out afterwards, ready to be written to a file. False if it cannot be linked: err says why.
@@ -34,3 +33,7 @@ bool link_is_current(const char *path);
 
 // What an object has between two of its symbols. False if it does not have them.
 bool link_between(const Bytes *obj, const char *from, const char *to, const uint8_t **p, size_t *n);
+
+// Of the addresses that the variable `table` of an object holds, only those in n words stay, which are counted from its
+// start. What only the others need is left out of the program then.
+void link_keep(Bytes *obj, const char *table, const uint32_t *word, uint32_t n);

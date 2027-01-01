@@ -174,7 +174,7 @@ static void hash_inputs(bool optimise, bool portable) {
   if (!os_own_id(id)) return; // cannot tell compilers apart, so always build
   ADD(id, 16);
   ADD(((char[]){optimise, portable}), 2);
-  ADD(g_target->name, strlen(g_target->name));
+  if (target_is_named()) ADD(g_target->name, strlen(g_target->name));
   ADD(&g_off, sizeof g_off);
   if (optimise) {
     u64 cpu = os_cpu(), clang = llvm_clang_id();
@@ -365,7 +365,7 @@ int main(int argc, char **argv) {
   }
   if (!file) die("no file given");
   if (optimise && !build) die("-O goes with build");
-  if (!target_is_own() && (run || test))
+  if (!target_runs_here() && (run || test))
     die("only programs for this system can be started here; use `huz build --target`");
   char name[1024];
   if (build && !out) { // hello.huz -> hello, in the current folder
@@ -405,7 +405,7 @@ int main(int argc, char **argv) {
   if (!run && !ll && !g_dump && modules_follow()) {
     hash_inputs(optimise, portable);
     u32 tests = 0;
-    if (build ? (target_is_own() ? exe_is_current : link_is_current)(out) : passed_before(check ? "checked" : "tested", &tests)) {
+    if (build ? (target_is_named() ? link_is_current : exe_is_current)(out) : passed_before(check ? "checked" : "tested", &tests)) {
       if (test) fprintf(stderr, "%u passed, 0 failed (as before, nothing has changed)\n", tests);
       if (timing) fprintf(stderr, "unchanged %.2f ms\n", now_ms() - t0);
       return 0;
@@ -471,7 +471,7 @@ int main(int argc, char **argv) {
       IrModule mod = {.funcs = fs, .nfuncs = img.nfns, .entry = 0, .data = g_data, .ndata = img.ndata};
       LlvmOptions o = {.portable = portable, .opt = 3, .emit_ll = ll, .verbose = verbose};
       if (!llvm_build(&mod, out, &o, err, sizeof err)) die(err);
-    } else if (!(target_is_own() ? native_write_exe : native_link_exe)(&img, out, err, sizeof err))
+    } else if (!(target_is_named() ? native_link_exe : native_write_exe)(&img, out, err, sizeof err))
       die(err);
     double t4 = now_ms();
     if (timing)

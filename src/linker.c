@@ -143,13 +143,6 @@ static bool need_name(Linker *l, Places *todo, const char *name) {
   return sec >= SHN_LORESERVE || need_section(l, todo, d->obj, sec);
 }
 
-static bool is_blank(const Linker *l, Place p) {
-  const Symbol *s = l->in->blank ? symbol(&l->names, l->in->blank) : NULL;
-  if (!s || !s->name) return false;
-  const Definition *d = &l->def[s->fn - 1];
-  return d->obj == p.obj && l->obj[p.obj].sym[d->ix].st_shndx == p.sec;
-}
-
 static bool is_relocation(const Obj *o, uint32_t sec, uint32_t of) {
   return o->sec[sec].sh_type == SHT_RELA && o->sec[sec].sh_info == of;
 }
@@ -160,7 +153,6 @@ static bool find_needed(Linker *l, const char *start) {
   while (ok && todo.n) {
     const Place p = todo.p[--todo.n];
     const Obj *o = &l->obj[p.obj];
-    if (is_blank(l, p)) continue;
     for (uint32_t k = 0; k < o->nsec && ok; k++) {
       if (!is_relocation(o, k, p.sec)) continue;
       const Elf64_Rela *r = (const Elf64_Rela *)(const void *)(o->p + o->sec[k].sh_offset);
@@ -311,7 +303,7 @@ static bool fill(Linker *l, bool moved) {
     const Obj *o = &l->obj[k];
     for (uint32_t i = 0; i < o->nsec; i++) {
       const Elf64_Shdr *s = &o->sec[i];
-      if (!l->seg[k][i] || s->sh_type == SHT_NOBITS || is_blank(l, (Place){k, i})) continue;
+      if (!l->seg[k][i] || s->sh_type == SHT_NOBITS) continue;
       if (!o->code[i].npiece)
         memcpy(l->image + (o->addr[i] - base), o->p + s->sh_offset, s->sh_size);
       else if (!copy_functions(&o->code[i], l->image, base))
@@ -319,7 +311,7 @@ static bool fill(Linker *l, bool moved) {
     }
     for (uint32_t i = 0; i < o->nsec; i++) {
       const uint32_t sec = o->sec[i].sh_info;
-      if (o->sec[i].sh_type != SHT_RELA || sec >= o->nsec || !l->seg[k][sec] || is_blank(l, (Place){k, sec})) continue;
+      if (o->sec[i].sh_type != SHT_RELA || sec >= o->nsec || !l->seg[k][sec]) continue;
       if (!relocate(o, &o->sec[i], l->image, base, moved ? ABSOLUTE_64 : ABSOLUTE_ALL))
         return refuse(l, "clang's output needs something that huz cannot resolve, in ", o->names + o->sec[sec].sh_name);
       if (moved) note_moves(l, o, &o->sec[i]);
@@ -425,4 +417,22 @@ bool link_between(const Bytes *obj, const char *from, const char *to, const uint
   if (ok) *p = o.p + o.sec[a->st_shndx].sh_offset + a->st_value, *n = b->st_value - a->st_value;
   free_object(&o);
   return ok;
+}
+
+void link_keep(Bytes *obj, const char *table, const uint32_t *word, uint32_t n) {
+  Obj o;
+  const Elf64_Sym *t = NULL;
+  if (read_object(obj, &o))
+    for (uint32_t i = 1; i < o.nsym && !t; i++)
+      if (!strcmp(o.str + o.sym[i].st_name, table) && o.sym[i].st_shndx < o.nsec) t = &o.sym[i];
+  for (uint32_t k = 0; t && k < o.nsec; k++) {
+    if (!is_relocation(&o, k, t->st_shndx)) continue;
+    Elf64_Rela *r = (Elf64_Rela *)(void *)(obj->p + o.sec[k].sh_offset);
+    for (uint64_t i = 0; i < o.sec[k].sh_size / sizeof *r; i++) {
+      bool wanted = r[i].r_offset - t->st_value >= t->st_size;
+      for (uint32_t w = 0; w < n && !wanted; w++) wanted = r[i].r_offset - t->st_value == word[w] * 8ull;
+      if (!wanted) r[i].r_info = 0;
+    }
+  }
+  free_object(&o);
 }

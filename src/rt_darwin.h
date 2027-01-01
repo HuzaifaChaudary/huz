@@ -14,7 +14,7 @@ enum { MAP_PRIVATE = 2, MAP_NORESERVE = 0x40, MAP_ANON = 0x1000 };
 
 #define MAP_FAILED ((void *)-1)
 
-enum { EINTR = 4, SIGBUS = 10, SIGSEGV = 11, SA_ONSTACK = 1, CLOCK_UPTIME_RAW = 8 };
+enum { EINTR = 4, SIGBUS = 10, SIGSEGV = 11, SA_ONSTACK = 1, CLOCK_REALTIME = 0, CLOCK_UPTIME_RAW = 8 };
 
 struct stat {
   int32_t st_dev;
@@ -44,6 +44,10 @@ typedef struct {
   int ss_flags;
 } stack_t;
 
+struct timespec {
+  long tv_sec, tv_nsec;
+};
+
 int *__error(void);
 #define errno (*__error())
 
@@ -60,6 +64,7 @@ int munmap(void *p, size_t n);
 int sigaltstack(const stack_t *stack, stack_t *old);
 int sigaction(int signal, const struct sigaction *action, struct sigaction *old);
 uint64_t clock_gettime_nsec_np(int clock);
+int clock_gettime(int clock, struct timespec *t);
 int sysctlbyname(const char *name, void *value, size_t *size, void *new_value, size_t new_size);
 _Noreturn void _exit(int code);
 #ifdef HUZ_RT_DEBUG

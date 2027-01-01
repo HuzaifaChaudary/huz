@@ -4,6 +4,7 @@
 // Programs of `build -O` have a huz_main and call the runtime by name. Those of an instant build are one piece of
 // machine code, `huz_image`, which finds the functions of the runtime in the table in huz_ctx: see native.c.
 #define HUZ_LLVM_MAIN
+#define HUZ_MORE
 #include "rt.c"
 
 #ifndef HUZ_CALLS_BY_NAME

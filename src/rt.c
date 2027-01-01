@@ -11,11 +11,28 @@
 #ifdef HUZ_CALLS_BY_NAME // the program calls these functions directly, and what it does not call is left out of it
 HuzCtx huz_ctx;
 #else
+#ifdef HUZ_MORE // their headers come at the end and say what they take, so here are only their names for the linker
+#define TEXT_OF(x) #x
+#define SYMBOL(prefix, name) TEXT_OF(prefix) name
+#define X(n, r, a) extern const char more_##n[] __asm__(SYMBOL(__USER_LABEL_PREFIX__, "huz_" #n));
+HUZ_RT_MORE(X)
+#undef X
+_Static_assert(offsetof(HuzCtx, more) == HUZ_OFF_MORE, "compiled code looks for them there");
+#endif
+
 HuzCtx huz_ctx = {.fn = {
 #define X(n, r, a) (void *)huz_##n,
-                      HUZ_RT(X)
+                      HUZ_RT_BASE(X)
 #undef X
-                  }};
+                   },
+#ifdef HUZ_MORE
+                   .more = {
+#define X(n, r, a) (void *)(uintptr_t)more_##n,
+                       HUZ_RT_MORE(X)
+#undef X
+                   }
+#endif
+};
 #endif
 #ifdef HUZ_NO_LIBC
 #include "rt_mem.h"
@@ -1096,6 +1113,10 @@ void huz_sort_str(void *list, int64_t n) {
   huz_free(t, n * (int64_t)sizeof *t);
   huz_free(p, 2 * bytes);
 }
+
+#ifdef HUZ_MORE
+#include "rt_proc.h"
+#endif
 
 // ---------------------------------------------------------------- start
 void huz_rt_init(int argc, char **argv, const char *files) {

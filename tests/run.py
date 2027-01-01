@@ -33,6 +33,7 @@
                           apart from the other lists of their function. Each must be declared for one call of
                           that function. The program is also built and run with HUZ_LLVM_LINES=0: then a
                           wrong claim about two lists shows in what it prints.
+  tests/lang/lib/, tests/errors/lib/   the same for files that may use what only huz's own library may.
   tests/errors/NAME.huz   a program with a mistake. It says which: # error: LINE: text of the message
   tests/check/NAME.huz    a file of `test` blocks for `huz test`; NAME.err holds the report
 
@@ -49,6 +50,8 @@
 Names select tests: every test whose path contains one of them. Only failures are printed.
 """
 import argparse, concurrent.futures, os, platform, re, shutil, subprocess, sys, tempfile, time
+
+import started
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -104,15 +107,18 @@ def program(o, name, backend, tmp):
     cases = read(base + ".cases")
     if not any(os.path.exists(base + e) for e in (".out", ".err", ".cases")):
         return f"there is no {name}.out"
-    exe = os.path.join(tmp, backend + "-" + name + o.ending)
+    plain = name.replace("/", "-")
+    exe = os.path.join(tmp, backend + "-" + plain + o.ending)
     if o.target:
-        code, out, err = run([o.compiler, "build", "--target", o.target, name + ".huz", "-o", os.path.join(o.out, name)], folder, timeout=120)
+        cmd = [o.compiler, "build", "--target", o.target, name + ".huz", "-o", os.path.join(o.out, plain)] + ["-O"] * (backend == "llvm")
+        code, out, err = run(cmd, folder, timeout=120)
         return f"it does not compile (exit code {code})\n    " + err.strip()[:1500].replace("\n", "\n    ") if code != 0 or err else None
-    starts = [("", [exe] if backend == "llvm" else [os.path.join(o.built, name + o.ending)] if o.built else [o.memory if backend == "memory" else o.compiler, "run", name + ".huz"])]
+    starts = [("", [started.known(os.path.join(o.built, plain + o.ending))] if o.built else [o.memory if backend == "memory" else o.compiler, "run", name + ".huz"])]
     if backend == "llvm":
         code, out, err = run([o.compiler, "build", "-O", name + ".huz", "-o", exe], folder, timeout=60)
         if code != 0 or err:
             return f"it does not compile (exit code {code})\n    " + err.strip()[:1500].replace("\n", "\n    ")
+        starts = [("", [started.known(exe)])]
         # The compiler's own code for it, before LLVM: an index test is a line with BOUND, a request for memory one with PREFETCH.
         for ending, word, what in ((".checks", "BOUND", "leaves {} index tests in it"), (".asks", "PREFETCH", "asks for memory early at {} places")):
             want = read(base + ending)
@@ -346,7 +352,8 @@ def names_in(folder):
     for n in names:
         for line in re.findall(r"^use (.*)$", read(os.path.join(path, n + ".huz")), re.M):
             used.update(re.findall(r"\w+", line))
-    return [n for n in names if n not in used]
+    lib = ["lib/" + n for n in names_in(folder + "/lib")] if not folder.endswith("/lib") else []
+    return [n for n in names if n not in used] + lib
 
 
 def main():

@@ -24,7 +24,8 @@ typedef struct {
 
 extern const Target *g_target; // of the program that is built. At first the system that huz itself runs on
 
-bool target_is_own(void);             // or is the program for another system?
+bool target_is_named(void);           // with --target? Then linker.c makes the program, the same one on every system
+bool target_runs_here(void);          // can this computer start its programs?
 bool target_has_own_processor(void);  // perhaps with another system
 bool target_choose(const char *name); // false: there is none with this name
 void target_list(void);               // `huz targets`

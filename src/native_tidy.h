@@ -104,14 +104,6 @@ static inline bool writes(const Ins *in) { // may it change memory that LD can s
   }
 }
 
-// On x86-64 a division by zero stops the program, and so does the smallest number divided by -1, even if nobody reads
-// the result. On arm64 both just give a number.
-#ifdef __x86_64__
-enum { DIVISION_STOPS = 1 };
-#else
-enum { DIVISION_STOPS = 0 };
-#endif
-
 // Can it be left out when nobody reads the result, and be computed early? (P in OPK, or proven safe.)
 static inline bool pure(const Ins *in) {
   if (OPK[in->op] & P) return true;
