@@ -42,3 +42,6 @@ print("RESULT", cpu)
 print("RESULT %-11s" % "", *("%9s" % k for k in ks))
 for n in names:
     print("RESULT %-11s" % n, *("%9.1f" % statistics.median(t[n, k]) for k in ks))
+print("RESULT best of the rounds")
+for n in names:
+    print("RESULT %-11s" % n, *("%9.1f" % min(t[n, k]) for k in ks))
