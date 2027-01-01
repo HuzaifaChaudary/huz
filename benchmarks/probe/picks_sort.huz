@@ -1,0 +1,39 @@
+# Heapsort of COUNT numbers, ROUNDS times. KIND: 0 random, 1 all equal, 2 sorted, 3 four different values.
+const COUNT = 50000
+const ROUNDS = 40
+const KIND = 0
+
+fun lcg(x: u64) u64 = x *% 6364136223846793005 +% 1442695040888963407
+
+fun sink(heap!: [int], from, count: int)
+  v := heap[from]
+  i := from
+  while true
+    down := 2 * i + 1
+    if down >= count: break
+    if down + 1 < count and heap[down + 1] > heap[down]: down += 1
+    if heap[down] <= v: break
+    heap[i] = heap[down]
+    i = down
+  heap[i] = v
+
+fun sort(a!: [int])
+  n := a.len
+  for from in rev 0..n / 2: sink(a!, from, n)
+  for last in rev 1..n
+    t := a[0]
+    a[0] = a[last]
+    a[last] = t
+    sink(a!, 0, last)
+
+x: u64 = 42
+sum := 0
+a := [0: COUNT]
+for round in 0..ROUNDS
+  for i in 0..COUNT
+    x = lcg(x)
+    r := int(x >> 33)
+    a[i] = if KIND == 0 then r elif KIND == 1 then 7 elif KIND == 2 then i + round else r % 4
+  sort(a!)
+  sum = sum *% 31 +% a[COUNT / 3] +% a[COUNT - 1]
+say "heapsort {COUNT} x {ROUNDS}, kind {KIND}: {sum}"
