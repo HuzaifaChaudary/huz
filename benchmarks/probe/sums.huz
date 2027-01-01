@@ -1,0 +1,37 @@
+# Sums over lists of bytes of several lengths, to compare the ways of building a program.
+const HEX = "0123456789abcdef"
+
+fun hex(data: [u8], text!: [u8])
+  digits := HEX.bytes()
+  for i in 0..data.len
+    text[2 * i] = digits[int(data[i]) >> 4]
+    text[2 * i + 1] = digits[int(data[i]) & 15]
+
+fun fill(n: int) [u8]
+  xs: [u8] = [0: n]
+  x: u64 = 88172645463325252
+  for i in 0..n
+    x = x *% 6364136223846793005 +% 1442695040888963407
+    xs[i] = u8%(x >> 50)
+  ret xs
+
+fun sum(xs: [u8]) int
+  s := 0
+  for i in 0..xs.len
+    s += int(xs[i])
+  ret s
+
+# the same sum, by a way that no rule for loops takes
+fun slow(xs: [u8]) int
+  s := 0
+  i := 0
+  while i < xs.len
+    s = (s + int(xs[i])) % 1000000000000
+    i += 1 + s % 1
+  ret s
+
+for n in [1000, 65536, 1048576, 3000000, 12000000]
+  data := fill(n)
+  text: [u8] = [0: 2 * n]
+  hex(data, text!)
+  say "{n}: data {sum(data)} {slow(data)} text {sum(text)} {slow(text)}"
