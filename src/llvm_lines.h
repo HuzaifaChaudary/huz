@@ -16,6 +16,11 @@
 //
 // What a loop needs: nothing but its counter ends it, the counter goes up or down by one, there is no jump and no call
 // in it, and its first write moves by one element with every round.
+//
+// Where the write should start was measured for six kinds of loops (up and down, filling a list from another one,
+// changing it with another one, changing it with itself) on AMD Zen 3, 4 and 5 and on three kinds of Intel Xeon: at a
+// line for all of them, with one exception on Zen 4 (see line_up). On an Intel Xeon 8573C the loop that fills a list
+// walking down takes 50 ms from a line and 128 ms from any other place.
 #ifdef __x86_64__
 enum { LINE_LOOPS = 64, LINE = 64, LINE_STEPS = 512 };
 #define LINE_UNKNOWN INT64_MIN
@@ -25,6 +30,7 @@ typedef struct {
   uint32_t loop, end, latch; // LOOP, ENDLOOP, the first instruction that steps the counter
   uint32_t iv, store;        // the counter; the first write
   bool down, back;           // the counter goes down; so do the addresses
+  uint32_t at;               // where in a line the write shall start: 0, or LINE / 2 (see line_up)
   uint32_t steps;            // how much of the search is left
 } Lines;
 
@@ -116,6 +122,14 @@ static bool plan_lines(Lines *L) {
   return test->fl & F_IMM || !touched(f, L->loop, L->end, test->b, true);
 }
 
+// Does the loop read the list that it writes, at another place?
+static bool line_reads_itself(const Lines *L) {
+  const Ins *code = L->f->code, *st = &code[L->store];
+  for (uint32_t i = L->loop + 1; i < L->end; i++)
+    if (code[i].op == IR_LDX && code[i].a == st->a && code[i].b != st->b) return true;
+  return false;
+}
+
 static void put_lines(Copy *c, const Lines *L) {
   const IrFunc *f = L->f;
   const Ins *code = f->code, *test = &code[L->end - 1], *st = &code[L->store];
@@ -140,7 +154,7 @@ static void put_lines(Copy *c, const Lines *L) {
         bits = behind;
       }
       jam_ins(&o, IR_AND, T_I64, low, bits, LINE - 1, 0, 0, F_IMM);
-      jam_ins(&o, IR_JCC, T_I64, 0, low, 0, old, CC_EQ, F_IMM);
+      jam_ins(&o, IR_JCC, T_I64, 0, low, L->at, old, CC_EQ, F_IMM);
     }
     if (code[i].op != IR_LABEL && code[i].op != IR_NOP) copy_ins(c, code[i]);
   }
@@ -159,7 +173,18 @@ static IrFunc *line_up(const Em *e, const IrFunc *f) {
     bool good = true;
     for (uint32_t q = 0; q < e->nnest; q++) good &= e->nest[q]->loop > i || e->nest[q]->end < loop;
     plan[n] = (Lines){.f = f, .loop = loop, .end = i};
-    if (good && plan_lines(&plan[n])) n++;
+    if (!good || !plan_lines(&plan[n])) {
+      loop = NONE;
+      continue;
+    }
+    // The one exception that was measured. An AMD Zen 4 writes 64 bytes as two halves. Five kinds of loops that
+    // huz turns into 64-byte vectors itself take the same time there whether their writes start at a line or in the
+    // middle of one, to 3%, and both are 8% faster than other places. But a loop that walks down a list and reads
+    // further down the same list (knapsack: best[w] = max(best[w], best[w - weight] + value)) takes 26 ms with
+    // writes from the middle, 31 ms as it falls and 35 ms with writes from a line, on three machines. Why is not
+    // known; the same loop walking up has no such wish. So that loop starts in the middle.
+    plan[n].at = e->mod->zen4 && plan[n].back && line_reads_itself(&plan[n]) ? LINE / 2 : 0;
+    n++;
     loop = NONE; // only innermost loops
   }
   if (!n) return NULL;

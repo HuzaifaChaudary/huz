@@ -1,7 +1,8 @@
 # Loops that fill long lists. The optimising back end puts single rounds in front of such a loop until its writes
 # start at a 64-byte line of memory (src/llvm_lines.h), if the loop has enough rounds: 1024 for numbers of 8 bytes,
 # 4096 for 4, 16384 for 2, 65536 for bytes. Here every start from 0 to 8 is tried, up and down, with rounds that need
-# what an earlier round wrote, and with writes that walk against the counter.
+# what an earlier round wrote, with writes that walk against the counter, and with rounds that read the list they
+# write at a place where the loop has not been yet (on an AMD Zen 4 those writes start in the middle of a line).
 const N8 = 1100
 const N4 = 4200
 const N2 = 16500
@@ -20,6 +21,7 @@ fun floats(start: int) f64
   for i in rev start..start + n: c[2 * start + n - 1 - i] += a[i]
   for i in start..start + n - 3: a[i] = a[i + 3] + 1.0
   for i in start..start + n - 3: b[i + 3] = b[i] + 1.0
+  for i in rev start + 2..start + n: c[i] = c[i] * 0.5 + c[i - 2]
   s := 0.0
   for i in 0..n + 16: s += (a[i] + b[i] * 3.0 + c[i] * 5.0) * f64(i % 7 + 1)
   ret s
@@ -46,6 +48,8 @@ fun ints(start: int) int
   for i in rev start..start + n - 1: b[i] = b[i + 1] % 1000 + a[i]
   for i in start..start + n: b[2 * start + n - 1 - i] += a[i] * 2
   for i in start..start + n - 3: a[i + 3] = a[i] + 1
+  for i in rev start + 5..start + n: b[i] = max(b[i] % 100000, b[i - 5] % 1000 + 7)
+  for i in start..start + n - 5: a[i] = max(a[i] % 100000, a[i + 5] % 1000 + 7)
   s := 0
   for i in 0..n + 16: s += (a[i] + b[i] * 3) * (i % 7 + 1)
   ret s
