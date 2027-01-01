@@ -291,6 +291,7 @@ static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id ==
   X(tables)  /* x86-64: a loop that looks up what it has just read is not run in vectors */              \
   X(lines)   /* x86-64: a loop that fills a list starts its writes at a 64-byte line, see llvm_lines.h */ \
   X(vectors) /* loops over lists run on vectors although they have checks, see llvm_vectors.h */         \
+  X(scans)   /* a loop that looks for an element reads 64 bytes of the list at once, see llvm_scans.h */ \
   X(kept)    /* what a function gives back as it got it, the caller does not take from the result */  \
   X(small)   /* LLVM is told to inline small functions, see looks_large() */
 
@@ -400,7 +401,7 @@ typedef struct { // a constant
   uint32_t at, n; // n = 0: free entry
 } Item;
 
-enum { MAX_NESTS = 16, MAX_VLOOPS = 64 };
+enum { MAX_NESTS = 16, MAX_VLOOPS = 64, MAX_SCANS = 64 };
 
 enum {           // what is known about a vreg
   IS_SUM = 1,    // it may hold a float sum with one rounding or something made of it, see find_sums()
@@ -451,6 +452,7 @@ typedef struct {
   } vloop[MAX_VLOOPS]; // loops of the current function that also run on vectors
 
   uint32_t nvloop;
+  uint32_t scan[MAX_SCANS], nscan; // loops of the current function that search, see llvm_scans.h
   uint8_t mask; // the nest that is printed: type of the elements of masks
   uint8_t lanes; // how many rounds it runs at a time
   bool word;    // and whether they are whole numbers
@@ -2008,6 +2010,7 @@ static void alias_metadata(Em *e, const uint32_t *classes) {
 #include "llvm_chains.h"
 #include "llvm_lines.h"
 #include "llvm_vectors.h"
+#include "llvm_scans.h"
 
 // Might LLVM make this loop work on vectors: it holds no other loop, and only its counter ends it?
 static bool only_counts(const Em *e, uint32_t loop) {
@@ -2113,6 +2116,8 @@ static void emit_code(Em *e, uint32_t from, uint32_t to) {
           if (e->nest[q]->loop == i) put_nest(e, e->nest[q]);
         for (uint32_t q = 0; q < e->nvloop && e->prefix[0] == 'L'; q++)
           if (e->vloop[q].loop == i) put_vectors(e, q);
+        for (uint32_t q = 0; q < e->nscan && e->prefix[0] == 'L'; q++)
+          if (e->scan[q] == i) put_scan(e, i);
       } else if (n->op == IR_ENDLOOP) {
         e->whole = e->tiny = false, e->cold_loops -= cold_bits & 1, cold_bits >>= 1, e->counts = false;
         for (uint32_t q = 0; q < e->nnest; q++)
@@ -2175,6 +2180,8 @@ static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, u
   }
   e->nvloop = 0;
   if (enabled(e->mod, OPT_vectors)) find_vectors(e);
+  e->nscan = 0;
+  if (enabled(e->mod, OPT_scans)) find_scans(e);
   memset(e->is, 0, f->nvreg);
   for (uint32_t k = 0; k < f->nlens; k++) e->is[f->lens[k]] = IS_LENGTH;
   if (e->mod->fuses) find_sums(e);
