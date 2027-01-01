@@ -10,7 +10,8 @@
                           NAME.checks holds the number of index tests that build -O leaves in it.
                           NAME.asks holds the number of places where build -O asks for memory early.
                           NAME.cuts holds the number of functions that build -O cuts into their first tests
-                          and the rest, with HUZ_NO=unroll, so that it is the same on every processor.
+                          and the rest, and the number of values that all the rests get, with HUZ_NO=unroll,
+                          so that both are the same on every processor. That build is run as well.
   tests/errors/NAME.huz   a program with a mistake. It says which: # error: LINE: text of the message
   tests/check/NAME.huz    a file of `test` blocks for `huz test`; NAME.err holds the report
 
@@ -67,7 +68,7 @@ def program(o, name, backend, tmp):
     if not any(os.path.exists(base + e) for e in (".out", ".err", ".cases")):
         return f"there is no {name}.out"
     exe = os.path.join(tmp, backend + "-" + name + o.ending)
-    start = [exe] if backend == "llvm" else [o.memory if backend == "memory" else o.compiler, "run", name + ".huz"]
+    starts = [("", [exe] if backend == "llvm" else [o.memory if backend == "memory" else o.compiler, "run", name + ".huz"])]
     if backend == "llvm":
         code, out, err = run([o.compiler, "build", "-O", name + ".huz", "-o", exe], folder, timeout=60)
         if code != 0 or err:
@@ -83,23 +84,29 @@ def program(o, name, backend, tmp):
                 return f"build -O {what.format(left)} instead of {int(want)}" if code == 0 else f"--emit-ir: exit code {code}"
         want = read(base + ".cuts")
         if want is not None:  # the rests are functions of their own in what LLVM gets
-            ll = exe + ".ll"
-            code, out, err = run([o.compiler, "build", "-O", "--emit-ll", ll, name + ".huz", "-o", exe + ".none"], folder, timeout=60, env={"HUZ_NO": "unroll"})
-            parts = "".join(read(os.path.join(tmp, f)) for f in sorted(os.listdir(tmp)) if f == os.path.basename(ll) or f.startswith(os.path.basename(ll) + "."))
-            cut = len(re.findall(r'^define (?!available_externally)[^\n]*\.rest(#\d+)?"\(', parts, re.M))  # a large program is built in parts
-            if code != 0 or cut != int(want):
-                return f"build -O cuts {cut} functions in two instead of {int(want)}" if code == 0 else f"--emit-ll: exit code {code}"
-    if cases is None:
-        return outcome(base, run(start + args, folder, stdin), want_code, want_err)
+            ll, cut = exe + ".ll", os.path.join(tmp, backend + "-" + name + "-cut" + o.ending)
+            code, out, err = run([o.compiler, "build", "-O", "--emit-ll", ll, name + ".huz", "-o", cut], folder, timeout=60, env={"HUZ_NO": "unroll"})
+            parts = "".join(read(os.path.join(tmp, f)) for f in sorted(os.listdir(tmp)) if f == os.path.basename(ll) or f.startswith(os.path.basename(ll) + "."))  # a large program is built in parts
+            rests = re.findall(r'^define (?!available_externally)[^\n]*\.rest(?:#\d+)?"\(([^\n]*)', parts, re.M)
+            gets = sum(len([x for x in re.sub(r"\([^()]*\)", "", r).split(")")[0].split(",") if x.strip()]) for r in rests)
+            if code != 0 or [len(rests), gets] != [int(x) for x in want.split()]:
+                return f"build -O cuts {len(rests)} functions in two, whose rests get {gets} values, instead of {want.strip()}" if code == 0 else f"--emit-ll: exit code {code}"
+            starts.append(("without unroll: ", [cut]))
     problems = []
-    for line in cases.splitlines():
-        arg, message = line.split(": ", 1)
-        result = run(start + [arg], folder, stdin)
-        p = outcome(base, result, 101, f"huz: {message}\n")
-        if p:
-            problems.append(f"case {arg}: {p}")
-            if result[0] in (1, None) or len(problems) == 10:
-                break
+    for what, start in starts:
+        if cases is None:
+            p = outcome(base, run(start + args, folder, stdin), want_code, want_err)
+            if p:
+                problems.append(what + p)
+            continue
+        for line in cases.splitlines():
+            arg, message = line.split(": ", 1)
+            result = run(start + [arg], folder, stdin)
+            p = outcome(base, result, 101, f"huz: {message}\n")
+            if p:
+                problems.append(f"{what}case {arg}: {p}")
+                if result[0] in (1, None) or len(problems) == 10:
+                    break
     return "\n  ".join(problems) or None
 
 

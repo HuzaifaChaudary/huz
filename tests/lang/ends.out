@@ -27,3 +27,6 @@ pair 4
 pair 3
 pair 2
 pair 2
+seek 1 10 30
+pass 223 204
+passes 103168 202

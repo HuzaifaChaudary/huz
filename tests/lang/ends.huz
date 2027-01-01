@@ -115,6 +115,37 @@ fun pair(n: int) int
   say "pair {n}"
   ret pair(n - 1) + pair(n - 3)
 
+# The first steps go into the loop and count there. This one is not cut: its rest would count a second time.
+fun seek(a: [int], from, depth: int) int
+  i := from
+  while i < a.len
+    i += 1
+    if a[i - 1] == 0: ret i
+    if depth < 3: i += seek(a, i, depth + 1) % 2
+  ret -1
+
+# The list that the first steps read is another one where the call is made: the one that was just written. Some
+# calls deep the place that was written is the place that is read, and only the run knows.
+fun pass(a: [int], b!: [int], n, at: int) int
+  if n <= 0: ret 0
+  if a[n] > 100: ret a[n]
+  t := [1: n]
+  old := b[n - 1]
+  b[at] = old + 200
+  ret old + pass(b, t!, n - 1, at)
+
+# The same in a loop.
+fun passes(a: [int], b!: [int], n, at: int) int
+  if n <= 0: ret 0
+  if a[n] > 100: ret a[n]
+  sum := 0
+  for i in 0..2
+    t := [1: n]
+    old := b[n - 1]
+    b[at] = old + 200
+    sum += old + passes(b, t!, n - 1, at)
+  ret sum
+
 say "place {place(0, 0, 0)}"
 a := [(i * 7919 + 13) % 1000 for i in 0..500]
 sort(a!, 0, a.len)
@@ -138,3 +169,9 @@ say "grade {grade(40, 5)} {grade(-3, 2)} {grade(0, 2)}"
 say "grid {grid(5)}"
 say "loud {loud(3)}"
 say "pair {pair(7)}"
+gaps := [if i % 5 == 4 then 0 else i for i in 0..30]
+say "seek {seek(gaps, 0, 0)} {seek(gaps, 5, 0)} {seek(gaps, 29, 2)}"
+first := [i % 9 for i in 0..40]
+second := [i % 7 + 1 for i in 0..40]
+say "pass {pass(first, second!, 39, 20)} {second[20]}"
+say "passes {passes(first, second!, 30, 22)} {second[22]}"
