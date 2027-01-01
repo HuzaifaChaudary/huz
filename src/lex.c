@@ -18,16 +18,35 @@ void *arena_more(Arena *a, size_t n) {
 void arena_reset(Arena *a) { a->p = a->base; }
 
 // ---------------------------------------------------------------- names
-// One table for all threads: open addressing, never resized, slots claimed with compare-and-swap.
+// One table for all threads: open addressing, slots claimed with compare-and-swap. It can grow until the other threads
+// start, because the main file, whose size it gets first, may use many others.
 static _Atomic(Sym *) *tab;
 static size_t tab_mask;
+static bool tab_shared;
 _Atomic u32 g_nsyms = 1;
 
-void syms_init(size_t source_bytes) {
+static void syms_room(size_t source_bytes) {
   size_t cap = 1 << 12;
   while (cap < source_bytes / 4) cap *= 2;
+  if (tab && cap <= tab_mask + 1) return;
+  _Atomic(Sym *) *old = tab;
+  const size_t n = tab ? tab_mask + 1 : 0;
   tab = os_pages(cap * sizeof *tab);
   tab_mask = cap - 1;
+  for (size_t k = 0; k < n; k++) {
+    Sym *y = old[k];
+    if (!y) continue;
+    size_t i = y->hash & tab_mask;
+    while (tab[i]) i = (i + 1) & tab_mask;
+    tab[i] = y;
+  }
+}
+
+void syms_init(size_t source_bytes) { syms_room(source_bytes); }
+
+void syms_share(size_t source_bytes) {
+  syms_room(source_bytes);
+  tab_shared = true;
 }
 
 static inline u32 hash16(uint8x16_t v, u32 len) {
@@ -63,10 +82,15 @@ Sym *sym_intern(Arena *a, const char *s, u32 len, u32 hash) {
         mine->len = len;
         mine->hash = hash;
         mine->id = atomic_fetch_add_explicit(&g_nsyms, 1, memory_order_relaxed);
-        if (mine->id > tab_mask / 2) {
+      }
+      if (mine->id > tab_mask / 2) {
+        if (tab_shared) {
           fputs("huz: too many different names\n", stderr);
           exit(1);
         }
+        syms_room((tab_mask + 1) * 16); // four times as large
+        i = hash & tab_mask;
+        continue;
       }
       if (atomic_compare_exchange_strong(&tab[i], &y, mine)) return mine;
     }

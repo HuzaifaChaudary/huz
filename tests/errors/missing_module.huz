@@ -1,3 +1,3 @@
 use nowhere_to_be_found
 say 1
-# error: 1: cannot read nowhere_to_be_found.huz
+# error: 1: there is no file nowhere_to_be_found.huz, and no library named nowhere_to_be_found
