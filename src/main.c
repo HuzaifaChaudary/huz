@@ -74,6 +74,7 @@ static CodeBuf *g_bufs;
 static CodeFn *g_code; // by function index
 static _Atomic u32 g_claimed, g_active;
 #define MAX_FNS (1u << 24)
+#define SPARE_NAMES (1u << 16) // room for the names of the files that the main file uses, in bytes of source
 
 // The instant back end compiles small functions into their callers and asks for their code here. They are lowered once
 // more for that, by another Lower, because the one of this thread still holds the caller.
@@ -133,6 +134,9 @@ static u32 cores(void) {
 
 static u32 compile_all(Worker *w0, u64 source_bytes) { // returns the number of threads used
   u32 n = 1;
+  u64 others = 0;
+  for (u32 k = 1; k < g_nmods; k++) others += g_mods[k]->len;
+  syms_share(g_mods[0]->len + (others > SPARE_NAMES ? others : SPARE_NAMES));
   if (source_bytes > 48 << 10) n = cores();
   if (g_dump) n = 1;
   g_bufs = calloc(n, sizeof *g_bufs);
@@ -182,10 +186,10 @@ static void hash_inputs(bool optimise, bool portable) {
   }
   for (u32 k = 0; k < g_nmods; k++) {
     Module *m = g_mods[k];
-    u32 n[2] = {(u32)strlen(m->path), m->len};
+    u32 n[2] = {(u32)strlen(m->path), m->lib ? 0 : m->len}; // the library is a part of this compiler
     ADD(n, sizeof n);
     ADD(m->path, n[0]); // messages at run time name the file
-    ADD(m->src, m->len);
+    ADD(m->src, n[1]);
   }
 #undef ADD
   uint8_t h[32];
@@ -387,7 +391,7 @@ int main(int argc, char **argv) {
   // Load the main file first: the name table is sized by the amount of source.
   struct stat st;
   u64 size = stat(file, &st) == 0 ? (u64)st.st_size : 0;
-  syms_init(size + (1 << 16));
+  syms_init(size + SPARE_NAMES);
   types_init();
   names_init();
   Worker w0 = {0};

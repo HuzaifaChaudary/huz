@@ -31,8 +31,9 @@ CHECK_FLAGS = $(if $(CHECK),-DHUZ_IR_CHECK $(if $(CHECK:ir=),-DHUZ_SMALL_MAX=0 -
 CFLAGS = -std=gnu17 $(OPT) $(TARGET) $(CHECK_FLAGS) -Wall -Wextra -Wno-initializer-overrides -fno-math-errno
 # There is no optimising back end for Intel Macs.
 LLVM = $(if $(and $(X86),$(MAC)),no_llvm,llvm)
-SRC = main decl lex parse types lower expr math glue ahead ranges ir ir_check os target $(if $(X86),x64,a64) native $(LLVM) linker rt
-OBJ = $(SRC:%=$(B)/%.o) $(B)/library.o
+SRC = main decl library lex parse types lower expr math glue ahead ranges ir ir_check os target $(if $(X86),x64,a64) native \
+  $(LLVM) linker rt
+OBJ = $(SRC:%=$(B)/%.o) $(B)/prelude.o
 SEED = 1
 COUNT = 400
 
@@ -46,11 +47,22 @@ $(B)/huz$(EXE): $(OBJ)
 $(B)/%.o: src/%.c | $(B)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-# The library files that are written in huz become part of the compiler.
-LIBRARY = prelude.huz math_trig.huz math_exp.huz math_atan.huz
-$(B)/library.o: $(LIBRARY:%=src/%) | $(B)
-	cd src && for f in $(LIBRARY); do xxd -i $$f; done > $(abspath $(B))/library.c
-	$(CC) -c $(B)/library.c -o $@
+# The parts of the compiler that are written in huz.
+PRELUDE = prelude.huz math_trig.huz math_exp.huz math_atan.huz
+$(B)/prelude.o: $(PRELUDE:%=src/%) | $(B)
+	cd src && for f in $(PRELUDE); do xxd -i $$f; done > $(abspath $(B))/prelude.c
+	$(CC) -c $(B)/prelude.c -o $@
+
+# The library, lib/*.huz, becomes one of them, too, compressed by a program that runs here, whatever huz is built for.
+HOST_CC = $(if $(filter Windows_NT,$(OS)),$(CC),$(firstword $(CC)))
+LIBRARY = $(wildcard lib/*.huz)
+$(B)/pack$(EXE): src/pack.c src/library.h | $(B)
+	$(HOST_CC) -std=gnu17 -O2 -Wall -Wextra $< -o $@
+# The folder is as new as the last file that was added or taken away.
+$(B)/library.bin: $(B)/pack$(EXE) $(LIBRARY) $(wildcard lib)
+	$(B)/pack$(EXE) $@ $(LIBRARY)
+$(B)/library.o: $(B)/library.bin
+$(B)/library.o: CFLAGS += -DHUZ_LIBRARY='"$(B)/library.bin"'
 
 $(B):
 	mkdir -p $(B)
@@ -74,6 +86,7 @@ test: all debug
 	python3 tests/math/accuracy.py --compiler $(B)/huz --count 10000
 	python3 tests/math/many.py --compiler $(B)/huz --count 1000000
 	python3 tests/run.py --memory $(B)/debug/huz
+	python3 tests/editors/run.py
 
 debug:
 	$(MAKE) B=$(B)/debug CHECK=1

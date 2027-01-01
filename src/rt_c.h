@@ -7,7 +7,11 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#ifdef HUZ_NO_LIBC
+#if defined HUZ_NO_LIBC || defined HUZ_BARE
+#define HUZ_NO_HEADERS
+#endif
+
+#ifdef HUZ_NO_HEADERS
 void *memcpy(void *restrict to, const void *restrict from, size_t n);
 void *memmove(void *to, const void *from, size_t n);
 void *memset(void *to, int c, size_t n);

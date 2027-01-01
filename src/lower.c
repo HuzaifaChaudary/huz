@@ -3143,7 +3143,8 @@ static void lower_user(Lower *L, FnInst *fi) {
   }
   L->f.nrets = nr;
   if (d->inl) L->f.flags |= FN_INLINE;
-  if (d->m->lib) { // few arguments need the functions whose names end in far_; those in math_*.huz are small
+  // Few arguments need the functions whose names end in far_; those in math_*.huz are small.
+  if (d->m->lib && !d->m->std) {
     bool rare = d->name->len > 4 && !memcmp(d->name->s + d->name->len - 4, "far_", 4);
     L->f.flags |= rare ? FN_NOINLINE | FN_COLD : d->m != g_prelude ? FN_INLINE : 0;
   }

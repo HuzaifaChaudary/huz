@@ -286,7 +286,8 @@ static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id ==
   X(streams) /* Apple: a loop that reads three to five places and writes one gets two copies */         \
   X(bytes)   /* a loop that moves bits of bytes and looks them up in a small table, see llvm_bytes.h */ \
   X(picks)   /* a short list: the smaller of two neighbours is chosen without a jump, see llvm_picks.h */ \
-  X(pairs)   /* Apple: two rounds of a loop compute side by side before they store, see llvm_pairs.h */
+  X(pairs)   /* Apple: two rounds of a loop compute side by side before they store, see llvm_pairs.h */ \
+  X(twins)   /* Apple: two neighbouring fields that change the same way are computed together, see llvm_twins.h */
 
 enum {
 
@@ -379,6 +380,7 @@ typedef struct { // facts about the module, shared by the parts it is split into
   uint32_t off;  // optimisations that are switched off, one bit per OPT_*
   bool any_nest; // for tests: run nests in step even if that does not pay
   bool pairs;    // llvm_pairs.h: on this processor two rounds of a loop compute side by side
+  bool twins;    // llvm_twins.h: on this processor two neighbouring fields are computed together
   uint32_t line_least; // LINE_LEAST, or what a test has set: see llvm_lines.h
   uint32_t pick_small, pick_small_f; // llvm_picks.h: from so many bytes on a list is a long one; _f: of floats
   bool pick_fence, pick_fence_f, n2; // llvm_picks.h; n2: the processor is a Neoverse N2
@@ -411,7 +413,7 @@ typedef struct { // a constant
   uint32_t at, n; // n = 0: free entry
 } Item;
 
-enum { MAX_NESTS = 16, MAX_VLOOPS = 64, MAX_SCANS = 64, MAX_PAIRS = 8 };
+enum { MAX_NESTS = 16, MAX_VLOOPS = 64, MAX_SCANS = 64, MAX_PAIRS = 8, MAX_TWINS = 64 };
 
 enum {           // what is known about a vreg
   IS_SUM = 1,    // it may hold a float sum with one rounding or something made of it, see find_sums()
@@ -472,6 +474,7 @@ typedef struct {
   } pair[MAX_PAIRS];            // loops of the current function that run two rounds at a time, see llvm_pairs.h
 
   uint32_t npair;
+  uint32_t twin[MAX_TWINS], ntwin; // where two statements start that go together, see llvm_twins.h
   uint8_t mask; // the nest that is printed: type of the elements of masks
   uint8_t lanes; // how many rounds it runs at a time
   bool word;    // and whether they are whole numbers
@@ -2056,6 +2059,7 @@ static void alias_metadata(Em *e, const uint32_t *classes) {
 #include "llvm_scans.h"
 #include "llvm_bytes.h"
 #include "llvm_picks.h"
+#include "llvm_twins.h"
 #include "llvm_pairs.h"
 
 // Might LLVM make this loop work on vectors: it holds no other loop, and only its counter ends it?
@@ -2169,6 +2173,13 @@ static void emit_code(Em *e, uint32_t from, uint32_t to) {
     for (uint32_t i = k->start < from ? from : k->start; i < k->end && i < to; i++) {
       const Ins *n = &f->code[i];
       e->cur = b;
+      if (e->ntwin) {
+        const uint32_t next = try_twin(e, k->start, i, k->end < to ? k->end : to);
+        if (next) {
+          i = next - 1;
+          continue;
+        }
+      }
       if (n->op == IR_LOOP) {
         cold_bits = cold_bits << 1 | (n->a == 1), e->cold_loops += n->a == 1;
         e->whole = (enabled(e->mod, OPT_whole) && writes_whole_records(f, i)) ||
@@ -2261,6 +2272,8 @@ static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, u
   if (enabled(e->mod, OPT_scans)) find_scans(e);
   e->npair = 0;
   if (e->mod->pairs && enabled(e->mod, OPT_pairs)) find_pairs(e);
+  e->ntwin = 0;
+  if (e->mod->twins && enabled(e->mod, OPT_twins)) find_twins(e);
   memset(e->is, 0, f->nvreg);
   for (uint32_t k = 0; k < f->nlens; k++) e->is[f->lens[k]] = IS_LENGTH;
   for (uint32_t i = 0; i < f->ncode; i++)
@@ -3390,6 +3403,7 @@ static void prepare(Mod *mod, const IrModule *m) {
   // before, it keeps the code that it had.
   mod->pick_fence = !for_x64(), mod->pick_fence_f = false;
   mod->pairs = for_apple() || getenv("HUZ_LLVM_PAIRS") != NULL; // see llvm_pairs.h. For tests: on every processor
+  mod->twins = for_apple() || getenv("HUZ_LLVM_TWINS") != NULL; // see llvm_twins.h
   if (getenv("HUZ_LLVM_PICKS")) { // for tests: the same on every processor
     mod->pick_small = mod->pick_small_f = (uint32_t)strtoul(getenv("HUZ_LLVM_PICKS"), NULL, 10) & INT32_MAX;
     mod->pick_fence = mod->pick_fence_f = true;

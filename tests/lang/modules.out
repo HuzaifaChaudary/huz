@@ -13,3 +13,6 @@ Square(side: 1.0)
 round 0.5
 round 0.5
 -1.0 4.0 4.0
+12.0 3.0 a square a number 3 2 ["a", "b"]
+["one", " two"]
+12.0

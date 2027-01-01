@@ -1,0 +1,46 @@
+# Roman numerals: numbers from 1 to 3999 as text, and back.
+#
+#     use roman
+#     say roman.format(2027)           # MMXXVII
+#     say roman.parse("xiv") or 0      # 14
+#
+# Only the usual form is read: IV is 4, IIII is nothing. Capital and small letters are the same, but not mixed.
+
+const _VALUES = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1]
+const _SIGNS = "M CMD CDC XCL XLX IXV IVI "
+
+# The number as Roman numerals in capital letters, or "" if it is not in 1..=3999.
+fun format(n: int) str
+  out := ""
+  if not (n in 1..=3999): ret out
+  left := n
+  for v, i in _VALUES
+    while left >= i
+      out.push(_SIGNS[2 * v])
+      if _SIGNS[2 * v + 1] != ' ': out.push(_SIGNS[2 * v + 1])
+      left -= i
+  ret out
+
+# The number that a text in Roman numerals stands for, or none if it is not one.
+fun parse(text: str) int?
+  if text.len == 0 or text.len > 15: ret none
+  big := text.upper()
+  if text != big and text != big.lower(): ret none
+  n := 0
+  at := 0
+  for v, i in _VALUES
+    width := if _SIGNS[2 * v + 1] == ' ' then 1 else 2
+    while big[at..].starts(_SIGNS[2 * v..2 * v + width])
+      n += i
+      at += width
+  ret if at == big.len and format(n) == big then n else none
+
+test "there and back"
+  for n in 1..4000
+    check parse(format(n)) == n
+  check format(1994) == "MCMXCIV" and format(3999) == "MMMCMXCIX"
+
+test "what is no Roman numeral"
+  for t in ["", "IIII", "VX", "IC", "iX", "MMMM", "I ", " I", "hello"]
+    check parse(t) == none, t
+  check format(0) == "" and format(4000) == "" and format(-1) == ""
