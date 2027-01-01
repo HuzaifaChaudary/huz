@@ -1,6 +1,7 @@
 """Random functions with loops that jump about in their lists, for run.py --only jumps: each round steps a number of
-its own and looks where that number says, as a union-find joining random pairs does. build reads such places some
-rounds early (ahead.c, "early reads"): it foresees the later round, a call and the first round of a `while` included.
+its own, looks where that number says and goes on one way or another with what it finds, as a union-find joining
+random pairs does. build reads such places some rounds early (ahead.c, "early reads"): it foresees the later round,
+a call and the first round of a `while` included.
 Here the loop also stores into its lists, lets them get shorter, puts other lists into the variables, ends rounds early
 and stops with an index that does not fit. Whatever the looks ahead see, the program must do what it does without them.
 
@@ -43,15 +44,25 @@ class Jumps(Links):
         if self.chance(.8): return f"int(({x} >> {sh}) % {m})", f"({x} >> {sh}) % {m}"
         return f"int({x} >> {sh}) % {m}", f"({x} >> {sh}) % {m}"
 
+    def add(self, hz, py):
+        """Statements that use data[hz]: mostly so that what stands there decides what the round does."""
+        read, k, lim = f"data[ix(data, {py}, {LINE})]", self.r.random(), self.r.randrange(1, 3 * self.size + 2)
+        if k < .3: return [line(f"sum += data[{hz}]", f"sum += {read}")]
+        if k < .6: return [St(Part(f"if data[{hz}] > {lim}", (), f"if {read} > {lim}:", (), [line("sum += 1", "sum += 1")]))]
+        if k < .8:  # through a name
+            return [line(f"v := data[{hz}]", f"v = {read}"), St(Part(f"while v > {lim}", (), f"while v > {lim}:", (), [line(f"v -= {lim}", f"v -= {lim}")])), line("sum += v", "sum += v")]
+        more = line(f"sum += data[{hz}]", f"sum += {read}")
+        return [St(Part(f"if data[{hz}] % 2 == 1", (), f"if {read} % 2 == 1:", (), [more, line("continue", "continue")])), line("sum -= 1", "sum -= 1")]
+
     def use(self, x):
         """Statements of the round that use a place."""
         at, pat = self.where(x)
-        add = lambda hz, py: line(f"sum += data[{hz}]", f"sum += data[ix(data, {py}, {LINE})]")
+        add = self.add
         el = lambda hz, py: (self.index(f"next[{hz}]")[0], f"next[ix(next, {py}, {LINE})]")
         k = self.r.random()
-        if k < .2: return [add(at, pat)]
-        if k < .4: return [add(*el(at, pat))]
-        if k < .5: return [line(f"at := {at}", f"at = {pat}"), add("at", "at"), add(*el("at", "at"))]
+        if k < .2: return add(at, pat)
+        if k < .4: return add(*el(at, pat))
+        if k < .5: return [line(f"at := {at}", f"at = {pat}")] + add("at", "at") + add(*el("at", "at"))
         if k < .55: return [line(f"at := {at}", f"at = {pat}"), line(f"sum += int(next[{el('at', 'at')[0]}]) % 100", f"sum += next[ix(next, {el('at', 'at')[1]}, {LINE})] % 100")]
         if k < .75 and self.walks.get(self.t):
             h = self.pick(self.walks[self.t])

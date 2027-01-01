@@ -224,6 +224,7 @@ def main():
     os.environ["HUZ_LLVM_VERIFY"] = "1"  # LLVM checks what it gets, and huz may not fall back to the slower way to call clang
     o.ending = ".exe" if o.compiler.endswith(".exe") else ""  # of executables
     if o.memory:
+        os.environ["HUZ_EARLY"] = "always"  # the checking compiler then lets every loop that can look ahead do so (ahead.c)
         o.memory = os.path.abspath(o.memory + (".exe" if os.name == "nt" and not o.memory.endswith(".exe") else ""))
     backends = ["memory"] if o.memory else ["native", "llvm"] if o.backend == "both" else [o.backend]
     tmp = tempfile.mkdtemp(prefix="huz-tests-")

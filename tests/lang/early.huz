@@ -1,6 +1,7 @@
-# Loops that pick their places with a number they step themselves. build reads such places some rounds early (rule
-# `early`): two copies of the number run ahead of the loop. That may change nothing but the speed, whatever the loop
-# does with its lists meanwhile. The last case has lists large enough for the rule to work without being told to.
+# Loops that pick their places with a number they step themselves, and go one way or another with what they find
+# there. build reads such places some rounds early (rule `early`): two copies of the number run ahead of the loop.
+# That may change nothing but the speed, whatever the loop does with its lists meanwhile. The last case has lists
+# large enough for the rule to work without being told to. early.asks counts the places asked for.
 const N = 3000
 
 fun next(x: u64) u64 = x *% 6364136223846793005 +% 1442695040888963407
@@ -37,7 +38,20 @@ fun direct() int
   sum := 0
   for _ in 0..2000
     x = next(x)
-    sum += data[int((x >> 33) % 3000)]
+    v := data[int((x >> 33) % 3000)]
+    if v % 2 == 0: sum += v
+  ret sum
+
+# Rounds that only read: the processor runs ahead through them by itself, and they are left as they are.
+fun plain() int
+  data := [i * 7 % 1000 for i in 0..N]
+  to := [u32((i * 31 + 5) % N) for i in 0..N]
+  x: u64 = 1
+  sum := 0
+  for k in 0..2000
+    x = next(x)
+    sum += data[int((x >> 33) % 3000)] + data[int(to[int((x >> 40) % 3000)])]
+    if k % 7 == 0: sum -= 1
   ret sum
 
 fun chain() int
@@ -47,7 +61,27 @@ fun chain() int
   sum := 0
   for _ in 0..2000
     x = next(x)
-    sum += data[int(to[int((x >> 33) % 3000)])]
+    if data[int(to[int((x >> 33) % 3000)])] > 500
+      sum += 1
+    else
+      sum += int(to[int((x >> 33) % 3000)])
+  ret sum
+
+# What stands at the place gets into a condition through a name, and through a parameter.
+fun weight(v: int, limit: int) int
+  if v > limit: ret 2
+  ret 1
+fun through() int
+  data := [i * 7 % 1000 for i in 0..N]
+  x: u64 = 11
+  sum := 0
+  for _ in 0..2000
+    x = next(x)
+    sum += weight(data[int((x >> 33) % 3000)], 500)
+    twice := data[int((x >> 40) % 3000)] * 2
+    more := twice + 1
+    while more > 1900: more -= 700
+    sum += more
   ret sum
 
 # Two numbers, one stepped three times a round, and a value of the round that the step needs.
@@ -62,7 +96,7 @@ fun two() int
     half := x >> 1
     x ^= half << 17
     y = y *% 1664525 +% 1013904223
-    sum += data[int(x % 3000)] - data[int(y >> 8) % 3000]
+    if data[int(x % 3000)] > data[int(y >> 8) % 3000]: sum += data[int(x % 3000)]
   ret sum
 
 fun written() int
@@ -70,7 +104,7 @@ fun written() int
   x: u64 = 3
   for _ in 0..5000
     x = next(x)
-    count[int(x >> 55)] += 1
+    if count[int(x >> 55)] < 12: count[int(x >> 55)] += 1
   sum := 0
   for i in 0..512: sum += count[i] * i
   ret sum
@@ -139,7 +173,7 @@ fun inside() int
   for k in 0..40
     for _ in 0..k * 3
       x = next(x)
-      sum += data[int((x >> 33) % 3000)]
+      if data[int((x >> 33) % 3000)] < 300: sum += k
   ret sum
 
 fun items() int
@@ -150,7 +184,8 @@ fun items() int
   sum := 0
   for v in list
     x = (x * 31 + 7) % 1000003
-    sum += data[int(x) % 3000] + v % 10 + words[int(x) % 100].len
+    sum += v % 10 + words[int(x) % 100].len
+    if data[int(x) % 3000] > 400: sum += data[int(x) % 3000]
   ret sum
 
 fun large() int
@@ -160,11 +195,12 @@ fun large() int
   sum := 0
   for _ in 0..200000
     x = next(x)
-    sum += int(data[int(to[int((x >> 33) % 6000000)])])
+    v := data[int(to[int((x >> 33) % 6000000)])]
+    if v > 300: sum += int(v)
   ret sum
 
 say "joined {joined()}"
-say "direct {direct()} chain {chain()} two {two()} written {written()}"
+say "direct {direct()} plain {plain()} chain {chain()} through {through()} two {two()} written {written()}"
 say "shorter {shorter()} other {other()} again {again()}"
 say "sometimes {sometimes()} inside {inside()} items {items()}"
 say "large {large()}"

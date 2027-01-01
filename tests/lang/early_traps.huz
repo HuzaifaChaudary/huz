@@ -2,6 +2,9 @@
 # that does not fit, or a number that overflows. The looks ahead meet that round many rounds before the program does.
 # They must say nothing, and the program must stop in the same round with the same message. An argument is the name
 # of a case and a number, as in direct=12. With a second argument the program shows how far it got.
+#
+# The lists are small, so the looks run only with a compiler from make CHECK=1 or CHECK=ir and HUZ_EARLY=always,
+# as tests/run.py --memory sets it.
 const N = 3000
 name := args()[0].split("=")[0]
 bad := args()[0].split("=")[1].to_int() or 0
@@ -16,7 +19,7 @@ fun direct(bad: int, show: bool) int
   sum := 0
   for r in 0..2000
     x = next(x)
-    sum += data[int((x >> 33) % 3000)]
+    if data[int((x >> 33) % 3000)] > 400: sum += data[int((x >> 33) % 3000)]
     if show and r % 50 == 0: say "direct {r} {sum}"
   ret sum
 
@@ -29,7 +32,8 @@ fun chain(bad: int, show: bool) int
   sum := 0
   for r in 0..2000
     x = next(x)
-    sum += data[int(to[int((x >> 33) % 3000)])]
+    v := data[int(to[int((x >> 33) % 3000)])]
+    if v % 2 == 0: sum += v
     if show and r % 50 == 0: say "chain {r} {sum}"
   ret sum
 
@@ -64,7 +68,7 @@ fun shorter(bad: int, show: bool) int
   sum := 0
   for r in 0..2900
     x = next(x)
-    sum += data[int((x >> 33) % 3000) / 2]
+    if data[int((x >> 33) % 3000) / 2] > 0: sum += data[int((x >> 33) % 3000) / 2]
     if show and r % 50 == 0: say "shorter {r} {sum}"
     if r % 2 == 0 or bad > 9: data.pop()
   ret sum
@@ -76,7 +80,9 @@ fun other(bad: int, show: bool) int
   sum := 0
   for r in 0..1500
     x = next(x)
-    sum += data[int((x >> 33) % 3000)]
+    v := data[int((x >> 33) % 3000)]
+    while v > 700: v -= 300
+    sum += v
     if show and r % 50 == 0: say "other {r} {sum}"
     if r == 700 + bad: data = [r + i for i in 0..2990]
   ret sum
@@ -88,7 +94,7 @@ fun grows(bad: int, show: bool) int
   sum := 0
   for r in 0..200
     x = x * 3 + 1
-    sum += data[int(u64(x) % 3000)]
+    if data[int(u64(x) % 3000)] > 300: sum += data[int(u64(x) % 3000)]
     if show and r % 10 == 0: say "grows {r} {sum}"
   ret sum
 fun narrow(bad: int, show: bool) int
@@ -97,8 +103,22 @@ fun narrow(bad: int, show: bool) int
   sum := 0
   for r in 0..2000
     x = next(x)
-    sum += data[int(u8((x >> 33) % u64(250 + 1)))] + data[int(u16((x >> 40) % 65600)) % 3000]
+    if data[int(u8((x >> 33) % u64(250 + 1)))] > data[int(u16((x >> 40) % 65600)) % 3000]: sum += 1
     if show and r % 50 == 0: say "narrow {r} {sum} {bad}"
+  ret sum
+
+# The number runs away from the lists, up or down, three times as far each round: a look sees a place a million
+# elements outside, where no memory is, many rounds before the program gets to the first place that does not fit.
+fun away(bad: int, show: bool) int
+  data := [i * 7 % 1000 for i in 0..N]
+  to := [u32((i * 31 + 5) % N) for i in 0..N]
+  x := 1492 + bad
+  sum := 0
+  for r in 0..60
+    x = x * 3 - 3000
+    v := data[int(to[x])]
+    if v % 2 == 0: sum += v
+    if show: say "away {r} {x} {sum}"
   ret sum
 
 if name == "direct": say direct(bad, show)
@@ -108,4 +128,5 @@ if name == "shorter": say shorter(bad, show)
 if name == "other": say other(bad, show)
 if name == "grows": say grows(bad, show)
 if name == "narrow": say narrow(bad, show)
+if name == "away": say away(bad, show)
 say "no mistake found"

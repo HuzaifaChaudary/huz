@@ -48,6 +48,7 @@ typedef struct {
     Early v;
     Room list; // the name stands for this list
     bool lost; // nothing is known of the name
+    bool far;  // it holds what stands at a place that follows from a stepped number, or something made of that
   } k[32];
 
   u32 nk, base; // names known so far; the function being followed sees those from base on
@@ -57,6 +58,8 @@ typedef struct {
   bool scout, quiet; // the statements of a later round are followed; only the stepped numbers, no places
   u8 deep;           // an element is read if fewer reads than this led to its place, else it is only asked for
   u32 some;          // places asked for
+  u32 hits;          // places that follow from a stepped number, each time the round comes to one
+  bool turns;        // a condition of the round asks what stands at such a place
   u8 used, feeds[4]; // the stepped numbers that places follow from, and those that each of them follows from
 
   struct {
@@ -78,7 +81,7 @@ typedef struct {
     Node *n;
     u32 call;
     Early v;
-    bool have;
+    bool have, far;
   } done[32]; // xs[i] and f(x) in the program that this look has dealt with, and in which call
 
   u32 ndone, call, ncall;
@@ -112,6 +115,7 @@ static bool note(Look *o, Sym *s, Early v, Room list, bool lost) {
   o->k[at].v = v;
   o->k[at].list = list;
   o->k[at].lost = lost;
+  o->k[at].far = false;
   return true;
 }
 
@@ -408,11 +412,13 @@ static Room room(Look *o, Node *n) { // the list that a name stands for, also as
   return (Room){w->at.r[0], w->at.r[1], w->at.ty->elem};
 }
 
-static void did(Look *o, Node *n, u32 call, const Early *v) { // v: what it gave, if anything
+// v: what it gave, if anything. far: it is a place that follows from a stepped number.
+static void did(Look *o, Node *n, u32 call, const Early *v, bool far) {
   if (o->ndone == 32) return;
   o->done[o->ndone].n = n;
   o->done[o->ndone].call = call;
   o->done[o->ndone].v = v ? *v : (Early){0};
+  o->done[o->ndone].far = far;
   o->done[o->ndone++].have = v != NULL;
 }
 
@@ -424,6 +430,7 @@ static bool element(Look *o, Node *n, Early *v, bool need) {
   for (u32 k = 0; k < o->ndone; k++) // once is enough, and the second time would not look like the same place
     if (o->done[k].n == n && o->done[k].call == o->call) {
       *v = o->done[k].v;
+      o->hits += o->done[k].far;
       return o->done[k].have;
     }
   Room l = room(o, n->a);
@@ -433,9 +440,11 @@ static bool element(Look *o, Node *n, Early *v, bool need) {
   if (!i.dep || i.ty->kind != TY_INT || ty_size(i.ty->ir) != 8) return false;
   bool ask = i.reads >= o->deep, read = !ask && need && l.el->kind == TY_INT;
   if (!ask && !read) return false;
+  o->hits++;
   for (u32 k = 0; k < o->nseen; k++)
     if (o->seen[k].p == l.p && o->seen[k].at == r) {
       *v = o->seen[k].v;
+      did(o, n, o->call, o->seen[k].have ? v : NULL, true);
       return o->seen[k].have;
     }
   jcc(L, CC_GE, T_U64, r, l.len, o->skip, F_UNLIKELY); // also a hint stays inside the list
@@ -458,7 +467,7 @@ static bool element(Look *o, Node *n, Early *v, bool need) {
     o->seen[o->nseen].v = read ? *v : (Early){0};
     o->seen[o->nseen++].have = read;
   }
-  did(o, n, o->call, read ? v : NULL);
+  did(o, n, o->call, read ? v : NULL, true);
   return read;
 }
 
@@ -506,14 +515,46 @@ static void look(Look *o, Node *n, bool all) { // the places in an expression wh
   }
 }
 
+static bool mentions(Look *o, Node *n, bool all) { // a name that holds what stands at a far place
+  for (; n; n = all ? n->next : NULL) {
+    for (u32 i = n->k == N_ID ? o->nk : o->base; i-- > o->base;)
+      if (o->k[i].name == n->sym) {
+        if (o->k[i].far) return true;
+        break;
+      }
+    if (mentions(o, n->a, true) || mentions(o, n->b, true) || mentions(o, n->c, true)) return true;
+  }
+  return false;
+}
+
+static void tell(Look *o, Sym *s, bool far) { // s got a new value: is it made of what stands at a far place?
+  for (u32 i = o->nk; far && i-- > o->base;)
+    if (o->k[i].name == s) {
+      o->k[i].far = true;
+      break;
+    }
+}
+
+// The condition of an `if` or a `while`. If it asks what stands at a far place, the round goes one way or another
+// with what it reads there, and the processor cannot run ahead through such rounds by itself: it guesses the way, and
+// after a wrong guess it starts again. Rounds that only read and compute it runs ahead through well, many at a time.
+static void turn(Look *o, Node *cond) {
+  u32 hits = o->hits;
+  look(o, cond, false);
+  o->turns |= o->hits != hits || mentions(o, cond, false);
+}
+
 static void walk(Look *o, Node *s, Early *ret, Type *rty, bool *got);
 
 // One statement of the later round. False: the round, or the function, ends here.
 static bool stmt(Look *o, Node *s, Early *ret, Type *rty, bool *got) {
   Lower *L = o->L;
   Early e, was;
+  u32 hits = o->hits;
+  bool far;
   switch (s->k) {
   case N_LET:
+    far = mentions(o, s->a, false);
     if (!s->b && !s->op && !(s->fl & NF_BANG) && early(o, s->a, NULL, &e)) {
       in_reg(L, &e, g_prim[P_INT]);
       if (!know(o, s->sym, e)) forget(o, s->sym);
@@ -521,31 +562,41 @@ static bool stmt(Look *o, Node *s, Early *ret, Type *rty, bool *got) {
       look(o, s->a, false);
       forget(o, s->sym);
     }
+    tell(o, s->sym, far || o->hits != hits);
     return true;
   case N_SET:
     if (s->a->k != N_ID) {
       look(o, s->a, false);
       look(o, s->b, false);
-    } else if (name(o, s->a, &was) && was.ty &&
-               (s->op ? operation(o, s, s->op, s->a, s->b, was.ty, &e) : early(o, s->b, was.ty, &e)) &&
-               (!e.ty || e.ty == was.ty)) {
+      return true;
+    }
+    far = mentions(o, s->b, false) || (s->op && mentions(o, s->a, false));
+    if (name(o, s->a, &was) && was.ty &&
+        (s->op ? operation(o, s, s->op, s->a, s->b, was.ty, &e) : early(o, s->b, was.ty, &e)) &&
+        (!e.ty || e.ty == was.ty)) {
       in_reg(L, &e, was.ty);
       know(o, s->a->sym, e);
     } else {
       look(o, s->b, false);
       forget(o, s->a->sym);
     }
+    tell(o, s->a->sym, far || o->hits != hits);
     return true;
   case N_EXPR: look(o, s->a, false); return true;
   case N_IF: // not followed: which way it goes is not known
-    look(o, s->a, false);
+    turn(o, s->a);
     lose(o, s->b, true);
     lose(o, s->c, true);
     return true;
-  case N_WHILE: // one round of it
-    look(o, s->a, false);
+  case N_WHILE: { // one round of it, and what it asks then
+    turn(o, s->a);
     walk(o, s->b, NULL, NULL, NULL);
+    u32 call = o->call;
+    o->call = ++o->ncall; // as another call: the condition is not the same place any more
+    look(o, s->a, false);
+    o->call = call;
     return true;
+  }
   case N_RET:
     if (ret && s->a && early(o, s->a, rty, &e) && (!e.ty || e.ty == rty)) {
       in_reg(L, &e, rty);
@@ -577,11 +628,13 @@ static bool visit(Look *o, Decl *d, Node *n, Early *v) {
     }
   Early arg[6];
   Room list[6];
-  bool num[6];
+  bool num[6], far[6];
   u32 k = 0;
   for (Node *x = n->b; x; x = x->next, k++) {
     Param *p = &d->params[k];
     if (x->k == N_NAMED) return false;
+    u32 hits = o->hits;
+    far[k] = mentions(o, x, false);
     list[k] = p->ty->kind == TY_LIST ? room(o, x) : (Room){0};
     num[k] = !list[k].el && p->ty->kind == TY_INT && p->mode == M_READ && early(o, x, p->ty, &arg[k]) &&
              (!arg[k].ty || arg[k].ty == p->ty);
@@ -589,6 +642,7 @@ static bool visit(Look *o, Decl *d, Node *n, Early *v) {
       in_reg(L, &arg[k], p->ty);
     else if (!list[k].el)
       look(o, x, false);
+    far[k] |= o->hits != hits;
   }
   Node *body = read_body(L, d);
   if (!body) return false;
@@ -596,14 +650,17 @@ static bool visit(Look *o, Decl *d, Node *n, Early *v) {
   o->base = nk;
   o->depth++;
   o->call = ++o->ncall;
-  for (u32 i = 0; i < k; i++) note(o, d->params[i].name, num[i] ? arg[i] : (Early){0}, list[i], !num[i] && !list[i].el);
+  for (u32 i = 0; i < k; i++) {
+    note(o, d->params[i].name, num[i] ? arg[i] : (Early){0}, list[i], !num[i] && !list[i].el);
+    tell(o, d->params[i].name, far[i]);
+  }
   bool got = false, number = d->ret && d->ret->kind == TY_INT;
   walk(o, body, number ? v : NULL, d->ret, &got);
   o->nk = nk;
   o->base = base;
   o->call = call;
   o->depth--;
-  did(o, n, call, got ? v : NULL);
+  did(o, n, call, got ? v : NULL, false);
   return got;
 }
 
@@ -668,6 +725,7 @@ typedef struct {
   u32 asks;          // places asked for
   int bad;           // a number that is not stepped by arithmetic alone, or -1
   u8 used, feeds[4]; // as in Look
+  bool turns;        // a condition of the round asks what stands at one of the places
 } Seen;
 
 // One look at the round that the copies `which` stand before: its places, as far as `deep` reads lead. The copies
@@ -695,6 +753,7 @@ static Seen glance(Lower *L, Ahead *a, int which, u8 deep, Room *rooms, u32 *nro
   }
   label(L, o.skip);
   seen.asks = o.some;
+  seen.turns = o.turns;
   seen.used = o.used;
   memcpy(seen.feeds, o.feeds, sizeof seen.feeds);
   return seen;
@@ -777,6 +836,7 @@ void early_start(Lower *L, Ahead *a, u32 rounds, u32 lo, u32 last, int t) {
   // than arithmetic, or that leads to no place, is not followed: try again without it.
   u32 code = L->code.n, extra = L->extra.n, nrooms;
   Room rooms[4];
+  bool turns;
   for (;;) {
     nrooms = 0;
     Seen far = glance(L, a, 1, 0, rooms, &nrooms), near = far;
@@ -785,6 +845,7 @@ void early_start(Lower *L, Ahead *a, u32 rounds, u32 lo, u32 last, int t) {
     L->extra.n = extra;
     L->reach = true;
     int drop = far.bad;
+    turns = far.turns || near.turns;
     if (drop < 0) {
       u8 need = far.used | near.used;
       for (bool more = true; more;) {
@@ -802,6 +863,12 @@ void early_start(Lower *L, Ahead *a, u32 rounds, u32 lo, u32 last, int t) {
       a->runner[k][0] = a->runner[k][1] = a->runner[k + 1][0];
     }
     if (!--a->nstep) return;
+  }
+  // Loops whose rounds only read gain on some processors and lose on others (a count per place: 1.7 times as fast
+  // on Zen 4, a sum of places: 1.3 times as slow on Neoverse N1). They are left as they are.
+  if (!turns) {
+    a->nstep = 0;
+    return;
   }
   if (!rounds) { // last - lo + 1; a range that wraps gives a number that is not MANY
     u32 w[2] = {lo, last};
