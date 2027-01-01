@@ -2870,17 +2870,21 @@ static void set_command(Pool *p) {
   if (!getenv("HUZ_LLVM_VERIFY")) p->argv[n++] = "-disable-llvm-verifier";
   p->flags = xrealloc(NULL, sizeof t->flags);
   strcpy(p->flags, t->flags);
-  bool zen = false;
+  bool zen = false, n2 = false;
   for (char *w = p->flags; *w;) { // one in each line
     char *end = w + strcspn(w, "\n");
     if (end > w) p->argv[n++] = w;
     zen |= !strncmp(w, "znver", 5) && w[5] >= '3';
+    n2 |= end - w == 11 && !strncmp(w, "neoverse-n2", 11);
     w = *end ? end + 1 : end;
     *end = 0;
   }
   // For AMD's Zen 3 and newer LLVM copies the bodies of loops until they have 108 instructions and more, for Intel's
   // processors 72. Choosing addresses for the long ones takes ten times as long and a third of all the time.
   if (zen) p->argv[n++] = "-mllvm", p->argv[n++] = "-unroll-partial-threshold=72";
+  // For ARM's Neoverse N2 LLVM makes at most two copies of a loop on vectors. With four, lu is 6% faster and jacobi
+  // 3% (clang 18), and none of the other benchmark programs is slower.
+  if (n2) p->argv[n++] = "-mllvm", p->argv[n++] = "-force-target-max-vector-interleave=4";
 
   uint64_t state[3];
   os_file_state(t->clang, state);

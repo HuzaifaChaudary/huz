@@ -33,6 +33,8 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
   clang means to make four. The setting is gone; it no longer made anything faster
 - `build -O` on Apple's processors: a loop that reads three to five places of its lists and writes one gets two copies,
   not the four that LLVM would make. With four, a heat plate takes 1.15 times as long on an M5 and 1.4 times on an M1
+- `build -O` on ARM's Neoverse N2: loops on vectors get up to four copies, not two. An LU decomposition is 1.06 times as
+  fast, a heat plate 1.03 times
 
 ## 0.2.0
 
