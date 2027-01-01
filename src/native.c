@@ -37,6 +37,8 @@ static bool fail(char *err, size_t cap, const char *what, const char *path) {
 
 static uint64_t round_up(uint64_t x, uint64_t to) { return (x + to - 1) & ~(to - 1); }
 
+_Atomic bool g_more;
+
 #define SHARED_AT 32 // behind the header
 
 typedef struct {

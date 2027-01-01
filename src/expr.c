@@ -2623,7 +2623,7 @@ static Val call_fun(Lower *L, Node *n, Decl *d, Node *recv, Type *want) {
       if (d->params[i].mode == M_MUT && v[i].ty != pty[i])
         coerce(L, v[i], pty[i], at[i]->k == N_MUT ? at[i]->a : at[i]);
     }
-    fn = fn_of(d);
+    fn = d->ext ? 0 : fn_of(d);
   }
   ty_need(ret);
   // A value that is changed must not be visible through another argument.
@@ -2636,6 +2636,10 @@ static Val call_fun(Lower *L, Node *n, Decl *d, Node *recv, Type *want) {
         err(L, at[i], "%.*s is changed through one argument and used through another",
             SV(L->vars.p[v[i].root].name ? L->vars.p[v[i].root].name : d->name));
     }
+  }
+  if (d->ext) {
+    L->line = n->line;
+    return extern_call(L, d, v);
   }
   u32 na = 0, nr = ret->ncomp, args[256], res[256];
   for (u32 i = 0; i < d->nparams; i++) {

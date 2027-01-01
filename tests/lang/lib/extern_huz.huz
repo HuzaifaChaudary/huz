@@ -1,0 +1,66 @@
+# Functions of the runtime, called by the names and with the letters that HUZ_RT in src/rt.h gives them.
+extern "huz"
+  fun str_find(text, part: str) int            # two texts
+  fun cut(text: str) (u64, u64) = "words"      # under a name of our own, and two numbers back
+
+  # a comment between two functions
+  fun parse_int(text: str) int?
+  fun parse_f64(
+    text: str                                  # its parameters may take several lines,
+  ) f64?
+  fun hex(data: [u8]) str
+  fun unhex(digits: str) [u8]?
+  fun utf8(data: [u8]) bool
+  fun sort_i64(all!: [int])
+  fun sort_narrow(all!: [u16], how: int)
+  fun out_f64(v: f32)
+  fun out_f32(v: f32)
+  fun out_fix(v: f64, digits: u8 = 2)          # and have values of their own
+  fun out_str(text: str)
+  fun out_byte(b: u8)
+  fun pack(at!: u64, v: int) int                # the address of a variable
+  fun read_file(path: str) str?
+extern "huz" fun str_cmp(a: str, b: str) i8
+extern "huz" fun place(text, part: str) u8 = "str_find"  # -1 as 64 bits: only those of a u8 count
+extern "huz" fun clock_ns() int = "clock_ns"
+
+fun sorted(xs: [int]) [int]
+  ys := copy xs
+  sort_i64(ys!)
+  ret ys
+
+say "{str_find("hello", "l")} {str_find(part: "x", text: "hello")}"
+say "{cut("ab")} {cut("12345678abcdefgh").1}"
+say "{parse_int("-42")} {parse_int("4x") or 7} {parse_int("")}"
+say "{parse_f64("2.5e3")} {parse_f64("no") or 0.5}"
+say "{hex([1, 255, 16])}{hex([])}"
+say "{unhex("01ff10")} {unhex("0g")} {unhex("")}"
+say "{utf8([104, 105])} {utf8([255])}"
+say "{sorted([5, -3, 9, 0])} {sorted([])}"
+few: [u16] = [500, 2, 65535, 3]
+few.sort_narrow(8)
+say few
+out_f64(0.1)
+out_byte(10)
+out_f32(0.1)
+out_str("\n")
+out_fix(2.0 / 3.0)
+out_str(" and ")
+out_fix(digits: 0, v: 3.5)
+out_byte('\n')
+bytes: u64 = 0
+long := pack(bytes!, 300)
+say "{long} {bytes}"
+say "{place("abc", "c")} {place("abc", "x")}"
+say "{str_cmp("a", "b")} {str_cmp("b", "a")} {str_cmp("a", "a")}"
+say "{read_file("/there/is/no/such/file") == none} {clock_ns() > 0}"
+
+# what comes back belongs to the program like any other value
+parts: [str] = []
+for i in 0..3
+  parts.push(hex([u8(i), 7]))
+parts[1] += "!"
+say parts
+if data := unhex("616263")
+  data.push(33)
+  say str(data)

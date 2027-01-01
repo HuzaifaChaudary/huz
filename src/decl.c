@@ -415,7 +415,7 @@ bool modules_follow(void) {
 }
 
 // ---------------------------------------------------------------- splitting
-static Decl *new_decl(int kind, Module *m, u32 pos, u32 line) {
+Decl *new_decl(int kind, Module *m, u32 pos, u32 line) {
   Decl *d = arena_alloc(&keep, sizeof *d);
   memset(d, 0, sizeof *d);
   d->kind = (u8)kind;
@@ -445,6 +445,7 @@ static int decl_kind(const char *p, bool *inl) {
   case 'c': return word_is(p, "const") ? D_CONST : D_STMT;
   case 't': return word_is(p, "test") ? D_TEST : D_STMT;
   case 'u': return word_is(p, "use") ? D_USE : D_STMT;
+  case 'e': return extern_starts(p) ? D_EXTERN : D_STMT;
   case 'i':
     if (word_is(p, "inline")) {
       *inl = true;
@@ -673,6 +674,10 @@ static void parse_header(Lower *L, Diags *dg, Toks *tk, Decl *d) {
     return;
   }
   dg->out = &jb;
+  if (d->kind == D_EXTERN) {
+    extern_split(dg, d);
+    return;
+  }
   u32 stop = d->kind == D_FUN || d->kind == D_TEST ? header_end(d) : d->end;
   lex(tk, dg, &L->syms, m, d->pos, stop, d->line, false);
   Parser ps = {.t = tk->p, .m = m, .a = &keep, .syms = &L->syms, .d = dg, .asg = L->asg, .epoch = UINT32_MAX}, *p = &ps;
@@ -697,6 +702,7 @@ static void parse_header(Lower *L, Diags *dg, Toks *tk, Decl *d) {
     if (m->src[stop] == '#')
       while (d->body < d->end && m->src[d->body] != '\n') d->body++;
     define(dg, d);
+    if (d->ext) extern_rest(dg, tk, &L->syms, d);
     return;
   }
   case D_TEST:
@@ -802,6 +808,7 @@ static void resolve(Diags *dg, Decl *d) {
   if (d->kind == D_FUN) {
     for (u32 i = 0; i < d->nparams; i++) d->params[i].ty = ty_resolve(&c, d->params[i].tyn);
     d->ret = d->retn ? ty_resolve(&c, d->retn) : ty_void;
+    if (d->ext) extern_check(dg, d);
   } else if (d->kind == D_REC || d->kind == D_KIND) {
     u32 n = d->kind == D_REC ? 1 : d->nvars;
     for (u32 v = 0; v < n; v++) {
@@ -854,7 +861,7 @@ void program_declare(Lower *L, Diags *dg) {
   }
   for (u32 i = 0; i < g_ndecls; i++) {
     Decl *d = g_decls[i];
-    if (d->m->lib || d->bad) continue;
+    if (d->m->lib || d->bad || d->ext) continue;
     if (d->kind == D_FUN && !d->ntparams) {
       u32 z = d->name->len + (d->m->index ? d->m->name->len + 1 : 0) + 1;
       char *b = arena_alloc(&keep, z);

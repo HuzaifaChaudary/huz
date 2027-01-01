@@ -237,6 +237,9 @@ void say(Lower *L, Node *n);
 void str_append(Lower *L, Val *dst, Node *n); // dst is a str place in registers
 Decl *const_ready(Lower *L, Decl *d, Node *n);
 
+// ---- extern.c
+Val extern_call(Lower *L, Decl *d, Val *v); // v: its arguments
+
 // ---- math.c
 Decl *math_fun(int builtin);
 double math_now(Decl *d, u32 fn, const double *x, u32 n);

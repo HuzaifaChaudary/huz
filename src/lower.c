@@ -109,6 +109,7 @@ u32 *regs(Lower *L, u32 n) { return arena_alloc(&L->a, n * sizeof(u32) + 4); }
 
 void call_ir(Lower *L, int op, u32 callee, const u32 *args, u32 na, const u32 *rets, u32 nr) {
   u32 at = L->extra.n;
+  if (op == IR_RT && callee >= RT_MORE) atomic_store_explicit(&g_more, true, memory_order_relaxed);
   for (u32 i = 0; i < na; i++) vec_push(&L->extra, args[i]);
   for (u32 i = 0; i < nr; i++) vec_push(&L->extra, rets[i]);
   emit(L, op, 0, 0, callee, at, na | nr << 16);
@@ -3067,6 +3068,7 @@ static Node *parse_range(Lower *L, u32 pos, u32 end, u32 line, bool *is_expr, bo
 }
 
 Node *read_body(Lower *L, Decl *d) {
+  if (d->ext) return NULL;
   jmp_buf out;
   Diags quiet = {.arena = &L->a, .out = &out}; // an error is reported where the function itself is compiled
   if (setjmp(out)) {
