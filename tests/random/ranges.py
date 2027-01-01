@@ -35,6 +35,11 @@ def untyped(x):
     return x.k == "num" or x.k != "conv" and bool(x.a) and all(isinstance(y, X) and untyped(y) for y in x.a)
 
 
+def plain(x):
+    """Arithmetic on numbers alone: the compiler does it without the limits of the type, only the result has to fit."""
+    return x.k == "num" or (x.k == "neg" or x.k == "bin" and x.v in ("+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>")) and all(map(plain, x.a))
+
+
 OPEN = int_type("open", 64, True)
 
 
@@ -1208,6 +1213,8 @@ class Ranges(Gen):
             return f"{h(0, 5)} in {h(1, 5)}..{'=' * v}{h(2, 5)}", 3, f"(lambda x_: {q[1]} <= x_ and x_ <{'=' * v} {q[2]})({q[0]})"
         if k == "empty":
             return "[]", 12, "[]"
+        if k in ("neg", "bin") and plain(x):
+            t = INT
         n = t.name if t else ""
         if k == "neg":
             return f"-{h(0, 12)}", 11, f"k_{n}(-{q[0]}, {LINE})"

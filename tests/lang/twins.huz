@@ -1,0 +1,181 @@
+# Two neighbouring fields that change in the same way are computed together (rule `twins`, src/llvm_twins.h).
+# The first functions have such statements. The others only look like it: there the second statement needs what
+# the first one stored, the fields are not neighbours or not of one element, or one of them is also stored alone.
+# Every build has to give the same bits.
+rec Body(x, y, z, vx, vy, vz, mass: f64)
+rec Small(x, y, v, w: f32)
+
+fun mix(h: u64, v: u64) u64 = (h ^ v) *% 0x100000001b3
+
+# One rounding each: the product is fused with the sum.
+fun push(b!: [Body], i: int, dx, dy, m: f64)
+  b[i].vx = b[i].vx - dx * m
+  b[i].vy = b[i].vy - dy * m
+
+# Two roundings each, and the third field goes alone.
+fun pull(b!: [Body], i: int, dx, dy, dz, m: f64)
+  b[i].vx -= dx * m
+  b[i].vy -= dy * m
+  b[i].vz -= dz * m
+
+# Other fields of the same element are loaded two at a time as well.
+fun move(b!: [Body], dt: f64)
+  for i in 0..b.len
+    b[i].x = b[i].x + dt * b[i].vx
+    b[i].y = b[i].y + dt * b[i].vy
+    b[i].z = b[i].z + dt * b[i].vz
+
+# Single precision, with a quotient, a root and a sign.
+fun narrow(s!: [Small], k: int, a, c: f32)
+  s[k].v = sqrt(abs(s[k].v)) / a - s[k].x
+  s[k].w = sqrt(abs(s[k].w)) / c - s[k].y
+
+# Nothing is loaded from the fields that are stored.
+fun set(b!: [Body], i: int, a, c: f64)
+  b[i].y = a * c + b[i].vy
+  b[i].z = c * c + b[i].vz
+
+# Inside a loop that runs two rounds side by side (rule `pairs`), in each of its second parts.
+fun both(b!: [Body], k: int, dt: f64)
+  for j in 0..b.len
+    d := b[k].x - b[j].x
+    q := dt / sqrt(d * d + 1.0)
+    b[k].vx = b[k].vx - d * q
+    b[k].vy = b[k].vy - q * q
+    b[j].vy = b[j].vy + d * q
+    b[j].vz = b[j].vz + q * q
+
+# Not such statements: the second one loads the field that the first one has stored.
+fun follows(b!: [Body], i: int, a: f64)
+  b[i].vx = b[i].vx + b[i].z * a
+  b[i].vy = b[i].vy + b[i].vx * a
+  b[i].y = b[i].y * a
+  b[i].z = b[i].z * b[i].y
+
+# Not such statements: two elements, which may be the same one or neighbours.
+fun two(b!: [Body], i, j: int, a: f64)
+  b[i].vx = b[i].vx + a
+  b[j].vy = b[j].vy + a
+  b[i].x = a * a + b[j].mass
+  b[j].y = a * a + 0.5
+
+# Not such statements: vx and vz have a field between them; vy and vx stand the other way round.
+fun far(b!: [Body], i: int, a: f64)
+  b[i].vx = b[i].vx * a
+  b[i].vz = b[i].vz * a
+  b[i].y = b[i].y + a
+  b[i].x = b[i].x + a
+
+# Not such statements: they do not compute in the same way.
+fun other(b!: [Body], i: int, a, c: f64)
+  b[i].vx = b[i].vx + a * c
+  b[i].vy = b[i].vy * a + c
+
+# Not here: the function also stores one of the two fields alone, and a load of both would wait for that.
+fun alone(b!: [Body], i: int, a: f64)
+  b[i].vy = a
+  b[i].vx = b[i].vx + a
+  b[i].vy = b[i].vy + a
+
+# Not such statements: the second one uses the number that the first one computed.
+fun leans(b!: [Body], i: int, a: f64)
+  t := b[i].x * a
+  b[i].x = t
+  u := b[i].y * t
+  b[i].y = u
+
+# Not such statements: the second one multiplies with w, which the first one computes on its way.
+fun waits(b!: [Body], i: int, a, c: f64) f64
+  w := c
+  w = b[i].x * a
+  b[i].x = w * c
+  b[i].y = b[i].y * w * c
+  ret w
+
+# Not such statements: the second one changes a number that the first one computes with.
+fun carry(b!: [Body], i: int, a: f64) f64
+  w := a + 0.5
+  b[i].x = b[i].x * w
+  w = b[i].y
+  b[i].y = w * a
+  ret w
+
+# Not such statements: between them the name gets a constant, which would be made before both.
+fun renew(b!: [Body], i: int, a: f64) f64
+  w := a
+  b[i].x = b[i].x * w
+  w = 0.75
+  b[i].y = b[i].y * w
+  ret w
+
+# Not such statements: each of the two names gets its last number from another one of them.
+fun crossed(b!: [Body], i: int, a: f64) f64
+  t := 0.0
+  u := 0.0
+  t = b[i].vy
+  u = t * a
+  b[i].vy = u
+  u = b[i].vz
+  t = u * a
+  b[i].vz = t
+  ret t - u * 3.0
+
+# Not taken today: the number goes through a name, which is copied before it is stored.
+fun through(b!: [Body], i: int, a: f64) f64
+  t := 0.0
+  t = b[i].x * a
+  b[i].x = t
+  t = b[i].y * a
+  b[i].y = t
+  ret t
+
+fun some(n: int, seed: u64) [Body]
+  b: [Body] = []
+  s := seed
+  for i in 0..n
+    s = s *% 6364136223846793005 +% 1442695040888963407
+    x := f64(int((s >> 33) % 4001)) / 64.0 - 31.0
+    s = s *% 6364136223846793005 +% 1442695040888963407
+    y := f64(int((s >> 33) % 4001)) / 128.0 - 15.0
+    b.push(Body(x, y, x * 0.25 - y, y * 0.01, 0.5 - x * 0.01, 0.125, 1.0 + f64(i % 3) * 0.75))
+  ret b
+
+fun sum(h: u64, b: [Body]) u64
+  r := h
+  for p in b
+    r = mix(mix(mix(mix(mix(mix(r, bits(p.x)), bits(p.y)), bits(p.z)), bits(p.vx)), bits(p.vy)), bits(p.vz))
+  ret r
+
+for n in 1..=9
+  b := some(n, u64(n) * 977 + 5)
+  h: u64 = 0xcbf29ce484222325
+  for i in 0..n
+    j := (i * 5 + 3) % n
+    push(b!, i, 0.75 + f64(i), -1.5, 0.3)
+    pull(b!, j, 0.1, f64(n) * 0.7, -0.9, 1.0 / 3.0)
+    set(b!, i, 0.2, f64(j) - 1.1)
+    follows(b!, j, 1.0 / 7.0)
+    two(b!, i, j, 0.01)
+    two(b!, i, i, 0.03)
+    far(b!, i, 1.000001)
+    other(b!, j, 0.999, 1.0 / 9.0)
+    alone(b!, i, 0.1 * f64(j))
+    leans(b!, j, 1.0 / 3.0)
+    h = mix(h, bits(waits(b!, j, 1.0625, 0.96875)))
+    h = mix(h, bits(carry(b!, i, 0.875)))
+    h = mix(h, bits(renew(b!, j, 1.25)))
+    h = mix(h, bits(crossed(b!, j, 1.125)))
+    h = mix(h, bits(through(b!, i, 0.9375)))
+    both(b!, i, 0.01)
+  move(b!, 0.01)
+  move(b!, 1.0 / 3.0)
+  h = sum(h, b)
+  s: [Small] = []
+  for i in 0..n
+    s.push(Small(f32(i) * 0.3, 2.0 - f32(i), f32(n) * 1.7 - f32(i * i), 0.1 * f32(i + 1)))
+  for k in 0..n
+    narrow(s!, k, 3.0, 0.7 + f32(k))
+    narrow(s!, (k * 3) % n, 1.0 / 3.0, -7.0)
+  for p in s
+    h = mix(mix(mix(mix(h, bits(f64(p.x))), bits(f64(p.y))), bits(f64(p.v))), bits(f64(p.w)))
+  say "{n} {h}"

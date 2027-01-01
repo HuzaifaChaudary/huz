@@ -21,6 +21,9 @@
                           NAME.pairs holds the number of loops of which build -O computes two rounds side by
                           side before they store, with HUZ_LLVM_PAIRS=1, so that it does on every processor.
                           That build is run as well.
+                          NAME.twins holds the number of places at which build -O computes two neighbouring
+                          fields together, with HUZ_LLVM_TWINS=1 and HUZ_LLVM_PAIRS=1, so that it is the same
+                          on every processor. That build is run as well.
                           NAME.twos holds the number of loops that build -O tells LLVM to copy twice; it is
                           counted on Apple's processors only, where that rule is.
                           NAME.tables holds the number of loops of which build -O makes 16 or 32 rounds at
@@ -157,6 +160,16 @@ def program(o, name, backend, tmp):
             if code != 0 or pairs != int(want):
                 return f"build -O computes two rounds side by side in {pairs} loops instead of {int(want)}" if code == 0 else f"--emit-ll: exit code {code}"
             starts.append(("with two rounds side by side: ", [paired]))
+        want = read(base + ".twins")
+        if want is not None:
+            ll, twinned = exe + ".twins.ll", os.path.join(tmp, backend + "-" + name + "-twinned" + o.ending)
+            code, out, err = run([o.compiler, "build", "-O", "--emit-ll", ll, name + ".huz", "-o", twinned], folder, timeout=60,
+                                 env={"HUZ_LLVM_TWINS": "1", "HUZ_LLVM_PAIRS": "1"})
+            parts = "".join(read(os.path.join(tmp, f)) for f in sorted(os.listdir(tmp)) if f == os.path.basename(ll) or f.startswith(os.path.basename(ll) + "."))
+            twins = len(re.findall(r"^  ; two fields side by side$", parts, re.M))
+            if code != 0 or twins != int(want):
+                return f"build -O computes two fields together at {twins} places instead of {int(want)}" if code == 0 else f"--emit-ll: exit code {code}"
+            starts.append(("with two fields together: ", [twinned]))
         want = read(base + ".twos")
         if want is not None and sys.platform == "darwin" and platform.machine() == "arm64":
             ll = exe + ".twos.ll"

@@ -7,6 +7,9 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
 - `build -O` on Apple's processors: a loop whose rounds take a root or a quotient and then change one place that every
   round changes and one of their own, as when every body of a simulation pulls every other one, computes two rounds
   side by side before it stores. All results keep their bits. A simulation of five bodies is 1.1 to 1.2 times as fast
+- `build -O` on Apple's processors: two statements that do the same to two neighbouring fields of a record, as
+  `b.vx = b.vx - dx * m` and `b.vy = b.vy - dy * m`, load, compute and store both fields together. All results keep
+  their bits. The simulation of five bodies is another 1.07 to 1.2 times as fast
 - Linux: programs with large lists and maps are up to 1.4 times faster, because they ask for memory pages of 2 MB
 - Large lists do not start at the same place of a page any more. Loops over several of them are up to 1.6 times faster on
   Intel and AMD processors

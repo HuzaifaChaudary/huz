@@ -467,53 +467,43 @@ static void find_blocks(Check *c) {
 }
 
 // ---------------------------------------------------------------- registers on every way
-// Only registers that are read in a block before they are set there need bits.
-static void check_ways(Check *c) {
+// Only registers that are read in a block before they are set there have a number here, and so a bit. This looks at
+// those whose bits are in the words from `at` on.
+typedef struct {
+  u32 *number, *first; // by register: its number or 0; where it is set first, + 1 (0: a parameter)
+  u32 at, words;
+} Slice;
+
+static bool bit(const Slice *s, u32 r, u32 *w, u64 *m) {
+  u32 n = s->number[r];
+  *w = n / 64 - s->at, *m = 1ull << n % 64;
+  return n && *w < s->words;
+}
+
+static void check_slice(Check *c, const Slice *s) {
   const IrFunc *f = c->f;
-  u32 *number = calloc(f->nvreg, sizeof *number), *stamp = calloc(f->nvreg, sizeof *stamp),
-      *first = malloc(f->nvreg * sizeof *first), n = 0;
-  memset(first, 0xff, f->nvreg * sizeof *first);
-  for (u32 k = 0; k < c->nblocks; k++)
-    for (u32 i = c->blocks[k].from; i < c->blocks[k].to; i++) {
-      look(c, i);
-      for (u32 j = 0; j < c->nregs; j++) {
-        u32 r = c->regs[j].reg;
-        if (c->regs[j].set) {
-          stamp[r] = k + 1;
-          if (first[r] == NONE) first[r] = i + 1;
-        } else if (stamp[r] != k + 1 && !number[r])
-          number[r] = ++n;
-      }
-    }
-  u32 words = n / 64 + 1;
-  u64 *bits = calloc((size_t)c->nblocks * 4 * words,
-                     8); // by block: read before set, set, set on every way to here, needed from here on
+  u32 words = s->words, w;
+  u64 m, *bits = calloc((size_t)c->nblocks * 4 * words, 8);
 #define SET(k, what) (bits + ((size_t)(k) * 4 + (what)) * words)
 
-  enum { READ, SETS, HAVE, NEED };
+  enum { READ, SETS, HAVE, NEED }; // by block: read before set, set, set on every way to here, needed from here on
 
   for (u32 k = 0; k < c->nblocks; k++) {
     u64 *rd = SET(k, READ), *st = SET(k, SETS);
     for (u32 i = c->blocks[k].from; i < c->blocks[k].to; i++) {
       look(c, i);
       for (u32 j = 0; j < c->nregs; j++) {
-        u32 b = number[c->regs[j].reg];
-        if (!b) continue;
+        if (!bit(s, c->regs[j].reg, &w, &m)) continue;
         if (c->regs[j].set)
-          st[b / 64] |= 1ull << b % 64;
-        else if (!(st[b / 64] >> b % 64 & 1))
-          rd[b / 64] |= 1ull << b % 64;
+          st[w] |= m;
+        else if (!(st[w] & m))
+          rd[w] |= m;
       }
     }
     memset(SET(k, HAVE), k ? 0xff : 0, words * 8);
   }
-  for (u32 i = 0; i < f->nparams; i++) {
-    u32 r = f->params[i];
-    if (!r || r >= f->nvreg) bad(c, 0, "parameter %u is v%u, which is not a register", i, r);
-    if (first[r] == 0) bad(c, 0, "v%u is two parameters", r);
-    first[r] = 0;
-    SET(0, HAVE)[number[r] / 64] |= 1ull << number[r] % 64;
-  }
+  for (u32 i = 0; i < f->nparams; i++)
+    if (bit(s, f->params[i], &w, &m)) SET(0, HAVE)[w] |= m;
   c->blocks[0].live = true;
   for (bool again = true; again;) {
     again = false;
@@ -526,7 +516,7 @@ static void check_ways(Check *c) {
         u64 *h = SET(to, HAVE);
         bool less = !c->blocks[to].live;
         c->blocks[to].live = true;
-        for (u32 w = 0; w < words; w++) {
+        for (w = 0; w < words; w++) {
           u64 v = h[w] & (have[w] | st[w]);
           less |= v != h[w];
           h[w] = v;
@@ -536,31 +526,27 @@ static void check_ways(Check *c) {
     }
   }
   for (u32 k = 0; k < c->nblocks; k++) {
-    if (!c->blocks[k].live) continue;
-    for (u32 w = 0; w < words; w++) {
-      u64 miss = SET(k, READ)[w] & ~SET(k, HAVE)[w];
-      if (!miss) continue;
-      for (u32 i = c->blocks[k].from; i < c->blocks[k].to; i++) {
-        look(c, i);
-        for (u32 j = 0; j < c->nregs; j++) {
-          u32 r = c->regs[j].reg;
-          if (number[r] && number[r] / 64 == w && miss >> number[r] % 64 & 1)
-            bad(c, i,
-                first[r] == NONE ? "v%u is read, but never set"
-                                 : "v%u is read, but not set on every way to here (first at instruction %u)",
-                r, first[r] - 1);
-        }
+    bool miss = false;
+    for (w = 0; w < words; w++) miss |= (SET(k, READ)[w] & ~SET(k, HAVE)[w]) != 0;
+    if (!miss || !c->blocks[k].live) continue;
+    for (u32 i = c->blocks[k].from; i < c->blocks[k].to; i++) {
+      look(c, i);
+      for (u32 j = 0; j < c->nregs; j++) {
+        u32 r = c->regs[j].reg;
+        if (bit(s, r, &w, &m) && SET(k, READ)[w] & ~SET(k, HAVE)[w] & m)
+          bad(c, i,
+              s->first[r] == NONE ? "v%u is read, but never set"
+                                  : "v%u is read, but not set on every way to here (first at instruction %u)",
+              r, s->first[r] - 1);
       }
     }
   }
-  const Block *last = &c->blocks[c->nblocks - 1];
-  if (last->live && last->falls) bad(c, f->ncode - 1, "control runs off the end");
   for (bool again = true; again;) {
     again = false;
     for (u32 k = c->nblocks; k-- > 0;) {
       Block *b = &c->blocks[k];
       u64 *need = SET(k, NEED), *st = SET(k, SETS), *rd = SET(k, READ);
-      for (u32 w = 0; w < words; w++) {
+      for (w = 0; w < words; w++) {
         u64 v = 0;
         for (u32 j = 0; j < b->nedges; j++) v |= SET(c->edges[b->first_edge + j], NEED)[w];
         v = rd[w] | (v & ~st[w]);
@@ -577,16 +563,48 @@ static void check_ways(Check *c) {
       u32 to = c->edges[b->first_edge + j], start = c->loops[b->loop].start;
       if (to > k) continue;
       for (u32 r = 1; r < f->nvreg; r++)
-        if (number[r] && SET(to, NEED)[number[r] / 64] >> number[r] % 64 & 1 && first[r] > start)
+        if (bit(s, r, &w, &m) && SET(to, NEED)[w] & m && s->first[r] > start)
           bad(c, b->to - 1, "v%u is first set inside the loop (instruction %u), but keeps its value for the next round",
-              r, first[r] - 1);
+              r, s->first[r] - 1);
     }
   }
 #undef SET
   free(bits);
-  free(number);
+}
+
+static void check_ways(Check *c) {
+  const IrFunc *f = c->f;
+  u32 *stamp = calloc(f->nvreg, sizeof *stamp), n = 0;
+  Slice s = {.number = calloc(f->nvreg, sizeof *s.number), .first = malloc(f->nvreg * sizeof *s.first)};
+  memset(s.first, 0xff, f->nvreg * sizeof *s.first);
+  for (u32 k = 0; k < c->nblocks; k++)
+    for (u32 i = c->blocks[k].from; i < c->blocks[k].to; i++) {
+      look(c, i);
+      for (u32 j = 0; j < c->nregs; j++) {
+        u32 r = c->regs[j].reg;
+        if (c->regs[j].set) {
+          stamp[r] = k + 1;
+          if (s.first[r] == NONE) s.first[r] = i + 1;
+        } else if (stamp[r] != k + 1 && !s.number[r])
+          s.number[r] = ++n;
+      }
+    }
+  for (u32 i = 0; i < f->nparams; i++) {
+    u32 r = f->params[i];
+    if (!r || r >= f->nvreg) bad(c, 0, "parameter %u is v%u, which is not a register", i, r);
+    if (s.first[r] == 0) bad(c, 0, "v%u is two parameters", r);
+    s.first[r] = 0;
+  }
+  // in slices: all at once, a function with ten thousand blocks and registers would take a gigabyte
+  for (; s.at <= n / 64; s.at += s.words) {
+    s.words = n / 64 + 1 - s.at < 64 ? n / 64 + 1 - s.at : 64;
+    check_slice(c, &s);
+  }
+  const Block *last = &c->blocks[c->nblocks - 1];
+  if (last->live && last->falls) bad(c, f->ncode - 1, "control runs off the end");
   free(stamp);
-  free(first);
+  free(s.number);
+  free(s.first);
 }
 
 void ir_check(const IrFunc *f) {
