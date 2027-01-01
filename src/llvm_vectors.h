@@ -599,6 +599,7 @@ static bool vl_later(Em *e, VecLoop *V, int op, bool swap, Val a, Val b, Val r, 
   Val word;
   if (x.k == V_INT) {
     word = ((int64_t)x.v < 0) == (op == 1) ? r : other;
+    if (word.k == V_INT) return false; // a number that all lanes share: nothing to put together
   } else {
     const Val grows = icmp(e, op ? "slt" : "sge", x, v_int(0, ty));
     room(&e->t, 1024);
