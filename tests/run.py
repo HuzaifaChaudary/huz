@@ -12,6 +12,8 @@
                           NAME.cuts holds the number of functions that build -O cuts into their first tests
                           and the rest, and the number of values that all the rests get, with HUZ_NO=unroll,
                           so that both are the same on every processor. That build is run as well.
+                          NAME.twos holds the number of loops that build -O tells LLVM to copy twice; it is
+                          counted on Apple's processors only, where that rule is.
   tests/errors/NAME.huz   a program with a mistake. It says which: # error: LINE: text of the message
   tests/check/NAME.huz    a file of `test` blocks for `huz test`; NAME.err holds the report
 
@@ -24,7 +26,7 @@
 
 Names select tests: every test whose path contains one of them. Only failures are printed.
 """
-import argparse, concurrent.futures, os, re, shutil, subprocess, sys, tempfile, time
+import argparse, concurrent.futures, os, platform, re, shutil, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -92,6 +94,14 @@ def program(o, name, backend, tmp):
             if code != 0 or [len(rests), gets] != [int(x) for x in want.split()]:
                 return f"build -O cuts {len(rests)} functions in two, whose rests get {gets} values, instead of {want.strip()}" if code == 0 else f"--emit-ll: exit code {code}"
             starts.append(("without unroll: ", [cut]))
+        want = read(base + ".twos")
+        if want is not None and sys.platform == "darwin" and platform.machine() == "arm64":
+            ll = exe + ".twos.ll"
+            code, out, err = run([o.compiler, "build", "-O", "--emit-ll", ll, name + ".huz", "-o", exe + ".twos"], folder, timeout=60)
+            parts = "".join(read(os.path.join(tmp, f)) for f in sorted(os.listdir(tmp)) if f == os.path.basename(ll) or f.startswith(os.path.basename(ll) + "."))
+            twos = len(re.findall(r"^!\d+ = distinct !\{!\d+, !16\}$", parts, re.M))
+            if code != 0 or twos != int(want):
+                return f"build -O tells LLVM to copy {twos} loops twice instead of {int(want)}" if code == 0 else f"--emit-ll: exit code {code}"
     problems = []
     for what, start in starts:
         if cases is None:

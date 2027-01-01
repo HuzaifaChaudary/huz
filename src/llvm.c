@@ -294,7 +294,8 @@ static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id ==
   X(vectors) /* loops over lists run on vectors although they have checks, see llvm_vectors.h */         \
   X(scans)   /* a loop that looks for an element reads ahead in the list, see llvm_scans.h */            \
   X(kept)    /* what a function gives back as it got it, the caller does not take from the result */  \
-  X(small)   /* LLVM is told to inline small functions, see looks_large() */
+  X(small)   /* LLVM is told to inline small functions, see looks_large() */                            \
+  X(streams) /* Apple: a loop that reads three to five places and writes one gets two copies, not four */
 
 enum {
 
@@ -448,6 +449,7 @@ typedef struct {
   uint32_t cold_loops;          // how many of the loops around the current instruction are cold copies
   bool whole;                   // the loop around it is one that writes_whole_records or looks_up
   bool tiny;                    // or one that jumps_about
+  bool streams;                 // or one that reads_streams
   bool counts;                  // the innermost of them is one that LLVM may make work on vectors
   bool open;                    // the current LLVM block still needs a terminator
   bool switches;                // the function needs its shared unreachable block
@@ -605,7 +607,7 @@ static void p_val(Em *e, Val o) {
 #define LENGTH "i64 0, i64 140737488355329"
 _Static_assert(HUZ_LENGTH_MAX == 140737488355328, "LENGTH in llvm.c");
 
-enum { MD_FIRST = 16 }; // the first number that functions may use
+enum { MD_FIRST = 17 }; // the first number that functions may use
 
 static const char MD_FIXED[] = "!0 = !{!\"huz\"}\n"
                                "!1 = !{!\"heap\", !0, i64 0}\n!2 = !{!1, !1, i64 0}\n"
@@ -620,7 +622,8 @@ static const char MD_FIXED[] = "!0 = !{!\"huz\"}\n"
                                "!12 = distinct !{!12}\n" // the domain of all alias scopes
                                "!13 = !{}\n"
                                "!14 = !{" LENGTH "}\n"
-                               "!15 = !{!\"llvm.loop.unroll.count\", i32 4}\n";
+                               "!15 = !{!\"llvm.loop.unroll.count\", i32 4}\n"
+                               "!16 = !{!\"llvm.loop.interleave.count\", i32 2}\n";
 
 // ================================================================ analysis
 static bool ends_block(const Ins *n) {
@@ -1142,13 +1145,14 @@ static uint32_t loop_rules(Em *e, const char *rules) {
 
 // For the back edge of a loop that LLVM should leave as it is. Of a cold one it should not even make copies.
 static void put_latch(Em *e, uint32_t l) {
-  if (!e->labmd[l]) e->labmd[l] = loop_rules(e, e->cold_loops ? ", !8, !9" : e->tiny ? ", !15, !9" : ", !9");
+  if (!e->labmd[l])
+    e->labmd[l] = loop_rules(e, e->cold_loops ? ", !8, !9" : e->tiny ? ", !15, !9" : e->whole ? ", !9" : ", !16");
   P(", !llvm.loop !", e->labmd[l]);
 }
 
 static void jump(Em *e, uint32_t l) {
   P("  br label %", e->prefix, l);
-  if ((e->cold_loops || e->whole || e->tiny) && e->lab[l] <= e->cur) put_latch(e, l);
+  if ((e->cold_loops || e->whole || e->tiny || e->streams) && e->lab[l] <= e->cur) put_latch(e, l);
   P("\n");
   e->open = false;
 }
@@ -1165,7 +1169,7 @@ static void branch(Em *e, const Ins *n, Val cond, bool want) {
   else
     P("  br i1 ", cond, ", label %", other, go, ", label %", prefix, n->c);
   if (likely) P((likely > 0) == want ? ", !prof " MD_OFTEN : ", !prof " MD_RARE);
-  if ((e->cold_loops || e->whole || e->tiny) && e->lab[n->c] <= e->cur) put_latch(e, n->c);
+  if ((e->cold_loops || e->whole || e->tiny || e->streams) && e->lab[n->c] <= e->cur) put_latch(e, n->c);
   P("\n");
   e->open = next == NONE;
   if (e->open) P(go, ":\n");
@@ -2036,6 +2040,27 @@ static bool only_counts(const Em *e, uint32_t loop) {
   return true;
 }
 
+// On Apple's processors LLVM makes four copies of a short loop on vectors that writes to one list, however many
+// places it reads. With three to five of those it is slower than with two copies as soon as the lists do not fit
+// into the first cache: jacobi takes 49 ms instead of 56 on an M5 and 135 instead of 196 on an M1. The same loop in
+// C, with clang told how many copies to make: 55, 50, 56 and 61 ms with 1, 2, 4 and 8. With two places to read, as
+// in lu, four copies are as fast or faster. Processors of AMD and Intel do not care (Zen 3 and 4, Xeon 8573C), and
+// on ARM's Neoverse N2 jacobi is 4% faster with four copies than with two.
+#if defined __APPLE__ && defined __aarch64__
+static bool reads_streams(const Em *e, uint32_t loop) {
+  if (!only_counts(e, loop)) return false;
+  const Ins *c = e->f->code;
+  uint32_t end = loop_end(e->f, loop), loads = 0, stores = 0;
+  for (uint32_t i = loop + 1; i < end; i++) {
+    if (c[i].op == IR_CALL || c[i].op == IR_RT) return false;
+    loads += c[i].op == IR_LD || c[i].op == IR_LDX, stores += c[i].op == IR_ST || c[i].op == IR_STX;
+  }
+  return stores == 1 && loads >= 3 && loads <= 5;
+}
+#else
+static bool reads_streams(const Em *e, uint32_t loop) { return (void)e, (void)loop, false; }
+#endif
+
 // A loop of a few instructions that writes or reads places all over a list, such as xs[(i * 7) & 4095] = i. The
 // processor takes one round of a loop per cycle at most, and such a round fills less than half of a cycle. Vectors
 // do not help, because every lane has a place of its own. Four rounds between two tests of the end take half as long.
@@ -2123,6 +2148,7 @@ static void emit_code(Em *e, uint32_t from, uint32_t to) {
                    (enabled(e->mod, OPT_tables) && looks_up(f, i)) || n->a == 2;
         e->counts = e->mod->fuses && only_counts(e, i);
         e->tiny = !e->cold_loops && enabled(e->mod, OPT_tiny) && jumps_about(e, i);
+        e->streams = !e->cold_loops && !e->whole && !e->tiny && enabled(e->mod, OPT_streams) && reads_streams(e, i);
         for (uint32_t q = 0; q < e->nnest; q++)
           if (e->nest[q]->loop == i) put_nest(e, e->nest[q]);
         for (uint32_t q = 0; q < e->nvloop && e->prefix[0] == 'L'; q++)
@@ -2130,7 +2156,7 @@ static void emit_code(Em *e, uint32_t from, uint32_t to) {
         for (uint32_t q = 0; q < e->nscan && e->prefix[0] == 'L'; q++)
           if (e->scan[q] == i) put_scan(e, i);
       } else if (n->op == IR_ENDLOOP) {
-        e->whole = e->tiny = false, e->cold_loops -= cold_bits & 1, cold_bits >>= 1, e->counts = false;
+        e->whole = e->tiny = e->streams = false, e->cold_loops -= cold_bits & 1, cold_bits >>= 1, e->counts = false;
         for (uint32_t q = 0; q < e->nnest; q++)
           if (e->nest[q]->end == i) end_nest(e, e->nest[q]);
         for (uint32_t q = 0; q < e->nvloop && e->prefix[0] == 'L'; q++)
@@ -2207,7 +2233,7 @@ static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, u
     f->flags & FN_NOINLINE ? " noinline" : "", f->flags & FN_COLD ? " cold" : "", " #0 {\ne:\n");
   e->next = f->nparams;
   e->epoch = 1;
-  e->ntrap = e->cold_loops = 0, e->whole = e->tiny = false;
+  e->ntrap = e->cold_loops = 0, e->whole = e->tiny = e->streams = false;
   e->counts = false;
   e->switches = false;
   for (uint32_t v = 1; v < f->nvreg; v++) {
@@ -2583,11 +2609,6 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
                         NO_FILE, NULL},
              NULL, 0, &out, &msg))
     snprintf(t->flags + n, sizeof t->flags - n, "%s\n", WHOLE);
-  // For these processors LLVM builds every float constant from up to four instructions in a whole register and
-  // moves it over, again in each round of a loop. Without this feature it loads most of them once, in front of it.
-  n = strlen(t->flags);
-  if (ok && !strncmp(t->triple, "arm64", 5) && n < sizeof t->flags - 40)
-    strcpy(t->flags + n, "-target-feature\n-fuse-literals\n");
   out.n = msg.n = 0;
   static const char NEW[] = "define i8 @f(i64 range(i64 0, 9) %0) {\n  %2 = trunc nuw i64 %0 to i8\n  ret i8 %2\n}\n",
                     OLD[] = "define i64 @f(ptr nocapture %0) {\n  ret i64 0\n}\n";
@@ -2621,7 +2642,7 @@ static bool load_tools(Tools *t, const char *cpu, char *err, size_t errcap) {
   uint64_t state[3] = {0};
   char path[PATH_MAX], text[sizeof *t + 64];
   if (find_clang(path, sizeof path)) os_file_state(path, state);
-  snprintf(path, sizeof path, "%s/huz-clang-4-%u-%llx-%llx-%s", os_temp_folder(), os_user(),
+  snprintf(path, sizeof path, "%s/huz-clang-5-%u-%llx-%llx-%s", os_temp_folder(), os_user(),
            (unsigned long long)state[0], (unsigned long long)state[2], cpu ? cpu : "native");
   int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
   if (fd >= 0) {

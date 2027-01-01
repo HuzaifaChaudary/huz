@@ -28,6 +28,11 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
   with what it finds there, reads those places early. A union-find that joins random pairs is 1.15 to 1.7 times as fast
 - `build -O`: a function that calls itself in a loop tests first whether the call would return at once, and otherwise
   calls only the rest of itself. A search that tries every way, as for queens on a board, is up to 1.1 times as fast
+- `build -O` on Macs with Apple's processors: since 0.2.0 one of huz's settings for clang switched off, as a side effect
+  in clang 21 and older, what clang knows about these processors: every loop on vectors got two copies at most, where
+  clang means to make four. The setting is gone; it no longer made anything faster
+- `build -O` on Apple's processors: a loop that reads three to five places of its lists and writes one gets two copies,
+  not the four that LLVM would make. With four, a heat plate takes 1.15 times as long on an M5 and 1.4 times on an M1
 
 ## 0.2.0
 

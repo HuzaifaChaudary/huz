@@ -138,6 +138,7 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 | name | what it does | where |
 |---|---|---|
 | `tiny` | A very small loop that jumps about in memory does four rounds between two tests of its end. | `llvm.c` |
+| `streams` | On Apple's processors LLVM makes four copies of a short loop on vectors that writes to one list, however many places it reads. A loop that reads three to five places gets two copies: once its lists do not fit into the first cache, that is up to 1.4 times as fast. | `llvm.c` |
 | `place` | Functions move by a few bytes, so that their loops do not lie across the lines that the processor fetches. | `llvm.c` |
 | `whole` | A loop that writes records of four numbers is kept from being cut into pairs. | `llvm.c` |
 | `tables` | On x86-64, a loop that looks up in a table what it has just read is not run in vectors. | `llvm.c` |
