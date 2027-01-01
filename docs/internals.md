@@ -26,11 +26,12 @@ source ──► lexer, parser ──► checks and lowering ──► IR ──
 | `ranges.c`, `choose.h`, `ahead.c` | optimisations on the IR, for both back ends |
 | `native_regs.h`, `native_inline.h`, `native_tidy.h` | the instant back end, as far as it is the same for every processor: clean-up, live ranges, registers |
 | `a64.c`, `x64.c` | the rest of it for arm64 and for x86-64: which registers there are, and the instructions for each IR operation |
-| `native.c`, `native_a64.h`, `native_x64.h` | running that code, or putting it into an executable |
-| `stub.c`, `exe*.h` | that executable, for macOS, Linux and Windows |
-| `llvm.c`, `llvm_*.h`, `link*.h` | the optimising back end: IR to LLVM's language, clang, linking. `no_llvm.c` takes its place on Intel Macs |
+| `native.c`, `native_a64.h`, `native_x64.h`, `image_*.h` | running that code, or putting it into an executable |
+| `stub.c`, `exe*.h`, `sign.h` | that executable, for macOS, Linux and Windows |
+| `llvm.c`, `llvm_*.h`, `link*.h` | the optimising back end: IR to LLVM's language, clang, linking |
 | `rt.c`, `rt_*.h` | the runtime that every program contains: memory, output, text, sorting |
 | `rt_proc.h` | the part of the runtime that only some programs contain |
+| `target.c`, `other.c`, `runtime.c`, `linker.c`, `write_*.h` | programs for other systems: the table of them, the code generator for the other processor, the runtimes, the linker with its three kinds of files |
 | `os.c`, `os_*.h` | what the compiler needs from the operating system |
 | `simd.h` | vectors of 16 bytes under one name for both kinds of processor |
 | `ir.c`, `ir_check.c` | printing and checking IR |
@@ -210,9 +211,53 @@ The front end, the optimisations on the IR and most of the runtime do not know w
   a search with a heap was 5 to 8% slower whenever its loop of 53 bytes did. clang 18 does not know Zen 5 yet, so
   `cpu.h` asks the processor.
 
-**Another system** needs its own version of `rt_os.h` and `os_unix.h`, and an `exe_*.h` if it has its own file format.
-**Another processor** needs the counterpart of `a64.c`, `native_a64.h` and `simd.h`. `tests/backend` then checks every
-instruction of the IR.
+**Another system for huz itself** needs its own version of `rt_os.h` and `os_unix.h`, and an `exe_*.h` if it has its own
+file format. **Another processor** needs the counterpart of `a64.c`, `native_a64.h` and `simd.h`. `tests/backend` then
+checks every instruction of the IR. Programs for it come first, see below.
+
+## Programs for other systems
+
+`huz build --target NAME` makes programs for every system in the table of `target.c`, which `huz targets` prints. It does
+so on every system in the same way and needs no other compiler, no linker, and no headers or libraries of the system that
+the program is for. Only `-O` needs clang, as always.
+
+```
+IR ──┬──► a64.c or x64.c ──► machine code ──┬──► linker.c ──► ELF, Mach-O or PE
+     └──► llvm.c ──► clang ──► ELF objects ─┤
+          the runtime for that system ──────┘
+```
+
+- **Two questions.** What depends on the processor or the system of the *program* asks `g_target`. `#if __aarch64__`
+  says where the *compiler* runs, which is the right question only for vectors inside the compiler, in `os_*.h`, and for
+  the quicker ways that programs for the own system take (`exe_*.h`, `link_elf.h`, `link_macho.h`).
+- **Both code generators** are in every compiler: `other.c` includes the one for the other processor under other names.
+- **The runtime** is compiled for all systems while huz is built (`runtime.mk`). The finished objects are a part of the
+  compiler, compressed. Clang believes that all of them are for Linux, so all of them are ELF files and `linker.c` has one
+  kind of file to read. What the system is say macros.
+- **No headers.** The runtime for another system cannot use the headers of that system, because they are not there. What
+  it needs to know is written down in `rt_linux.h`, `rt_darwin.h` and `rt_kernel32.h`, and `tests/numbers.py` compares
+  these files with the headers on each system. A function that the runtime calls for the first time needs a line there;
+  otherwise huz does not compile, on no system.
+- **`linker.c`** takes only what the program can reach. Of the table of runtime functions in `huz_ctx` it fills in those
+  that the program calls. So hello world has 12 to 17 KB for Linux and Windows, and 34 KB for macOS, whose segments are
+  multiples of 16 KB.
+- **`write_elf.h`, `write_macho.h`, `write_pe.h`** make the files. A name such as `kernel32.dll!WriteFile` in an object is
+  a function of a library of the system. Programs for macOS are signed (`sign.h`), or Apple's processors would not
+  start them.
+
+**A new target**, step by step:
+
+1. A row in `target.c`: its name, the processor, the system, and what clang has to know about the processor. Then
+   `build -O --target NAME` works if the system is one of the three: clang compiles the runtime from its source, which
+   is inside the compiler as well, when somebody asks for that target for the first time.
+2. Its name in `RUNTIMES` in `runtime.mk`, with the same flags, if the finished runtime is worth its 30 KB in every copy
+   of huz.
+3. For a new system: a part of `rt_os.h`, or a file of its own like `rt_win.h`, and a `write_*.h` if it has its own kind
+   of executables.
+4. For a new processor: its relocations in `elf_object.h`, what `llvm.c` knows about processors, and for instant builds a
+   code generator.
+5. `tests/run.py --target NAME --under PROGRAM` builds the programs of the language tests for it and starts them with an
+   emulator, or builds them with `--out FOLDER` here and runs them with `--built FOLDER` there.
 
 ## A library file that needs the runtime
 

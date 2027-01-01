@@ -81,10 +81,18 @@ page, and Claude writes the answer if you want.
 | Linux, Intel or AMD | yes | yes | with every change |
 | Linux, ARM | yes | yes | with every change |
 | Windows, Intel or AMD | yes | yes | with every change |
-| macOS, Intel | yes | no | with every change |
+| macOS, Intel | yes | yes | with every change |
 
-Intel and AMD processors need AVX2, which came in 2013 to 2017, depending on the model. A program runs on the kind of system
-that it was built on.
+Intel and AMD processors need AVX2, which came in 2013 to 2017, depending on the model.
+
+Each of them builds programs for all of them, without any other tool: a program for Windows from a Mac takes a
+millisecond and has 16 KB.
+
+```sh
+huz targets                                       # lists the systems
+huz build --target windows-x64 hello.huz          # writes hello.exe
+huz build -O --target linux-arm64 hello.huz       # the same with LLVM
+```
 
 ## Getting started
 
@@ -131,6 +139,7 @@ make install PREFIX=$HOME/.local                  # optional: copies huz to ~/.l
 | `huz check FILE` | only report mistakes |
 | `huz build FILE` | write an executable at once |
 | `huz build -O FILE` | write a fully optimised executable |
+| `huz build --target NAME FILE` | write one for [another system](#where-it-runs) |
 
 ## What it is good for
 
@@ -140,7 +149,7 @@ make install PREFIX=$HOME/.local                  # optional: copies huz to ~/.l
 | working through text, logs, CSV and JSON | web pages with behaviour, phone and desktop apps |
 | calculations, simulations, puzzles | several threads |
 | generating files: reports, HTML, pictures | calling C libraries, packages from others, training or running AI models |
-| the slow part of a program in [another language](examples/with_python) | building for another system than your own |
+| the slow part of a program in [another language](examples/with_python) | |
 
 The [examples](examples/README.md) show most of the left column. This picture is from
 [raytrace.huz](examples/raytrace.huz), which writes the PNG file itself, in about 160 lines:

@@ -42,9 +42,12 @@
   --memory [PATH]         run the programs with the checking runtime (default build/debug/huz), which
                           reports leaks, double frees and writes to freed memory
   --under PROGRAM         start everything with this program, for example wine
-  --target NAME --out FOLDER   build the programs of tests/lang for another system, and run nothing
-  --built FOLDER          run the programs in this folder, which were built so, instead of building them: on the other
-                          system, or with --under. Only this file and tests/lang are needed there
+  --target NAME           build the programs of tests/lang with `huz build --target NAME` and run them, which needs
+                          the system of that name ("this" stands for the one here) or --under. With --backend llvm
+                          they are built with -O. Nothing but these programs is tested
+  --out FOLDER            together with --target: put the programs there and run nothing
+  --built FOLDER          run the programs in such a folder: on the other system. Only this file, started.py and
+                          tests/lang are needed there
   -j N                    processes at once, default 6
 
 Names select tests: every test whose path contains one of them. Only failures are printed.
@@ -109,12 +112,18 @@ def program(o, name, backend, tmp):
         return f"there is no {name}.out"
     plain = name.replace("/", "-")
     exe = os.path.join(tmp, backend + "-" + plain + o.ending)
+    starts = [("", [o.memory if backend == "memory" else o.compiler, "run", name + ".huz"])]
     if o.target:
-        cmd = [o.compiler, "build", "--target", o.target, name + ".huz", "-o", os.path.join(o.out, plain)] + ["-O"] * (backend == "llvm")
-        code, out, err = run(cmd, folder, timeout=120)
-        return f"it does not compile (exit code {code})\n    " + err.strip()[:1500].replace("\n", "\n    ") if code != 0 or err else None
-    starts = [("", [started.known(os.path.join(o.built, plain + o.ending))] if o.built else [o.memory if backend == "memory" else o.compiler, "run", name + ".huz"])]
-    if backend == "llvm":
+        exe = os.path.join(o.out, plain + o.ending) if o.out else exe
+        code, out, err = run([o.compiler, "build", "--target", o.target, name + ".huz", "-o", exe] + ["-O"] * (backend == "llvm"), folder, timeout=120)
+        if code != 0 or err:
+            return f"it does not compile (exit code {code})\n    " + err.strip()[:1500].replace("\n", "\n    ")
+        if o.out:
+            return None
+        starts = [("", [started.known(exe)])]
+    elif o.built:
+        starts = [("", [started.known(os.path.join(o.built, plain + o.ending))])]
+    elif backend == "llvm":
         code, out, err = run([o.compiler, "build", "-O", name + ".huz", "-o", exe], folder, timeout=60)
         if code != 0 or err:
             return f"it does not compile (exit code {code})\n    " + err.strip()[:1500].replace("\n", "\n    ")
@@ -324,6 +333,14 @@ def rebuilds(o, backend, tmp):
     ]
     if o.ending:  # Windows has no such permission
         steps = [s for s in steps if s[0] != "the output cannot be executed"]
+    there = opt + " --target linux-arm64"
+    steps += [
+        ("for a named system", None, there, True, None),
+        ("for the same one again", None, there, False, None),
+        ("damaged", damage, there, True, None),
+        ("for another system", None, opt + " --target linux-x64", True, None),
+        ("for this one again", None, opt, True, None),
+    ]
     if opt:
         steps += [("another option", None, "-O --portable", True, None), ("not optimised", None, "", True, None), ("optimised again", None, "-O", True, None)]
     for what, change, options, new, prints in steps:
@@ -343,6 +360,39 @@ def rebuilds(o, backend, tmp):
             want = (101, prints + "\n", f"huz: index out of range at {'' if path else '../'}main.huz:3\n")
             if got != want:
                 return f"{what}: got {got}, expected {want}"
+
+
+def systems(o, backend, tmp):
+    """`huz build --target` makes a file of the right kind, for the right processor, for everything that `huz targets` lists."""
+    folder = os.path.join(tmp, "systems-" + backend)
+    os.makedirs(folder)
+    with open(os.path.join(folder, "one.huz"), "w") as f:
+        f.write('say "{2 + 3}"\n')
+    processors = {"linux": {"arm64": 183, "x64": 62}, "macos": {"arm64": 0x100000C, "x64": 0x1000007}, "windows": {"x64": 0x8664}}
+    opt, here = ["-O"] if backend == "llvm" else [], []
+    listed = run([o.compiler, "targets"], folder)[1].splitlines()
+    for line in listed:
+        name = line.split()[0]
+        system, processor = name.split("-")
+        exe = os.path.join(folder, name + (".exe" if system == "windows" else ""))  # huz adds the ending
+        code, out, err = run([o.compiler, "build", "--target", name, "one.huz", "-o", name, *opt], folder, timeout=60)
+        if code or out or err:
+            return f"{name}: exit code {code}, {(out + err).strip()[:500]}"
+        with open(exe, "rb") as f:
+            b = f.read()
+        pe = int.from_bytes(b[60:64], "little")
+        magic, at, size = {"linux": (b"\x7fELF", 18, 2), "macos": (b"\xcf\xfa\xed\xfe", 4, 4), "windows": (b"MZ", pe + 4, 2)}[system]
+        if not b.startswith(magic) or int.from_bytes(b[at : at + size], "little") != processors[system][processor]:
+            return f"{name}: the file is not a program of that system and processor"
+        if line.endswith("(this system)"):
+            here.append(run([exe], folder))
+        elif run([o.compiler, "run", "--target", name, "one.huz"], folder) != (1, "", "huz: only programs for this system can be started here; use `huz build --target`\n"):
+            return f"huz run --target {name} says something else"
+    if here != [(0, "5\n", "")]:
+        return f"the one for this system: {here}"
+    got = run([o.compiler, "build", "--target", "moon", "one.huz"], folder)
+    if got[0] in (0, None) or got[1] or got[2] != "huz: there is no target moon; `huz targets` lists them\n":
+        return f"an unknown name: {got}"
 
 
 def names_in(folder):
@@ -375,8 +425,10 @@ def main():
     o.compiler = os.path.abspath(o.compiler)
     os.environ["HUZ_LLVM_VERIFY"] = "1"  # LLVM checks what it gets, and huz may not fall back to the slower way to call clang
     o.ending = ".exe" if o.compiler.endswith(".exe") else ""  # of executables
-    if o.target and not o.out:
-        ap.error("--target needs --out")
+    if o.target == "this":
+        o.target = re.search(r"^(\S+).*\(this system\)$", run([o.compiler, "targets"], HERE)[1], re.M)[1]
+    if o.target:
+        o.ending = ".exe" if o.target.startswith("windows") else ""
     if o.out:
         o.out = os.path.abspath(o.out)
         os.makedirs(o.out, exist_ok=True)
@@ -393,6 +445,7 @@ def main():
         jobs += [(f"lang/{n} ({b})", program, (o, n, b, tmp)) for b in backends]
     if not o.memory and not o.target and not o.built:
         jobs += [(f"rebuild ({b})", rebuilds, (o, b, tmp)) for b in backends]
+        jobs += [(f"systems ({b})", systems, (o, b, tmp)) for b in backends]
         jobs += [(f"errors/{n}", mistake, (o, n)) for n in names_in("errors")]
         if "native" in backends:
             jobs += [(f"check/{n}", unit, (o, n)) for n in names_in("check")]

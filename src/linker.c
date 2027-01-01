@@ -231,6 +231,7 @@ static bool lay_out(Linker *l, uint64_t base, uint64_t head, uint64_t (*next)(Se
       for (uint32_t i = 0; i < l->nimport; i++, at += jump_size()) l->import[i].jump = at;
       at = place_tables(l, true, at);
     }
+    if (g != SEG_ZERO) at = align_up(at, 16); // where the next one starts, tools expect whole instructions
     l->to[g] = at;
   }
   if ((at - base) >> 31) return refuse(l, "it is larger than 2 GB", "");

@@ -20,7 +20,8 @@ say "{accounts.len} accounts hold {f64(total(accounts)) / 100.0:.2}"
 ```
 
 Run it with `huz run file.huz`. The other commands are `huz build file.huz` (an executable in
-milliseconds), `huz build -O file.huz` (a fully optimised one), `huz check` and `huz test`.
+milliseconds), `huz build -O file.huz` (a fully optimised one), `huz check` and `huz test`. With `--target windows-x64`,
+`huz build` writes a program for another system; `huz targets` lists them.
 
 ## Files and layout
 

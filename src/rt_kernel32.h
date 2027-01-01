@@ -22,6 +22,9 @@ typedef void *HANDLE;
 typedef int32_t BOOL, LONG;
 typedef uint32_t DWORD, UINT, ULONG;
 
+typedef struct _OVERLAPPED OVERLAPPED; // never used: everything here waits
+typedef struct _SECURITY_ATTRIBUTES SECURITY_ATTRIBUTES;
+
 typedef union {
   int64_t QuadPart;
 } LARGE_INTEGER;
@@ -62,11 +65,12 @@ enum { CREATE_ALWAYS = 2, OPEN_EXISTING = 3 };
 enum { MEM_COMMIT = 0x1000, MEM_RESERVE = 0x2000, MEM_RELEASE = 0x8000, PAGE_READWRITE = 4 };
 
 KERNEL32(HANDLE, GetStdHandle, (DWORD which));
-KERNEL32(BOOL, ReadFile, (HANDLE file, void *p, DWORD n, DWORD *done, void *overlapped));
-KERNEL32(BOOL, WriteFile, (HANDLE file, const void *p, DWORD n, DWORD *done, void *overlapped));
+KERNEL32(BOOL, ReadFile, (HANDLE file, void *p, DWORD n, DWORD *done, OVERLAPPED *how));
+KERNEL32(BOOL, WriteFile, (HANDLE file, const void *p, DWORD n, DWORD *done, OVERLAPPED *how));
 KERNEL32(BOOL, CloseHandle, (HANDLE h));
 KERNEL32(HANDLE, CreateFileW,
-         (const wchar_t *path, DWORD access, DWORD share, void *security, DWORD how, DWORD attributes, HANDLE like));
+         (const wchar_t *path, DWORD access, DWORD share, SECURITY_ATTRIBUTES *security, DWORD how, DWORD attributes,
+          HANDLE like));
 KERNEL32(BOOL, GetFileSizeEx, (HANDLE file, LARGE_INTEGER *size));
 KERNEL32(DWORD, GetLastError, (void));
 KERNEL32(int, MultiByteToWideChar, (UINT page, DWORD flags, const char *from, int n, wchar_t *to, int room));

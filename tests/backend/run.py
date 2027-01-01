@@ -27,7 +27,7 @@ def main():
     o = parser.parse_args()
     build = os.path.abspath(o.build)
     backend = "x64" if os.path.exists(os.path.join(build, "x64.o")) else "a64"
-    objects = [os.path.join(build, f"{name}.o") for name in ("ir", "ir_check", "os", backend, "native", "rt")]
+    objects = [os.path.join(build, f"{name}.o") for name in ("ir", "ir_check", "os", backend, "native", "target", "linker", "runtime", "rt")]
     out = os.path.join(build, "backend-tests")
     os.makedirs(out, exist_ok=True)
 

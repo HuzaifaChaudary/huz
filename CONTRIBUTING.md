@@ -44,8 +44,8 @@ make test       # everything, about a minute: run this before a pull request
 - **A better error message.** If a message did not help you, that is a bug. Search for its text in `src/`.
 - **Editor support:** [editors](editors/README.md) has files for five editors. Yours is missing, or it could do more?
 
-Bigger ones, best discussed in an issue first: calling C functions, reading input piece by piece, threads, building for
-another system than your own.
+Bigger ones, best discussed in an issue first: calling C functions, reading input piece by piece, threads, programs for
+another system or processor (see [Programs for other systems](docs/internals.md#programs-for-other-systems)).
 
 ## Tests
 
@@ -69,7 +69,10 @@ Run it for changes in `src/ranges.c`, `choose.h`, `ahead.c`, `a64*`, `x64*`, `na
 
 Every pull request is tested on macOS, Linux (ARM and Intel) and Windows, so you do not need all of them. What differs
 between systems is in a few files: `os_unix.h` and `os_win.h` for the compiler, `rt_os.h` and `rt_win.h` for the programs it
-makes, `exe_*.h` and `link_*.h` for the format of executables, `a64.c` and `x64.c` for the processors.
+makes, `exe_*.h`, `link_*.h` and `write_*.h` for the format of executables, `a64.c` and `x64.c` for the processors. Your
+own system can build programs for all of them, `huz build --target windows-x64`, so a mistake in what the runtime says to
+Windows shows up on a Mac, too: huz does not compile then. `python3 tests/numbers.py` compares what the runtime knows about
+your system with its headers.
 
 If a test fails on a system that you do not have:
 

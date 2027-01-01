@@ -1,5 +1,5 @@
 // rt_linux.h - part of rt_os.h: the interface of the Linux kernel, as far as the runtime uses it. The numbers never
-// change. tests/linux/numbers.c compares them with the headers of a Linux system.
+// change. tests/numbers.py compares them with the headers of a Linux system.
 #pragma once
 #ifdef __x86_64__
 #define NR(x64, others) x64

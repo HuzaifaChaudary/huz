@@ -4,7 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef int64_t ssize_t, off_t;
+typedef long ssize_t;
+typedef long long off_t;
 
 enum { O_RDONLY = 0, O_WRONLY = 1, O_RDWR = 2, O_APPEND = 8, O_CREAT = 0x200, O_TRUNC = 0x400, O_CLOEXEC = 0x1000000 };
 
@@ -14,7 +15,13 @@ enum { MAP_PRIVATE = 2, MAP_NORESERVE = 0x40, MAP_ANON = 0x1000 };
 
 #define MAP_FAILED ((void *)-1)
 
-enum { EINTR = 4, SIGBUS = 10, SIGSEGV = 11, SA_ONSTACK = 1, CLOCK_REALTIME = 0, CLOCK_UPTIME_RAW = 8 };
+enum { EINTR = 4, SIGBUS = 10, SIGSEGV = 11, SA_ONSTACK = 1 };
+
+typedef enum { CLOCK_REALTIME = 0, CLOCK_UPTIME_RAW = 8 } clockid_t;
+
+struct timespec {
+  long tv_sec, tv_nsec;
+};
 
 struct stat {
   int32_t st_dev;
@@ -22,7 +29,7 @@ struct stat {
   uint64_t st_ino;
   uint32_t st_uid, st_gid;
   int32_t st_rdev;
-  int64_t st_times[8];
+  struct timespec st_atimespec, st_mtimespec, st_ctimespec, st_birthtimespec;
   int64_t st_size, st_blocks;
   int32_t st_blksize;
   uint32_t st_flags, st_gen;
@@ -44,10 +51,6 @@ typedef struct {
   int ss_flags;
 } stack_t;
 
-struct timespec {
-  long tv_sec, tv_nsec;
-};
-
 int *__error(void);
 #define errno (*__error())
 
@@ -63,8 +66,8 @@ void *mmap(void *p, size_t n, int rights, int flags, int fd, off_t at);
 int munmap(void *p, size_t n);
 int sigaltstack(const stack_t *stack, stack_t *old);
 int sigaction(int signal, const struct sigaction *action, struct sigaction *old);
-uint64_t clock_gettime_nsec_np(int clock);
-int clock_gettime(int clock, struct timespec *t);
+unsigned long long clock_gettime_nsec_np(clockid_t clock);
+int clock_gettime(clockid_t clock, struct timespec *t);
 int sysctlbyname(const char *name, void *value, size_t *size, void *new_value, size_t new_size);
 _Noreturn void _exit(int code);
 #ifdef HUZ_RT_DEBUG

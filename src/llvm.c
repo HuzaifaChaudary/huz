@@ -2591,11 +2591,21 @@ static const char WHOLE[] = "-fno-split-cold-code";
 #define NO_FILE "/dev/null"
 #endif
 
+// Does linker.c put the program together? It does so for every target that --target names. For this system link_elf.h or
+// link_macho.h is quicker, but the latter knows Apple's own processors only.
+static bool elsewhere(void) {
+#if defined __APPLE__ && !defined __aarch64__
+  return true;
+#else
+  return target_is_named();
+#endif
+}
+
 // What clang's driver has to know about the target: for which system (on Windows, too, where the objects are ELF files,
 // see link_elf.h) and for which processor. Gives how many words these are: at most 5.
 static int put_target(const char **argv, bool native) {
   int n = 0;
-  if (target_is_named() || g_target->system == SYS_WINDOWS) argv[n++] = "-target", argv[n++] = g_target->triple;
+  if (elsewhere() || g_target->system == SYS_WINDOWS) argv[n++] = "-target", argv[n++] = g_target->triple;
   if (native) argv[n++] = for_x64() ? "-march=native" : "-mcpu=native";
   for (int i = 0; !native && g_target->cpu[i]; i++) argv[n++] = g_target->cpu[i];
   return n;
@@ -2712,7 +2722,8 @@ static bool load_tools(Tools *t, bool native, char *err, size_t errcap) {
   char path[PATH_MAX], text[sizeof *t + 64];
   if (find_clang(path, sizeof path)) os_file_state(path, state);
   snprintf(path, sizeof path, "%s/huz-clang-6-%u-%llx-%llx-%s", os_temp_folder(), os_user(),
-           (unsigned long long)state[0], (unsigned long long)state[2], native ? "native" : g_target->name);
+           (unsigned long long)state[0], (unsigned long long)state[2],
+           native ? "native" : target_is_named() ? g_target->name : "portable");
   int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
   if (fd >= 0) {
     // Only trust a file that nobody else can have written: it names a program that we will run.
@@ -2889,7 +2900,7 @@ typedef struct {
 // Only the system linker and link_macho.h, which puts programs for the Mac that it runs on together, want objects of
 // another kind.
 #ifdef __APPLE__
-#define OBJECTS_ARE_ELF (target_is_named())
+#define OBJECTS_ARE_ELF elsewhere()
 #else
 #define OBJECTS_ARE_ELF true
 #endif
@@ -3045,10 +3056,12 @@ static void compile_all(Pool *p) {
 
 // ================================================================ linking
 #include "link.h"
-#ifdef __APPLE__
+#ifndef __APPLE__
+#include "link_elf.h"
+#elif defined __aarch64__
 #include "link_macho.h"
 #else
-#include "link_elf.h"
+#define put_together build_elsewhere
 #endif
 
 // ================================================================ elsewhere
@@ -3542,7 +3555,7 @@ bool llvm_build(const IrModule *m, const char *path, const LlvmOptions *o, char 
   bool ok = pool_run(p, m, &opt, err, errcap);
   for (uint32_t k = 0; opt.emit_ll && p->job && k < p->mod.nparts; k++)
     if (!write_text(opt.emit_ll, k, &p->job[k].em.t, err, errcap)) ok = false;
-  ok = ok && (target_is_named() ? build_elsewhere : put_together)(p, path, err, errcap);
+  ok = ok && (elsewhere() ? build_elsewhere : put_together)(p, path, err, errcap);
   if (opt.verbose) fprintf(stderr, "huz: optimised build in %.1f ms\n", now_ms() - t0);
   pool_free(p);
   return ok;

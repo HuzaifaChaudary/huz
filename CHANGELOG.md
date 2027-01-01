@@ -4,6 +4,10 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
 
 ## Not released yet
 
+- `huz build --target windows-x64` writes a program for another system, on every system, without other tools, in the same
+  time as for your own: macOS and Linux on ARM and Intel processors, Windows on Intel's. `huz targets` lists them. Such a
+  program contains only what it uses of huz's runtime: hello world has 13 to 17 KB for Linux and Windows
+- `huz build -O` on Macs with an Intel processor
 - Colours and indentation for VS Code, Vim, Neovim, Emacs and Sublime Text: see [editors](editors/README.md)
 - huz comes with a library. `use roman` looks for `roman.huz` next to the file first, then for a file of the library, which
   is inside the compiler
