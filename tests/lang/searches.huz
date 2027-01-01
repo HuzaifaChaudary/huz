@@ -30,6 +30,14 @@ fun kept_down(a: [u64], key: u64, from: int) int
     i -= 1
     x = a[i]
   ret i
+# The loop starts with a number that is not the element at i.
+fun given_up(a: [u64], key, given: u64, from: int) int
+  i := from
+  x := given
+  while x < key
+    i += 1
+    x = a[i]
+  ret i
 fun below_0_up(a: [int], from: int) int
   i := from
   while a[i] <= -5: i += 1
@@ -82,8 +90,8 @@ fun bytes_down(a: [u8], from: int) int
   while a[i] == 1: i -= 1
   ret i
 
-sums := [0: 18]
-wrong := [0: 18]
+sums := [0: 20]
+wrong := [0: 20]
 fun note(sums!, wrong!: [int], which, found, at: int)
   sums[which] += found
   if found != at: wrong[which] += 1
@@ -104,6 +112,9 @@ for n in LENGTHS
       note(sums!, wrong!, 7, halves_up([i32(x) - 100 for x in u], -95, from), at)
       note(sums!, wrong!, 8, shorts_up([i16(x) for x in u], from), at)
       note(sums!, wrong!, 9, bytes_up([u8(x) for x in u], 9, from), at)
+      note(sums!, wrong!, 18, given_up([u64(x) for x in u], 5, 9, from), from)
+    # behind `at` every third element goes on
+    if at + 2 < n: note(sums!, wrong!, 19, given_up([u64(x) for x in up(n, at)], 5, 1, at), at + (if (at + 1) % 3 == 0 then 2 else 1))
     for from in [n - 1, at + (n - 1 - at) / 2, at]
       d := down(n, at)
       note(sums!, wrong!, 10, plain_down([u64(x) for x in d], 5, from), at)
@@ -114,4 +125,4 @@ for n in LENGTHS
       note(sums!, wrong!, 15, floats_down([if d[i] == 9 then 9.0 else (if i % 2 == 0 then nan else 1.0) for i in 0..n], 5.0, from), at)
       note(sums!, wrong!, 16, halves_down([u32(x) for x in d], 5, from), at)
       note(sums!, wrong!, 17, bytes_down([u8(x) for x in d], from), at)
-for which in 0..18: say "{which}: {sums[which]} wrong {wrong[which]}"
+for which in 0..20: say "{which}: {sums[which]} wrong {wrong[which]}"

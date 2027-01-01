@@ -10,6 +10,16 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
 - `build -O` on Intel and AMD processors: loops that look things up in a table are up to 1.5 times faster
 - `build -O` with clang 20 on Intel and AMD processors compiled every part of a program twice, and the second time without
   huz's own settings. A long list of processor features did not fit into the command
+- `build -O`: a loop that looks for an element, as in `while a[i] < pivot: i += 1`, reads ahead in the list. A quicksort is
+  1.15 to 1.7 times as fast, a search through a long list 1.5 to 3 times
+- `build -O`: loops over lists with checked `+` and `-` take 128 bytes a round and test all their checks at once: up to
+  1.2 times as fast
+- `build -O` on Intel and AMD processors: a long loop that fills a list starts its writes at a 64-byte line of memory: up
+  to 1.2 times as fast on AMD, and one kind of loop 2.5 times on Intel
+- `build -O` with AVX-512: loops around a loop whose steps wait for each other run sixteen rounds side by side: 1.4 times
+  as fast for a Mandelbrot set
+- `build -O`: after a call that changes the numbers of a list but not the list, indexes are not checked a second time
+- Windows: a large list that grows in its place asks the system only for its new pages
 
 ## 0.2.0
 

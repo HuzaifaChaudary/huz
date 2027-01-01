@@ -109,8 +109,10 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 | `jam` | An outer loop runs four rounds at once around its inner loop. Values then stay in registers instead of being loaded and stored four times. | `llvm_jam.h` |
 | `wide` | If the loop around such a nest only changes another row, four of its rounds go together too, with four or six rounds of the middle loop. This is the kernel that people write by hand for a matrix product. | `llvm_jam.h` |
 | `lanes` | Eight rounds of an outer loop run side by side in vectors, also if their inner loops end at different times. Results are the same to the last bit. | `llvm_lanes.h` |
+| `sixteen` | With registers of 64 bytes (AVX-512), sixteen rounds side by side instead of eight, if each step of the inner loop waits for the one before it: eight rounds then leave half of the vector units idle. | `llvm_lanes.h` |
 | `chains` | In `h = h * 31 + x` each round waits for the last. Several rounds are computed apart and then joined, which gives the same `h`. Only for wrapping arithmetic. | `llvm_chains.h` |
-| `vectors` | `a[i] = b[i] + k` and `sum += b[i]` with checks for overflow run on vectors, 64 bytes of each list at a time. All checks of these rounds come before their stores. If one fails, the loop goes on round by round from the first of them, and stops where it always would. For integers; LLVM does the same for loops without checks. | `llvm_vectors.h` |
+| `vectors` | `a[i] = b[i] + k` and `sum += b[i]` with checks for overflow run on vectors, 128 bytes of each list at a time. All checks of these rounds come before their stores, and for `+ k` they are one test of a sign for all numbers together. If a check fails, the loop goes on round by round from the first of them, and stops where it always would. For integers; LLVM does the same for loops without checks. | `llvm_vectors.h` |
+| `scans` | `while a[i] < pivot: i += 1` ends on a jump that the processor cannot guess. The compiler knows how long the list is, so it reads ahead: six elements are compared without a jump between them, and the counter moves to the first that stops the loop. A search that goes on for long continues on vectors, 64 bytes a round. A quicksort is 1.15 to 1.7 times as fast, a long search 1.5 to 3 times. | `llvm_scans.h` |
 | `ahead` | A loop that looks up `map[key]` often knows its next keys. It computes the key of 32 rounds later and asks for that entry's memory. Only for maps above 20 MB, tested once per loop, and for integer keys. Loops that jump far through a large list do the same. | `ahead.c` |
 | `choose` | A small `if` becomes a choice between two results, without a jump that the processor could guess wrong. This also works where one way can fail or reads a list, which LLVM has to leave alone. | `choose.h` |
 
@@ -125,6 +127,7 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 | `merge` | A function that only computes may be called once where the program calls it twice with the same arguments. Its checks do not prevent that: they would stop the program both times. | `llvm.c` |
 | `order` | `f(n - 2) + f(n - 1)` calls `f(n - 1)` first, so that `merge` works however the sum is written. | `llvm.c` |
 | `unroll` | A recursive function contains a few copies of itself, so it calls less often. On x86-64, which has fewer registers, not if it calls itself in a loop. | `llvm.c` |
+| `kept` | `sort(a!, from, to)` changes numbers in the list, not where the list lies or how long it is. The caller goes on with the values it had and takes nothing out of the result, so indexes that were checked before the call need no second check. | `llvm.c` |
 
 **Better machine code**
 
@@ -134,6 +137,7 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 | `place` | Functions move by a few bytes, so that their loops do not lie across the lines that the processor fetches. | `llvm.c` |
 | `whole` | A loop that writes records of four numbers is kept from being cut into pairs. | `llvm.c` |
 | `tables` | On x86-64, a loop that looks up in a table what it has just read is not run in vectors. | `llvm.c` |
+| `lines` | On x86-64, a long loop that fills a list does single rounds first, until its writes start at a 64-byte line of memory. Vectors that are written across two lines take longer: up to 1.2 times on AMD processors, 2.5 times for one loop on an Intel Xeon. | `llvm_lines.h` |
 | `inline`, `tidy` | For instant builds, which have no LLVM: small functions go into their callers, values are reused, and what stays the same in a loop is computed before it. | `native_inline.h`, `native_tidy.h` |
 
 **The language itself.** The rest cannot be turned off, because it is how huz works:
@@ -219,7 +223,9 @@ A wrong rule gives wrong results, so most of the tests are about that:
   whole modules, and random functions, compared with an evaluator of IR that knows nothing about processors.
   Each function is compiled with all registers, with few and with none, so that all ways to do without are used.
 - Whoever adds a rule puts mistakes into it on purpose, to see if the tests notice them. `x64.c` had 51 of them. The
-  tests found 42 and are better now.
+  tests found 42 and are better now. The rule for searches had 17: the tests found 13, and 14 with one more test. Of
+  the other three, two read one element behind the end of a list, which no output shows, and one only made programs
+  slower.
 - `make CHECK=ir` builds a compiler that checks its own intermediate code after each step, and `CHECK=1` one whose
   programs check their memory.
 
@@ -235,3 +241,14 @@ Tried, measured and thrown away, so that nobody has to try it again. Numbers are
   one before it. That is why `+=` rounds the product first.
 - **strbuild:** 306 of its 390 are its hash, a chain of multiplications in which each one waits for the last. No
   language can shorten that.
+- **Searches** (the rule `scans`; milliseconds for a quicksort of 3 million numbers): one vector of 64 bytes in front of
+  the loop instead of six single comparisons was good with AVX-512 (Intel Xeon 243 to 200) and bad without: AMD Zen 3
+  261 to 274, Neoverse N2 177 to 231, because the result of a vector comparison takes long to reach the counter. In
+  that form every round also waited for the one before, and a search through 2000 elements took 196 instead of 56 ms
+  on an Apple M5. A second look of eight elements behind the first: 4% slower. Vectors from the 16th element on instead
+  of the 64th: 3 to 6% slower. Leaving the comparisons of the look to LLVM's SLP pass: 226 instead of 158 on a Xeon.
+- **quicksort:** a test in front of each call of itself, whether there is anything to sort: Intel 250 to 243, AMD
+  Zen 3 and Zen 4 two to three percent slower.
+- **Vector loops with checks:** 256 bytes of each list a round instead of 128: the same on AMD and Intel, and on a
+  Neoverse N2 110 instead of 93 ms for the knapsack loop. SVE for the larger of two numbers: LLVM 20 does not use it
+  for vectors of a fixed 16 bytes.

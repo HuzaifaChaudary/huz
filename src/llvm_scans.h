@@ -12,13 +12,22 @@
 //     to read ahead, and it goes on round by round as ever.
 //   * Vectors, for a search that turns out to be long: each time the counter of the old loop comes to a multiple of
 //     SCAN_EVERY, a loop takes SCAN_BYTES of the list a round, until it finds an element that stops, and gives the
-//     counter back to the old loop at that element. A short search never gets there, so it does not pay for it.
+//     counter back to the old loop at that element. A short search hardly ever gets there. Starting the vectors costs
+//     as much as 30 to 40 rounds of the old loop, so they do not start at once: with a multiple of 16 a quicksort
+//     was 3 to 6% slower than with the look alone, with 64 it is 0 to 3%.
 //
 // A loop that walks down (j -= 1) reads below j. A search that finds nothing walks out of the list in the old loop, so
-// that mistake is reported as ever. Measured on a quicksort of 3 million numbers, in ms, without and with: Zen 3 263 and
-// 184, Zen 4 227 and 160, Intel Xeon 6975P 247 and 158, Neoverse N2 171 and 143, Apple M5 155 and 109. A search through
-// 2000 elements: three to four times as fast on x86-64 and the M5, 1.6 times on Neoverse N2.
-enum { SCAN_ONE = 4, SCAN_BYTES = 64, SCAN_EVERY = 64 }; // tests set others with HUZ_LLVM_SCANS=ONE,BYTES
+// that mistake is reported as ever.
+//
+// Measured in ms, without and with the rule:
+//
+//                       Zen 3   Zen 4   Zen 5   Xeon 8573C   Xeon 8370C   Neoverse N2   Apple M5
+//     quicksort, 3 M    275 193 226 160 237 142   309 192      293 194      171 148     155 110
+//     2000 elements      71  31  62  24  56  21    65  20       60  23       77  50      56  19
+//
+// The look takes 6 elements. On ARM servers it takes 4: 6 cost 1 to 5% there (two kinds of machine), on Intel and Zen 5
+// 6 bring 3 to 8% more than 4, and for Zen 3, Zen 4 and the M5 it is the same to 2%.
+enum { SCAN_ONE = 6, SCAN_BYTES = 64, SCAN_EVERY = 64, SCAN_ONE_ARM_SERVER = 4 }; // tests: HUZ_LLVM_SCANS=ONE,BYTES
 
 typedef struct {
   const Ins *step, *bound, *load, *test, *number;

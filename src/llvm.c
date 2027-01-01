@@ -3235,7 +3235,8 @@ static void prepare(Mod *mod, const IrModule *m) {
   uint32_t nf = m->nfuncs, sp = 0;
   mod->m = m, mod->off = switched_off(), mod->any_nest = getenv("HUZ_LLVM_NESTS") != NULL;
   if (mod->any_nest) mod->more_lanes = !strcmp(getenv("HUZ_LLVM_NESTS"), "16") ? 16 : !strcmp(getenv("HUZ_LLVM_NESTS"), "12") ? 12 : 0;
-  mod->scan_one = SCAN_ONE, mod->scan_bytes = SCAN_BYTES;
+  mod->scan_one = mod->triple && !strncmp(mod->triple, "aarch64", 7) ? SCAN_ONE_ARM_SERVER : SCAN_ONE; // Apple: arm64
+  mod->scan_bytes = SCAN_BYTES;
   if (getenv("HUZ_LLVM_SCANS")) {
     unsigned one = 0, bytes = 0;
     sscanf(getenv("HUZ_LLVM_SCANS"), "%u,%u", &one, &bytes);
