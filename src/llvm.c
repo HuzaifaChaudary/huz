@@ -2616,11 +2616,14 @@ static bool find_clang(char *path, size_t cap) {
   const char *forced = getenv("HUZ_CLANG");
   if (forced) return (size_t)snprintf(path, cap, "%s", forced) < cap;
 #ifdef __APPLE__
-  // Apple's own knows ARM's and Intel's processors only. Homebrew's knows all of them, but is in no folder of PATH.
   if (for_arm64() || for_x64()) return (size_t)snprintf(path, cap, "/usr/bin/clang") < cap;
-  static const char *const BREW[] = {"/opt/homebrew/opt/llvm/bin/clang", "/usr/local/opt/llvm/bin/clang"};
+  // Apple's own does not know other processors. Homebrew's knows all of them, but is in no folder of PATH.
+  static const char *const BREW[] = {"/opt/homebrew/opt/llvm", "/usr/local/opt/llvm"};
   for (size_t i = 0; i < sizeof BREW / sizeof *BREW; i++)
-    if (os_is_program(strcpy(path, BREW[i]))) return true;
+    for (int version = 30; version >= 16; version--) {
+      const int n = snprintf(path, cap, version == 30 ? "%s/bin/clang" : "%s@%d/bin/clang", BREW[i], version);
+      if ((size_t)n < cap && os_is_program(path)) return true;
+    }
   return false;
 #else
   // The newest one in the folders of PATH; some systems only have names with a version.
@@ -2654,6 +2657,19 @@ static bool ask(char *const argv[], char *to, size_t cap) {
 }
 #endif
 
+// The machine flags for the target. False if clang does not know it, and then *msg says why.
+static bool ask_driver(Tools *t, bool native, Bytes *msg) {
+  static const char *const PROBE[] = {"-###", "-O3", "-x", "ir", "-c", NO_FILE, "-o", NO_FILE, NULL};
+  const char *argv[16] = {t->clang};
+  memcpy(argv + 1 + put_target(argv + 1, native), PROBE, sizeof PROBE);
+  Bytes out = {0};
+  msg->n = 0;
+  const bool ok = os_run((char **)argv, NULL, 0, &out, msg);
+  trim(msg);
+  free(out.p);
+  return ok && parse_driver_line((char *)msg->p, t);
+}
+
 static bool discover(Tools *t, bool native, char *err, size_t errcap) {
 #ifdef __APPLE__
   if (!find_clang(t->clang, sizeof t->clang)) {
@@ -2670,25 +2686,20 @@ static bool discover(Tools *t, bool native, char *err, size_t errcap) {
 #else
   if (!find_clang(t->clang, sizeof t->clang)) {
     snprintf(err, errcap,
-             "huz build -O needs clang 16 or newer; "
+             "%s%s needs clang 16 or newer; "
 #ifdef _WIN32
-             "install it with: winget install LLVM.LLVM");
+             "install it with: winget install LLVM.LLVM",
 #else
-             "install it with your package manager, for example: sudo apt install clang");
+             "install it with your package manager, for example: sudo apt install clang",
 #endif
+             target_is_instant() ? "huz build -O" : "huz build --target ", target_is_instant() ? "" : g_target->name);
     return false;
   }
 #endif
-  static const char *const PROBE[] = {"-###", "-O3", "-x", "ir", "-c", NO_FILE, "-o", NO_FILE, NULL};
-  const char *ask_driver[16] = {t->clang};
-  memcpy(ask_driver + 1 + put_target(ask_driver + 1, native), PROBE, sizeof PROBE);
+  // Windows on ARM imitates an Intel processor for a huz that was built for one. Its clang cannot describe that one.
   Bytes out = {0}, msg = {0};
-  bool ok = os_run((char **)ask_driver, NULL, 0, &out, &msg);
-  trim(&msg);
-  ok = ok && parse_driver_line((char *)msg.p, t);
-  if (!ok)
-    snprintf(err, errcap, "%s cannot make programs for %s%s: %.300s", t->clang, g_target->name,
-             native ? " and this processor" : "", (char *)msg.p);
+  bool ok = (native && ask_driver(t, true, &msg)) || ask_driver(t, false, &msg);
+  if (!ok) snprintf(err, errcap, "%s cannot make programs for %s: %.300s", t->clang, g_target->name, (char *)msg.p);
   out.n = msg.n = 0;
   size_t n = strlen(t->flags);
   if (ok && n + sizeof WHOLE + 1 < sizeof t->flags &&

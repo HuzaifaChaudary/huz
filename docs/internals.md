@@ -254,8 +254,9 @@ IR ──┬──► a64.c or x64.c ──► machine code ──┬──► l
    of huz.
 3. For a new system: a part of `rt_os.h`, or a file of its own like `rt_win.h`, and a `write_*.h` if it has its own kind
    of executables.
-4. For a new processor: its relocations in `elf_object.h`, what `llvm.c` knows about processors, and for instant builds a
-   code generator.
+4. For a new processor: its relocations in `elf_object.h`, how a program starts and calls the system in `rt_os.h`, what
+   `llvm.c` knows about processors, and for instant builds a code generator. Without one, `huz build` takes clang, as for
+   RISC-V.
 5. `tests/run.py --target NAME --under PROGRAM` builds the programs of the language tests for it and starts them with an
    emulator, or builds them with `--out FOLDER` here and runs them with `--built FOLDER` there.
 

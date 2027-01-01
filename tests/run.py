@@ -41,7 +41,7 @@
   --backend native|llvm|both   default: native
   --memory [PATH]         run the programs with the checking runtime (default build/debug/huz), which
                           reports leaks, double frees and writes to freed memory
-  --under PROGRAM         start everything with this program, for example wine
+  --under PROGRAM         start everything with this program, for example wine. Together with --target only what was built
   --target NAME           build the programs of tests/lang with `huz build --target NAME` and run them, which needs
                           the system of that name ("this" stands for the one here) or --under. With --backend llvm
                           they are built with -O. Nothing but these programs is tested
@@ -82,10 +82,10 @@ def read(path, default=None):
         return f.read().decode("utf-8", "surrogateescape")
 
 
-def run(cmd, cwd, stdin="", timeout=20, env=None):
+def run(cmd, cwd, stdin="", timeout=20, env=None, under=UNDER):
     """Returns (exit code, stdout, stderr); a hang gives the code None. env: settings on top of those of this process."""
     try:
-        p = subprocess.run(UNDER + cmd, cwd=cwd, input=stdin.encode("utf-8", "surrogateescape"), capture_output=True, timeout=timeout, env=dict(os.environ, **env) if env else None)
+        p = subprocess.run(under + cmd, cwd=cwd, input=stdin.encode("utf-8", "surrogateescape"), capture_output=True, timeout=timeout, env=dict(os.environ, **env) if env else None)
         return p.returncode, p.stdout.decode("utf-8", "surrogateescape"), p.stderr.decode("utf-8", "surrogateescape")
     except subprocess.TimeoutExpired:
         return None, "", ""
@@ -115,7 +115,7 @@ def program(o, name, backend, tmp):
     starts = [("", [o.memory if backend == "memory" else o.compiler, "run", name + ".huz"])]
     if o.target:
         exe = os.path.join(o.out, plain + o.ending) if o.out else exe
-        code, out, err = run([o.compiler, "build", "--target", o.target, name + ".huz", "-o", exe] + ["-O"] * (backend == "llvm"), folder, timeout=120)
+        code, out, err = run([o.compiler, "build", "--target", o.target, name + ".huz", "-o", exe] + ["-O"] * (backend == "llvm"), folder, timeout=120, under=[])
         if code != 0 or err:
             return f"it does not compile (exit code {code})\n    " + err.strip()[:1500].replace("\n", "\n    ")
         if o.out:
@@ -368,7 +368,13 @@ def systems(o, backend, tmp):
     os.makedirs(folder)
     with open(os.path.join(folder, "one.huz"), "w") as f:
         f.write('say "{2 + 3}"\n')
-    processors = {"linux": {"arm64": 183, "x64": 62}, "macos": {"arm64": 0x100000C, "x64": 0x1000007}, "windows": {"x64": 0x8664}}
+    elf = (b"\x7fELF", 18, {"arm64": 183, "x64": 62, "riscv64": 243})
+    kinds = {
+        "linux": elf,
+        "android": elf,
+        "macos": (b"\xcf\xfa\xed\xfe", 4, {"arm64": 0x100000C, "x64": 0x1000007}),
+        "windows": (b"MZ", None, {"arm64": 0xAA64, "x64": 0x8664}),
+    }
     opt, here = ["-O"] if backend == "llvm" else [], []
     listed = run([o.compiler, "targets"], folder)[1].splitlines()
     for line in listed:
@@ -376,14 +382,18 @@ def systems(o, backend, tmp):
         system, processor = name.split("-")
         exe = os.path.join(folder, name + (".exe" if system == "windows" else ""))  # huz adds the ending
         code, out, err = run([o.compiler, "build", "--target", name, "one.huz", "-o", name, *opt], folder, timeout=60)
+        if name == "linux-riscv64" and re.search("need.? (a clang that knows|clang 16)", err):
+            continue  # the only one that always takes clang, and not every clang knows the processor
         if code or out or err:
             return f"{name}: exit code {code}, {(out + err).strip()[:500]}"
         with open(exe, "rb") as f:
             b = f.read()
-        pe = int.from_bytes(b[60:64], "little")
-        magic, at, size = {"linux": (b"\x7fELF", 18, 2), "macos": (b"\xcf\xfa\xed\xfe", 4, 4), "windows": (b"MZ", pe + 4, 2)}[system]
-        if not b.startswith(magic) or int.from_bytes(b[at : at + size], "little") != processors[system][processor]:
+        magic, at, number = kinds[system]
+        at = at or int.from_bytes(b[60:64], "little") + 4
+        if not b.startswith(magic) or int.from_bytes(b[at : at + (4 if system == "macos" else 2)], "little") != number[processor]:
             return f"{name}: the file is not a program of that system and processor"
+        if len(b) > (36000 if system == "macos" else 22000):
+            return f"{name}: {len(b)} bytes. Is there more of the runtime in it than it uses?"
         if line.endswith("(this system)"):
             here.append(run([exe], folder))
         elif run([o.compiler, "run", "--target", name, "one.huz"], folder) != (1, "", "huz: only programs for this system can be started here; use `huz build --target`\n"):

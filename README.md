@@ -85,8 +85,14 @@ page, and Claude writes the answer if you want.
 
 Intel and AMD processors need AVX2, which came in 2013 to 2017, depending on the model.
 
-Each of them builds programs for all of them, without any other tool: a program for Windows from a Mac takes a
-millisecond and has 16 KB.
+Each of them builds programs for all of them, without any other tool: hello world for Windows from a Mac takes two
+milliseconds and has 16 KB. They also build programs for systems that huz itself does not run on yet:
+
+| | `build` | `build -O` | tested |
+|---|---|---|---|
+| Windows, ARM | yes | yes | with every change, with the huz for Intel processors, which runs there too |
+| Linux, 64-bit RISC-V | with clang | yes | with every change, in an emulator |
+| Android, ARM | yes | yes | on Linux, never on a phone. Programs for its command line, no apps |
 
 ```sh
 huz targets                                       # lists the systems
