@@ -40,7 +40,7 @@ static Grow taken[2]; // what the last program of proc_run has written to its ou
 #endif
 
 // ---------------------------------------------------------------- time
-int64_t huz_os_now(void) {
+HUZ_ABI int64_t huz_os_now(void) {
   huz_outside = 1;
   int64_t t[2] = {0, 0};
 #ifdef __linux__
@@ -53,7 +53,7 @@ int64_t huz_os_now(void) {
   return t[0] * 1000000000 + t[1];
 }
 
-void huz_os_sleep(int64_t ms) {
+HUZ_ABI void huz_os_sleep(int64_t ms) {
   huz_outside = 1;
   huz_rt_flush();
   const int64_t deadline = until(ms < 0 ? 0 : ms);
@@ -140,21 +140,21 @@ static bool env_name(Path *to, const char *p, int64_t n) {
   return c_path(to->s, sizeof to->s, p, n) && !memchr(p, '=', (size_t)n);
 }
 
-HuzPN huz_os_env(const char *p, int64_t n) { // null if it is not set
+HUZ_ABI HuzPN huz_os_env(const char *p, int64_t n) { // null if it is not set
   huz_outside = 1;
   Path name;
   const char *v = env_name(&name, p, n) ? env_get(name.s) : NULL;
   return v ? text_copy(v, (int64_t)strlen(v)) : (HuzPN){NULL, 0};
 }
 
-HuzPN huz_os_env_at(int64_t i) { // NAME=value, null behind the last one
+HUZ_ABI HuzPN huz_os_env_at(int64_t i) { // NAME=value, null behind the last one
   huz_outside = 1;
   char **e = env_all();
   while (*e && i-- > 0) e++;
   return *e ? text_copy(*e, (int64_t)strlen(*e)) : (HuzPN){NULL, 0};
 }
 
-int64_t huz_os_env_set(const char *p, int64_t n, const char *value, int64_t m, int64_t remove) {
+HUZ_ABI int64_t huz_os_env_set(const char *p, int64_t n, const char *value, int64_t m, int64_t remove) {
   huz_outside = 1;
   Path name;
   if (!env_name(&name, p, n)) return refused("cannot set", p, n, "this is no name for a variable");
@@ -163,7 +163,7 @@ int64_t huz_os_env_set(const char *p, int64_t n, const char *value, int64_t m, i
 }
 
 // ---------------------------------------------------------------- this program
-HuzPN huz_os_folder(void) {
+HUZ_ABI HuzPN huz_os_folder(void) {
   huz_outside = 1;
   Path p;
 #ifdef __linux__
@@ -175,7 +175,7 @@ HuzPN huz_os_folder(void) {
   return text_copy(p.s, (int64_t)strlen(p.s));
 }
 
-int64_t huz_os_enter(const char *p, int64_t n) {
+HUZ_ABI int64_t huz_os_enter(const char *p, int64_t n) {
   huz_outside = 1;
   Path path;
   if (!path_of(&path, p, n, "cannot go to")) return -1;
@@ -183,7 +183,7 @@ int64_t huz_os_enter(const char *p, int64_t n) {
   return r < 0 ? failed("cannot go to", p, n, r) : 1;
 }
 
-HuzPN huz_os_program(void) { // the path of the file that runs
+HUZ_ABI HuzPN huz_os_program(void) { // the path of the file that runs
   huz_outside = 1;
   Path p;
 #ifdef __linux__
@@ -200,7 +200,7 @@ HuzPN huz_os_program(void) { // the path of the file that runs
 #endif
 }
 
-HuzPN huz_os_computer(void) { // its name in the network
+HUZ_ABI HuzPN huz_os_computer(void) { // its name in the network
   huz_outside = 1;
   struct utsname u = {0};
 #ifdef __linux__
@@ -211,7 +211,7 @@ HuzPN huz_os_computer(void) { // its name in the network
   return text_copy(u.nodename, (int64_t)strlen(u.nodename));
 }
 
-int64_t huz_os_random(uint8_t *p, int64_t n) { // fills the list with bytes that nobody can foretell
+HUZ_ABI int64_t huz_os_random(uint8_t *p, int64_t n) { // fills the list with bytes that nobody can foretell
   huz_outside = 1;
   for (int64_t i = 0; i < n;) {
     const int64_t some = n - i < 256 ? n - i : 256;
@@ -226,7 +226,7 @@ int64_t huz_os_random(uint8_t *p, int64_t n) { // fills the list with bytes that
   return 1;
 }
 
-void huz_os_flush(void) { huz_rt_flush(); }
+HUZ_ABI void huz_os_flush(void) { huz_rt_flush(); }
 
 static bool is_terminal(int64_t h) {
 #ifdef __linux__
@@ -237,7 +237,7 @@ static bool is_terminal(int64_t h) {
 #endif
 }
 
-int64_t huz_os_number(int64_t which) {
+HUZ_ABI int64_t huz_os_number(int64_t which) {
   huz_outside = 1;
   switch (which) {
   case N_CORES: {
@@ -421,7 +421,7 @@ static int64_t spawn(const Start *s) {
 }
 #endif
 
-int64_t huz_proc_start(const Str *words, int64_t count, int64_t how) {
+HUZ_ABI int64_t huz_proc_start(const Str *words, int64_t count, int64_t how) {
   static const char WHAT[] = "cannot start";
   huz_outside = 1;
   for (int i = 0; i < 3; i++) started_pipe[i] = -1;
@@ -518,7 +518,7 @@ static bool nap(int64_t *ns, int64_t deadline) {
   return true;
 }
 
-int64_t huz_proc_wait(int64_t pid, int64_t ms) { // its exit code, or -2 if it still runs
+HUZ_ABI int64_t huz_proc_wait(int64_t pid, int64_t ms) { // its exit code, or -2 if it still runs
   huz_outside = 1;
   huz_rt_flush();
   const int64_t deadline = until(ms);
@@ -535,13 +535,13 @@ int64_t huz_proc_wait(int64_t pid, int64_t ms) { // its exit code, or -2 if it s
   return !ended ? -2 : code < 0 ? failed("cannot wait for a program", "", 0, code) : code;
 }
 
-int64_t huz_proc_kill(int64_t pid, int64_t now) { // now: it cannot say no
+HUZ_ABI int64_t huz_proc_kill(int64_t pid, int64_t now) { // now: it cannot say no
   huz_outside = 1;
   const int64_t r = CALL(kill, (pid_t)pid, now ? SIGKILL : SIGTERM);
   return r < 0 ? failed("cannot end a program", "", 0, r) : 1;
 }
 
-int64_t huz_proc_pipe(int64_t which) { // this program's end of a pipe of the last proc_start, or -1
+HUZ_ABI int64_t huz_proc_pipe(int64_t which) { // this program's end of a pipe of the last proc_start, or -1
   const int64_t h = started_pipe[which];
   started_pipe[which] = -1;
   return h;
@@ -576,7 +576,7 @@ static bool take(int64_t h, Grow *to) { // all that is there. False: there will 
 
 // Gives its exit code, or -2 if the time was up: then it was ended. Its output and error output, if `how` puts them into
 // pipes, are in `taken` afterwards. Programs that it has started itself and that still hold the pipes are not waited for.
-int64_t huz_proc_run(const Str *words, int64_t count, const char *in, int64_t nin, int64_t ms, int64_t how) {
+HUZ_ABI int64_t huz_proc_run(const Str *words, int64_t count, const char *in, int64_t nin, int64_t ms, int64_t how) {
   huz_outside = 1;
   grow_drop(&taken[0]), grow_drop(&taken[1]);
   const int64_t pid = huz_proc_start(words, count, how);
@@ -624,5 +624,5 @@ int64_t huz_proc_run(const Str *words, int64_t count, const char *in, int64_t ni
   return late ? -2 : code < 0 ? failed("cannot wait for a program", "", 0, code) : code;
 }
 
-HuzPN huz_proc_taken(int64_t which) { return grow_end(&taken[which]); }
+HUZ_ABI HuzPN huz_proc_taken(int64_t which) { return grow_end(&taken[which]); }
 #endif

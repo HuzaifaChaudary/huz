@@ -6,14 +6,14 @@ static int64_t ns_of(FILETIME t) { // since 1970; Windows counts steps of 100 ns
   return steps < -92233720368547758 ? INT64_MIN : steps > 92233720368547758 ? INT64_MAX : steps * 100;
 }
 
-int64_t huz_os_now(void) {
+HUZ_ABI int64_t huz_os_now(void) {
   huz_outside = 1;
   FILETIME t;
   GetSystemTimePreciseAsFileTime(&t);
   return ns_of(t);
 }
 
-void huz_os_sleep(int64_t ms) {
+HUZ_ABI void huz_os_sleep(int64_t ms) {
   huz_outside = 1;
   huz_rt_flush();
   rest_until(until(ms < 0 ? 0 : ms));
@@ -27,7 +27,7 @@ static bool nap(int64_t *ns, int64_t deadline) { // false: the time is up, or Ct
 }
 
 // ---------------------------------------------------------------- the environment
-HuzPN huz_os_env(const char *p, int64_t n) { // null if it is not set
+HUZ_ABI HuzPN huz_os_env(const char *p, int64_t n) { // null if it is not set
   huz_outside = 1;
   if (!n || memchr(p, 0, (size_t)n) || memchr(p, '=', (size_t)n)) return (HuzPN){NULL, 0};
   int64_t size;
@@ -52,7 +52,7 @@ HuzPN huz_os_env(const char *p, int64_t n) { // null if it is not set
   return r;
 }
 
-HuzPN huz_os_env_at(int64_t i) { // NAME=value, null behind the last one
+HUZ_ABI HuzPN huz_os_env_at(int64_t i) { // NAME=value, null behind the last one
   huz_outside = 1;
   wchar_t *all = GetEnvironmentStringsW();
   HuzPN r = {NULL, 0};
@@ -67,7 +67,7 @@ HuzPN huz_os_env_at(int64_t i) { // NAME=value, null behind the last one
   return r;
 }
 
-int64_t huz_os_env_set(const char *p, int64_t n, const char *value, int64_t m, int64_t remove) {
+HUZ_ABI int64_t huz_os_env_set(const char *p, int64_t n, const char *value, int64_t m, int64_t remove) {
   static const char WHAT[] = "cannot set";
   huz_outside = 1;
   if (!n || memchr(p, 0, (size_t)n) || memchr(p, '=', (size_t)n))
@@ -84,7 +84,7 @@ int64_t huz_os_env_set(const char *p, int64_t n, const char *value, int64_t m, i
 }
 
 // ---------------------------------------------------------------- this program
-HuzPN huz_os_folder(void) {
+HUZ_ABI HuzPN huz_os_folder(void) {
   huz_outside = 1;
   wchar_t s[PATH_UNITS];
   const DWORD n = GetCurrentDirectoryW(PATH_UNITS, s);
@@ -92,14 +92,14 @@ HuzPN huz_os_folder(void) {
   return plain_path(s, n);
 }
 
-int64_t huz_os_enter(const char *p, int64_t n) {
+HUZ_ABI int64_t huz_os_enter(const char *p, int64_t n) {
   huz_outside = 1;
   Path path;
   if (!path_of(&path, p, n, "cannot go to")) return -1;
   return SetCurrentDirectoryW(path.s) ? 1 : failed("cannot go to", p, n, win_error());
 }
 
-HuzPN huz_os_program(void) { // the path of the file that runs
+HUZ_ABI HuzPN huz_os_program(void) { // the path of the file that runs
   huz_outside = 1;
   wchar_t s[PATH_UNITS];
   const DWORD n = GetModuleFileNameW(NULL, s, PATH_UNITS);
@@ -107,7 +107,7 @@ HuzPN huz_os_program(void) { // the path of the file that runs
   return plain_path(s, n);
 }
 
-HuzPN huz_os_computer(void) { // its name in the network
+HUZ_ABI HuzPN huz_os_computer(void) { // its name in the network
   huz_outside = 1;
   wchar_t s[256];
   DWORD n = 256;
@@ -117,7 +117,7 @@ HuzPN huz_os_computer(void) { // its name in the network
   return grow_end(&g);
 }
 
-int64_t huz_os_random(uint8_t *p, int64_t n) { // fills the list with bytes that nobody can foretell
+HUZ_ABI int64_t huz_os_random(uint8_t *p, int64_t n) { // fills the list with bytes that nobody can foretell
   typedef LONG(WINAPI * Fill)(void *, uint8_t *, ULONG, ULONG);
   static Fill fill;
   huz_outside = 1;
@@ -135,14 +135,14 @@ int64_t huz_os_random(uint8_t *p, int64_t n) { // fills the list with bytes that
   return 1;
 }
 
-void huz_os_flush(void) { huz_rt_flush(); }
+HUZ_ABI void huz_os_flush(void) { huz_rt_flush(); }
 
 static bool is_console(HANDLE h) {
   DWORD mode;
   return h && h != INVALID_HANDLE_VALUE && GetConsoleMode(h, &mode);
 }
 
-int64_t huz_os_number(int64_t which) {
+HUZ_ABI int64_t huz_os_number(int64_t which) {
   huz_outside = 1;
   switch (which) {
   case N_CORES: { // those that the program may use
@@ -392,7 +392,7 @@ static int64_t start(const Str *words, int64_t count, int64_t how, HANDLE *h, bo
   return new.pid;
 }
 
-int64_t huz_proc_start(const Str *words, int64_t count, int64_t how) {
+HUZ_ABI int64_t huz_proc_start(const Str *words, int64_t count, int64_t how) {
   huz_outside = 1;
   HANDLE h[3];
   const int64_t pid = start(words, count, how, h, false);
@@ -410,7 +410,7 @@ static int64_t ended_with(Started *s) { // its exit code; forgets it
   return code;
 }
 
-int64_t huz_proc_wait(int64_t pid, int64_t ms) { // its exit code, or -2 if it still runs
+HUZ_ABI int64_t huz_proc_wait(int64_t pid, int64_t ms) { // its exit code, or -2 if it still runs
   huz_outside = 1;
   huz_rt_flush();
   Started *s = started(pid);
@@ -419,7 +419,7 @@ int64_t huz_proc_wait(int64_t pid, int64_t ms) { // its exit code, or -2 if it s
   return r > 0 || WaitForSingleObject(s->process, 0) == WAIT_OBJECT_0 ? ended_with(s) : -2;
 }
 
-int64_t huz_proc_kill(int64_t pid, int64_t now) { // the codes are those of Unix for the same
+HUZ_ABI int64_t huz_proc_kill(int64_t pid, int64_t now) { // the codes are those of Unix for the same
   huz_outside = 1;
   Started *s = started(pid);
   if (!s) return failed("cannot end a program", "", 0, -ESRCH);
@@ -427,7 +427,7 @@ int64_t huz_proc_kill(int64_t pid, int64_t now) { // the codes are those of Unix
   return failed("cannot end a program", "", 0, win_error());
 }
 
-int64_t huz_proc_pipe(int64_t which) { // this program's end of a pipe of the last proc_start, or -1
+HUZ_ABI int64_t huz_proc_pipe(int64_t which) { // this program's end of a pipe of the last proc_start, or -1
   const int64_t h = started_pipe[which];
   started_pipe[which] = -1;
   return h;
@@ -478,7 +478,7 @@ static void stream_go(Stream *s, Grow *to, const char **in, int64_t *nin) {
 }
 
 // See rt_proc.h
-int64_t huz_proc_run(const Str *words, int64_t count, const char *in, int64_t nin, int64_t ms, int64_t how) {
+HUZ_ABI int64_t huz_proc_run(const Str *words, int64_t count, const char *in, int64_t nin, int64_t ms, int64_t how) {
   huz_outside = 1;
   grow_drop(&taken[0]), grow_drop(&taken[1]);
   HANDLE h[3];
@@ -512,4 +512,4 @@ int64_t huz_proc_run(const Str *words, int64_t count, const char *in, int64_t ni
   return late ? -2 : code;
 }
 
-HuzPN huz_proc_taken(int64_t which) { return grow_end(&taken[which]); }
+HUZ_ABI HuzPN huz_proc_taken(int64_t which) { return grow_end(&taken[which]); }

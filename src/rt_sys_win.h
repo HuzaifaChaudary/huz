@@ -178,7 +178,7 @@ static bool stop_news(void) { // has Ctrl-C come and no wait has ended for it ye
   return stop_event && WaitForSingleObject(stop_event, 0) == WAIT_OBJECT_0;
 }
 
-int64_t huz_os_stopped(void) {
+HUZ_ABI int64_t huz_os_stopped(void) {
   huz_outside = 1;
   if (!stop_event) {
     HANDLE e = CreateEventW(NULL, FALSE, FALSE, NULL);

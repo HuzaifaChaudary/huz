@@ -33,7 +33,7 @@ static int64_t open_error(const wchar_t *path) { // Windows says of a folder onl
   return r == -EACCES && is_folder(GetFileAttributesW(path)) ? -EISDIR : r;
 }
 
-int64_t huz_file_open(const char *p, int64_t n, int64_t how) {
+HUZ_ABI int64_t huz_file_open(const char *p, int64_t n, int64_t how) {
   static const char WHAT[] = "cannot open";
   huz_outside = 1;
   Path path;
@@ -42,7 +42,7 @@ int64_t huz_file_open(const char *p, int64_t n, int64_t how) {
   return h == INVALID_HANDLE_VALUE ? failed(WHAT, p, n, open_error(path.s)) : (int64_t)(intptr_t)h;
 }
 
-int64_t huz_file_close(int64_t h) {
+HUZ_ABI int64_t huz_file_close(int64_t h) {
   huz_outside = 1;
   return CloseHandle(sys_handle(h)) ? 1 : failed("cannot close a file", "", 0, win_error());
 }
@@ -58,7 +58,7 @@ static int64_t read_typed(HANDLE h, char *p, int64_t most) {
 }
 
 // Reads up to `most` bytes behind the n bytes of a list that has room for them. Gives how many, 0 at the end
-int64_t huz_file_read(int64_t fd, char *p, int64_t n, int64_t most, int64_t place) {
+HUZ_ABI int64_t huz_file_read(int64_t fd, char *p, int64_t n, int64_t most, int64_t place) {
   huz_outside = 1;
   const HANDLE h = sys_handle(fd);
   const DWORD some = most < 1 << 30 ? (DWORD)most : 1u << 30;
@@ -85,7 +85,7 @@ int64_t huz_file_read(int64_t fd, char *p, int64_t n, int64_t most, int64_t plac
   return r < 0 ? failed("cannot read", "", 0, r) : r;
 }
 
-int64_t huz_file_write(int64_t fd, const char *p, int64_t n, int64_t place) { // all of it
+HUZ_ABI int64_t huz_file_write(int64_t fd, const char *p, int64_t n, int64_t place) { // all of it
   huz_outside = 1;
   if (fd == 1 || fd == 2) huz_rt_flush();
   while (n > 0) {
@@ -99,13 +99,13 @@ int64_t huz_file_write(int64_t fd, const char *p, int64_t n, int64_t place) { //
   return 1;
 }
 
-int64_t huz_file_size(int64_t h) {
+HUZ_ABI int64_t huz_file_size(int64_t h) {
   huz_outside = 1;
   LARGE_INTEGER n;
   return GetFileSizeEx(sys_handle(h), &n) ? n.QuadPart : failed("cannot tell the size of a file", "", 0, win_error());
 }
 
-int64_t huz_file_cut(int64_t h, int64_t size) { // or makes it longer, with zeros
+HUZ_ABI int64_t huz_file_cut(int64_t h, int64_t size) { // or makes it longer, with zeros
   huz_outside = 1;
   FILE_END_OF_FILE_INFO end = {.EndOfFile = {.QuadPart = size}};
   return SetFileInformationByHandle(sys_handle(h), FileEndOfFileInfo, &end, sizeof end)
@@ -113,14 +113,14 @@ int64_t huz_file_cut(int64_t h, int64_t size) { // or makes it longer, with zero
              : failed("cannot change the size of a file", "", 0, win_error());
 }
 
-int64_t huz_file_sync(int64_t h, int64_t sure) { // returns when the disk has it
+HUZ_ABI int64_t huz_file_sync(int64_t h, int64_t sure) { // returns when the disk has it
   huz_outside = 1;
   (void)sure;
   return FlushFileBuffers(sys_handle(h)) ? 1 : failed("cannot store a file", "", 0, win_error());
 }
 
 // See rt_files.h. Windows lets nobody read or write what is locked, so the lock is on a byte that no file has
-int64_t huz_file_lock(int64_t h, int64_t shared, int64_t ms) {
+HUZ_ABI int64_t huz_file_lock(int64_t h, int64_t shared, int64_t ms) {
   huz_outside = 1;
   const int64_t deadline = until(ms);
   const DWORD how = LOCKFILE_FAIL_IMMEDIATELY | (shared ? 0 : LOCKFILE_EXCLUSIVE_LOCK);
@@ -137,7 +137,7 @@ int64_t huz_file_lock(int64_t h, int64_t shared, int64_t ms) {
 
 // ---------------------------------------------------------------- about a path
 // out: kind, size, when it was changed (ns since 1970), permissions. 0: there is nothing of this name
-int64_t huz_file_info(const char *p, int64_t n, int64_t *out, int64_t nout, int64_t follow) {
+HUZ_ABI int64_t huz_file_info(const char *p, int64_t n, int64_t *out, int64_t nout, int64_t follow) {
   static const char WHAT[] = "cannot look at";
   huz_outside = 1;
   Path path;
@@ -204,7 +204,7 @@ static int64_t names_in(Path *path, int64_t n, Grow *to) {
   return code == ERROR_NO_MORE_FILES ? 0 : win_code(code);
 }
 
-HuzPN huz_file_list(const char *p, int64_t n) {
+HUZ_ABI HuzPN huz_file_list(const char *p, int64_t n) {
   static const char WHAT[] = "cannot list the folder";
   huz_outside = 1;
   Path path;
@@ -215,7 +215,7 @@ HuzPN huz_file_list(const char *p, int64_t n) {
   return grow_end(&g);
 }
 
-HuzPN huz_file_target(const char *p, int64_t n) { // where a link leads
+HUZ_ABI HuzPN huz_file_target(const char *p, int64_t n) { // where a link leads
   static const char WHAT[] = "cannot read the link";
   huz_outside = 1;
   Path path;
@@ -242,7 +242,7 @@ HuzPN huz_file_target(const char *p, int64_t n) { // where a link leads
   return plain_path(s, units);
 }
 
-HuzPN huz_file_real(const char *p, int64_t n) { // the whole path, without links, "." and ".."
+HUZ_ABI HuzPN huz_file_real(const char *p, int64_t n) { // the whole path, without links, "." and ".."
   static const char WHAT[] = "cannot find";
   huz_outside = 1;
   Path path;
@@ -255,7 +255,7 @@ HuzPN huz_file_real(const char *p, int64_t n) { // the whole path, without links
   return r < 0 ? (failed(WHAT, p, n, r), (HuzPN){NULL, 0}) : plain_path(to, k);
 }
 
-int64_t huz_file_space(const char *p, int64_t n) { // bytes that are free on its disk
+HUZ_ABI int64_t huz_file_space(const char *p, int64_t n) { // bytes that are free on its disk
   static const char WHAT[] = "cannot look at the disk of";
   huz_outside = 1;
   Path path;
@@ -272,7 +272,8 @@ int64_t huz_file_space(const char *p, int64_t n) { // bytes that are free on its
   return GetDiskFreeSpaceExW(path.s, &some, NULL, NULL) ? (int64_t)some.QuadPart : failed(WHAT, p, n, win_error());
 }
 
-int64_t huz_file_mode(const char *p, int64_t n, int64_t mode) { // Windows only knows whether a file may be written
+HUZ_ABI int64_t huz_file_mode(const char *p, int64_t n,
+                              int64_t mode) { // Windows only knows whether a file may be written
   static const char WHAT[] = "cannot change the permissions of";
   huz_outside = 1;
   Path path;
@@ -294,7 +295,7 @@ static bool touch(const wchar_t *path, int64_t steps) { // steps of 100 ns since
   return ok;
 }
 
-int64_t huz_file_touch(const char *p, int64_t n, int64_t ns) { // when it was changed
+HUZ_ABI int64_t huz_file_touch(const char *p, int64_t n, int64_t ns) { // when it was changed
   static const char WHAT[] = "cannot change the time of";
   huz_outside = 1;
   Path path;
@@ -309,7 +310,7 @@ static int64_t make_folder(const wchar_t *path) { // 1, or 0 if it was there alr
   return is_folder(GetFileAttributesW(path)) ? 0 : r;
 }
 
-int64_t huz_file_folder(const char *p, int64_t n) { // with those above it. 1, or 0 if it was there already
+HUZ_ABI int64_t huz_file_folder(const char *p, int64_t n) { // with those above it. 1, or 0 if it was there already
   static const char WHAT[] = "cannot make the folder";
   huz_outside = 1;
   Path path;
@@ -370,7 +371,7 @@ static int64_t remove_tree(Path *path, int64_t n) {
   return r < 0 ? r : remove_one(path->s);
 }
 
-int64_t huz_file_remove(const char *p, int64_t n, int64_t all) { // see rt_files.h
+HUZ_ABI int64_t huz_file_remove(const char *p, int64_t n, int64_t all) { // see rt_files.h
   static const char WHAT[] = "cannot delete";
   huz_outside = 1;
   Path path;
@@ -408,7 +409,8 @@ static bool posix_rename(const wchar_t *from,
   return ok;
 }
 
-int64_t huz_file_rename(const char *p, int64_t n, const char *to, int64_t m) { // -2: the new place is on another disk
+HUZ_ABI int64_t huz_file_rename(const char *p, int64_t n, const char *to,
+                                int64_t m) { // -2: the new place is on another disk
   static const char WHAT[] = "cannot rename";
   huz_outside = 1;
   Path a, b;
@@ -440,8 +442,8 @@ static bool same_file(const wchar_t *a, const wchar_t *b) {
          x.nFileIndexHigh == y.nFileIndexHigh;
 }
 
-int64_t huz_file_copy(const char *p, int64_t n, const char *to,
-                      int64_t m) { // what is in it, and whether it may be written
+HUZ_ABI int64_t huz_file_copy(const char *p, int64_t n, const char *to,
+                              int64_t m) { // what is in it, and whether it may be written
   static const char WHAT[] = "cannot copy", WHERE[] = "cannot copy to";
   huz_outside = 1;
   Path a, b;
@@ -461,7 +463,8 @@ int64_t huz_file_copy(const char *p, int64_t n, const char *to,
   return 1;
 }
 
-int64_t huz_file_link(const char *p, int64_t n, const char *at, int64_t m, int64_t hard) { // at becomes a link to p
+HUZ_ABI int64_t huz_file_link(const char *p, int64_t n, const char *at, int64_t m,
+                              int64_t hard) { // at becomes a link to p
   static const char WHAT[] = "cannot make the link";
   huz_outside = 1;
   Path a, b;

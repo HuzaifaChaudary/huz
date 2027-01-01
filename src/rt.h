@@ -77,7 +77,8 @@
 
 // These are only in programs that call one of them: there are two start programs for instant builds and two runtimes for
 // build -O, without them and with them (HUZ_MORE in native.mk and llvm.mk, g_more in backend.h). Each list has a file of
-// its own, which says what the functions do and is included at the end of rt.c. At most 6 letters for the arguments.
+// its own, which says what the functions do and is included at the end of rt.c. At most 6 letters for the arguments, and
+// HUZ_ABI in front of each definition.
 #define HUZ_RT_SYS(X)                                     /* rt_sys.h: what the next ones have in common   */ \
   X(sys_problem, "pi", "") /* why the last thing that failed did so -> text, empty if nothing did */
 #define HUZ_RT_PROC(X)                                    /* rt_proc.h: this program and other programs    */ \

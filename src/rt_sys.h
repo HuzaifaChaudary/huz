@@ -11,7 +11,8 @@
 // Errors are the numbers of errno.h on all systems, less than 0. rt_sys_win.h translates those of Windows.
 //
 // Every function for programs gives 0 or more if it worked and less than 0 if not, or a null pointer. They change
-// nothing of the memory lists of compiled code but through huz_alloc and huz_free.
+// nothing of the memory lists of compiled code but through huz_alloc and huz_free. Each starts with HUZ_ABI: without it
+// everything works but on Windows, where programs would pass the arguments in the wrong registers.
 
 #include <errno.h>
 
@@ -140,7 +141,7 @@ static HuzPN grow_end(Grow *g) {
 }
 
 // "cannot open notes.txt: there is no such file or folder", or "" if nothing has failed so far
-HuzPN huz_sys_problem(void) {
+HUZ_ABI HuzPN huz_sys_problem(void) {
   Grow g = {0};
   if (!trouble.what) return text_copy("", 0);
   grow_text(&g, trouble.what);
@@ -304,7 +305,7 @@ static void call_on(int sig, void (*handler)(int)) {
 #endif
 }
 
-int64_t huz_os_stopped(void) {
+HUZ_ABI int64_t huz_os_stopped(void) {
   huz_outside = 1;
   if (stop_pipe[0] < 0) {
     if (!make_pipe(stop_pipe)) return 0;
