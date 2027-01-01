@@ -18,6 +18,7 @@ source ──► lexer, parser ──► checks and lowering ──► IR ──
 | `lex.c`, `parse.c`, `decl.c` | text to tokens, tokens to a syntax tree, files to a table of declarations |
 | `types.c`, `front.h` | the table of types and how each one is stored |
 | `lower.c`, `expr.c`, `glue.c` | the checks of types and ownership, and the translation to IR: statements, expressions, code for each type |
+| `extern.c` | functions that huz does not compile: their declaration, which types can cross, the call |
 | `prelude.huz` | the built-in functions that are written in huz |
 | `library.c`, `pack.c` | the files of `lib/` inside the compiler, which `use` finds, and the program that puts them there |
 | `math_*.huz`, `math.c` | `sin`, `cos`, `tan`, `atan2`, `exp`, `log` and `pow` in huz, and how programs and constants get them |
@@ -212,6 +213,40 @@ The front end, the optimisations on the IR and most of the runtime do not know w
 **Another system** needs its own version of `rt_os.h` and `os_unix.h`, and an `exe_*.h` if it has its own file format.
 **Another processor** needs the counterpart of `a64.c`, `native_a64.h` and `simd.h`. `tests/backend` then checks every
 instruction of the IR.
+
+## A library file that needs the runtime
+
+What huz cannot do by itself, such as talking to the system, is a C function of the runtime. A file of huz's own library
+calls it by name:
+
+```huz
+extern "huz"
+  fun read_file(path: str) str?
+  fun find(text, part: str) int = "str_find"    # under a name of our own
+extern "huz" fun clock_ns() int                 # one alone
+```
+
+Three steps make a new one:
+
+1. Write `HUZ_ABI ... huz_NAME(...)` in a file `rt_*.h` that `rt.c` includes at its end, under `HUZ_MORE`.
+2. Add `X(NAME, results, arguments)` to a list of `HUZ_RT_MORE` in `rt.h`, so that only programs that call it contain
+   it. A letter stands for each word of 64 bits, and six are the most for the arguments.
+3. Declare it with `extern "huz"` in the library file. The compiler compares the types with the letters.
+
+| letters | argument | result |
+|---|---|---|
+| `i` | a whole number or a `bool` | the same. Only the bits that the type has count |
+| `d` | `f64`, `f32` | the same |
+| `p` | `x!: T`, a number that the function may change: its address | |
+| `pi` | `str` or `[T]`: the address and the length, borrowed for the time of the call. `xs!: [T]`: it may change the elements, not the length | `str` or `[T]`, or with `?` after it, where a null pointer is `none`. The program owns the block from now on, so it must come from `huz_alloc` with exactly the bytes that are in use; if it is empty, `huz_alloc(0)` will do |
+| `ii` | | an optional number: its value (the bits of an `f64`) and 1, or anything and 0. Or a pair of whole numbers |
+
+Both back ends assume that such a function may change any memory. If it does not, `RT_ATTR` in `llvm.c` and the list in
+`native_tidy.h` can say so. One that reads something from outside of the program sets `huz_outside = 1`, so that `huz test`
+runs a test again although nothing has changed.
+
+Files of the library are those that are part of the compiler, and those in a folder named `lib`, so that `huz test
+lib/NAME.huz` works. `tests/lang/lib/` has an example.
 
 ## Math
 
