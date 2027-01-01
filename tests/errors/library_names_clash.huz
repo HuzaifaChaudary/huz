@@ -1,0 +1,3 @@
+use roman, fraction
+say format(3)
+# error: 2: format is declared in two files; write fraction.format or roman.format

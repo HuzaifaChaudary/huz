@@ -583,9 +583,9 @@ static u32 fn_of(Decl *d) { // library functions are compiled when first used
   pthread_mutex_lock(&mu);
   if (!(f = d->fn)) {
     FnInst fi = {.kind = FK_USER, .d = d, .ret = d->ret};
-    size_t z = d->name->len + 9;
+    size_t z = d->m->name->len + d->name->len + 2;
     char *nm = malloc(z);
-    snprintf(nm, z, "prelude.%.*s", SV(d->name));
+    snprintf(nm, z, "%.*s.%.*s", SV(d->m->name), SV(d->name));
     fi.name = nm;
     f = fn_add(&fi);
     __atomic_store_n(&d->fn, f, __ATOMIC_RELEASE);
@@ -3574,7 +3574,7 @@ static Val method_call(Lower *L, Node *n, Type *want) {
   }
   bool done = method(L, n, rt, want, &out);
   if (!done) {
-    Decl *d = find_decl(f->sym, L->m);
+    Decl *d = find_method(f->sym, L->m, rt);
     if (d && d->kind == D_FUN) {
       while (rt->kind == TY_BOX) rt = rt->elem;
       if (f->sym == S.sort && d->m == g_prelude && rt->kind == TY_LIST && rt->elem->pod)

@@ -273,6 +273,7 @@ def rebuilds(o, backend, tmp):
             f.truncate(os.path.getsize(exe) - 1)
 
     one, opt = "use used\nsay value()\nsay [1, 2][value()]\n", "-O" if backend == "llvm" else ""
+    library = "use used, roman\nsay roman.format(value())\nsay [1, 2][value()]\n"
     save(main, one)
     save(used, "fun value() int = 7\n")
     # what happened; how; options; is a new executable needed; what it prints, if that is looked at (the first start is slow)
@@ -289,6 +290,12 @@ def rebuilds(o, backend, tmp):
         ("the output is another file", lambda: save(exe, "hello"), opt, True, None),
         ("the file has another path", None, opt + " ../main.huz", True, "8"),
         ("the path is as before", None, opt, True, None),
+    ]
+    steps += [
+        ("a file of the library", lambda: save(main, library), opt, True, "VIII"),
+        ("the library stayed", None, opt, False, None),
+        ("a file has the name of one in the library", lambda: save(os.path.join(folder, "roman.huz"), 'fun format(n: int) str = "mine"\n'), opt, True, "mine"),
+        ("the file is gone", lambda: os.unlink(os.path.join(folder, "roman.huz")), opt, True, "VIII"),
     ]
     if o.ending:  # Windows has no such permission
         steps = [s for s in steps if s[0] != "the output cannot be executed"]

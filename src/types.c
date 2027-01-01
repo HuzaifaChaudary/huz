@@ -389,24 +389,35 @@ static bool uses(Module *m, Module *u) {
   return false;
 }
 
-// What s stands for in the file m: a declaration of its own, of a file it uses, or of the library.
-// NULL also if two used files declare it.
+// What s stands for in the file m: a declaration of its own, a built-in function, or a declaration of a file it uses, in
+// this order: `text.split(",")` stays what it is when somebody writes `use re`. NULL also if two used files declare it.
 Decl *find_decl(Sym *s, Module *m) {
-  Decl *used = NULL, *lib = NULL;
+  Decl *used = NULL, *prelude = NULL;
   bool two = false;
   for (Decl *d = atomic_load_explicit(&s->decl, memory_order_acquire); d; d = d->same) {
     if (d->m == m) return d;
     if (d->m == g_prelude)
-      lib = d;
+      prelude = d;
     else if (uses(m, d->m)) {
       two |= used && used->m != d->m;
       used = d;
     }
   }
-  return two ? NULL : used ? used : lib;
+  return prelude || s->bi ? prelude : two ? NULL : used;
+}
+
+// The function that x.s(...) calls in the file m, for an x of type t. After the declarations of m come those of the file
+// that declares t: the sum of a matrix is the one in matrix.huz.
+Decl *find_method(Sym *s, Module *m, Type *t) {
+  Decl *d = find_decl(s, m);
+  while (t->kind == TY_BOX) t = t->elem;
+  if (!t->decl || (d && d->m == m)) return d;
+  Decl *with = find_decl(s, t->decl->m);
+  return with && with->m == t->decl->m ? with : d;
 }
 
 void clash(Diags *dg, Module *m, Node *n, Sym *s) {
+  if (s->bi) return; // the built-in function is meant
   Decl *first = NULL;
   for (Decl *d = atomic_load_explicit(&s->decl, memory_order_acquire); d; d = d->same) {
     if (!uses(m, d->m)) continue;

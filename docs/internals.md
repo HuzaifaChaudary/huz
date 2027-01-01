@@ -18,7 +18,8 @@ source ──► lexer, parser ──► checks and lowering ──► IR ──
 | `lex.c`, `parse.c`, `decl.c` | text to tokens, tokens to a syntax tree, files to a table of declarations |
 | `types.c`, `front.h` | the table of types and how each one is stored |
 | `lower.c`, `expr.c`, `glue.c` | the checks of types and ownership, and the translation to IR: statements, expressions, code for each type |
-| `prelude.huz` | the part of the library that is written in huz |
+| `prelude.huz` | the built-in functions that are written in huz |
+| `library.c`, `pack.c` | the files of `lib/` inside the compiler, which `use` finds, and the program that puts them there |
 | `math_*.huz`, `math.c` | `sin`, `cos`, `tan`, `atan2`, `exp`, `log` and `pow` in huz, and how programs and constants get them |
 | `ir.h` | the intermediate code, IR: the contract between the front end and both back ends. **Read this first** |
 | `ranges.c`, `choose.h`, `ahead.c` | optimisations on the IR, for both back ends |
@@ -47,6 +48,9 @@ On macOS that also avoids the check of an executable that starts for the first t
 
 **The runtime is part of the compiler.** It was compiled when huz itself was built. An executable is a copy
 of it with the program put in.
+
+**So is the library.** The files of `lib/` are in there as text, compressed and without their tests (`pack.c`). Only those
+that a program names with `use` are unpacked, and of these only the functions that it calls are compiled.
 
 **One declaration, one job.** A line that starts at the left edge starts a declaration, so finding all of
 them means finding line starts. Each function is parsed, checked, lowered and turned into machine code in

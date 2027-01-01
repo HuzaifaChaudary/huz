@@ -18,8 +18,9 @@ make test       # everything, about a minute: run this before a pull request
 
 | folder | |
 |---|---|
+| `lib/` | the library, in huz: what `use` finds when there is no such file. `huz test lib/NAME.huz` tests one |
 | `src/` | the compiler and its runtime, in C. [docs/internals.md](docs/internals.md) says what each file does |
-| `src/prelude.huz`, `src/math_*.huz` | the part of the library that is written in huz itself |
+| `src/prelude.huz`, `src/math_*.huz` | the built-in functions that are written in huz itself |
 | `tests/` | the tests, see below |
 | `examples/` | small programs, each with its own tests |
 | `benchmarks/` | programs in huz, C and Python that print the same, and a script that times them |
