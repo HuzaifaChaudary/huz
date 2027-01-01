@@ -8,7 +8,8 @@
                           With NAME.cases the program runs once for each line `ARGUMENT: MESSAGE` and
                           must stop with exit code 101 and that message, after printing NAME.out.
                           NAME.checks holds the number of index tests that build -O leaves in it.
-                          NAME.asks holds the number of places where build -O asks for memory early.
+                          NAME.asks holds the number of places where build -O asks for memory early. Such a
+                          place may lie outside its list, so LLVM must not be told that it lies inside.
                           NAME.cuts holds the number of functions that build -O cuts into their first tests
                           and the rest, and the number of values that all the rests get, with HUZ_NO=unroll,
                           so that both are the same on every processor. That build is run as well.
@@ -109,6 +110,19 @@ def program(o, name, backend, tmp):
             left = len(re.findall(rf"^ +{word}\b", out, re.M))
             if code != 0 or left != int(want):
                 return f"build -O {what.format(left)} instead of {int(want)}" if code == 0 else f"--emit-ir: exit code {code}"
+            if ending == ".asks":  # a place asked for may lie outside its list, so LLVM must not hear that it is inside
+                ll = exe + ".asks.ll"
+                code, out, err = run([o.compiler, "build", "-O", "--emit-ll", ll, name + ".huz", "-o", exe + ".asks"], folder, timeout=60)
+                parts = "".join(read(os.path.join(tmp, f)) for f in sorted(os.listdir(tmp)) if f == os.path.basename(ll) or f.startswith(os.path.basename(ll) + "."))
+                asked = inside = 0
+                for body in parts.split("\ndefine ")[1:]:
+                    made = dict(re.findall(r"^  (%\d+) = (getelementptr [^\n]*)", body, re.M))
+                    for at in re.findall(r"call void @llvm\.prefetch\.p0\(ptr (%\d+),", body):
+                        under = re.search(r"ptr (%\d+),", made.get(at, ""))
+                        asked += 1
+                        inside += "inbounds" in made.get(at, "") or (under is not None and "inbounds" in made.get(under.group(1), ""))
+                if code != 0 or not asked or inside:
+                    return f"of {asked} places that build -O asks for early, LLVM is told that {inside} lie inside their list" if code == 0 else f"--emit-ll: exit code {code}"
         want = read(base + ".cuts")
         if want is not None:  # the rests are functions of their own in what LLVM gets
             ll, cut = exe + ".ll", os.path.join(tmp, backend + "-" + name + "-cut" + o.ending)

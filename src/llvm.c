@@ -426,7 +426,8 @@ enum { MAX_NESTS = 16, MAX_VLOOPS = 64, MAX_SCANS = 64 };
 enum {           // what is known about a vreg
   IS_SUM = 1,    // it may hold a float sum with one rounding or something made of it, see find_sums()
   IS_LOADED = 2, // or it was loaded, perhaps from where one was stored
-  IS_LENGTH = 4  // see IrFunc.lens
+  IS_LENGTH = 4, // see IrFunc.lens
+  IS_HINT = 8    // it is the address of an IR_PREFETCH, which may lie outside its list
 };
 
 typedef struct {
@@ -1514,12 +1515,14 @@ static Val address(Em *e, Val base, int64_t off) {
 }
 
 // a + b * scale. The index b is an integer of any type in its canonical form.
+// An address that is only asked for early may lie anywhere, so LLVM is not told that it stays inside the list.
 static Val element(Em *e, const Ins *n, int64_t scale) {
   Val base = use_as(e, n->a, T_PTR), ix = n->fl & F_IMM ? imm(n, T_I64) : use64(e, n->b);
-  if (ix.k == V_INT) return address(e, base, (int64_t)(ix.v * (uint64_t)scale));
+  const bool hint = n->op == IR_LEA && e->is[n->dst] & IS_HINT;
+  if (ix.k == V_INT && !hint) return address(e, base, (int64_t)(ix.v * (uint64_t)scale));
   if (scale <= 0) ix = bin(e, "mul", ix, v_int(scale, T_I64)), scale = 1;
   uint32_t r = ssa(e);
-  P("getelementptr inbounds [", (uint64_t)scale, " x i8], ptr ", base, ", i64 ", ix, "\n");
+  P("getelementptr ", hint ? "" : "inbounds ", "[", (uint64_t)scale, " x i8], ptr ", base, ", i64 ", ix, "\n");
   return v_ssa(r, T_PTR);
 }
 
@@ -2248,6 +2251,8 @@ static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, u
   if (enabled(e->mod, OPT_scans)) find_scans(e);
   memset(e->is, 0, f->nvreg);
   for (uint32_t k = 0; k < f->nlens; k++) e->is[f->lens[k]] = IS_LENGTH;
+  for (uint32_t i = 0; i < f->ncode; i++)
+    if (f->code[i].op == IR_PREFETCH) e->is[f->code[i].a] |= IS_HINT;
   if (e->mod->fuses) find_sums(e);
   alias_metadata(e, classes);
 

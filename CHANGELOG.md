@@ -63,6 +63,9 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
   function that changes both and gives nothing back, or in a function that LLVM copies into a loop which passes them
   the other way round each time. A loop could then read an element before it was written. No program is known that
   went wrong with the settings huz ships; a setting of the tests showed it
+- Fixed, `build -O`: a loop with a step of its own, as in `for j in a..b by s`, asks early for the place of a later
+  round. Near the end that place lies behind the list, and LLVM was told that it lies inside. No program is known
+  that went wrong; asking cannot fail, but the claim was not true
 
 ## 0.2.0
 

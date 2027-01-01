@@ -1,0 +1,40 @@
+# Loops that go through a list with a step of their own: for j in a..b by s. Where each round lands on another cache
+# line of a list that is larger than the cache, build -O asks for the place of a later round (look_far in ahead.c).
+# Near the end that place lies behind the list. Asking cannot fail, but LLVM must not be told that the place is
+# inside the list: far_steps.asks counts the places asked for, and the test reads what LLVM gets for each of them.
+const N = 9000000
+
+fun marked(step: int) int
+  flags: [u8] = [0: N + 1]
+  for j in step * step..=N by step
+    flags[j] = 1
+  n := 0
+  for k in 0..=N
+    if flags[k] == 1: n += 1
+  ret n
+
+fun summed(xs: [int], step: int) int
+  s := 0
+  for j in 0..xs.len by step
+    s += xs[j]
+  ret s
+
+fun back(xs!: [int], step: int) int
+  n := 0
+  for j in rev 0..xs.len by step
+    xs[j] = xs[j] + j
+    n += 1
+  ret n
+
+fun both(xs!: [int], ys: [int], step: int)
+  for j in 3..xs.len by step
+    xs[j] = ys[j] - xs[j]
+
+say "marked {marked(2)} {marked(3)} {marked(211)} {marked(3001)} {marked(N)}"
+xs := [i % 1000 for i in 0..1100000]
+say "summed {summed(xs, 1)} {summed(xs, 17)} {summed(xs, 4099)} {summed(xs, 2000000)}"
+say "back {back(xs!, 16)} {back(xs!, 33)} {back(xs!, 1099999)} {xs[0]} {xs[16]} {xs[33]} {xs[1099999]}"
+ys := [i for i in 0..1100000]
+both(xs!, ys, 19)
+both(xs!, ys, 1)
+say "both {xs[3]} {xs[4]} {xs[22]} {xs[1099999]} {summed(xs, 1)}"
