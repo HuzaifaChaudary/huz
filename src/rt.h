@@ -78,10 +78,24 @@
 // These are only in programs that call one of them: there are two start programs for instant builds and two runtimes for
 // build -O, without them and with them (HUZ_MORE in native.mk and llvm.mk, g_more in backend.h). Each list has a file of
 // its own, which says what the functions do and is included at the end of rt.c. At most 6 letters for the arguments.
-#define HUZ_RT_PROC(X) /* rt_proc.h: this program, its surroundings, other programs */ \
-  X(os_now, "i", "")   /* nanoseconds since the start of 1970 */
+#define HUZ_RT_SYS(X)                                     /* rt_sys.h: what the next ones have in common   */ \
+  X(sys_problem, "pi", "") /* why the last thing that failed did so -> text, empty if nothing did */
+#define HUZ_RT_PROC(X)                                    /* rt_proc.h: this program and other programs    */ \
+  X(os_now, "i", "")                                      /* nanoseconds since the start of 1970           */ \
+  X(os_sleep, "", "i")                                    /* milliseconds                                  */ \
+  X(os_env, "pi", "pi") X(os_env_at, "pi", "i") X(os_env_set, "i", "pipii")                                 \
+  X(os_folder, "pi", "") X(os_enter, "i", "pi") X(os_program, "pi", "") X(os_computer, "pi", "")              \
+  X(os_random, "i", "pi") X(os_number, "i", "i") X(os_stopped, "i", "") X(os_flush, "", "")                   \
+  X(proc_start, "i", "pii") X(proc_pipe, "i", "i") X(proc_wait, "i", "ii") X(proc_kill, "i", "ii")            \
+  X(proc_run, "i", "pipiii") X(proc_taken, "pi", "i")
+#define HUZ_RT_FILES(X)                                   /* rt_files.h: files and folders                 */ \
+  X(file_open, "i", "pii") X(file_close, "i", "i") X(file_read, "i", "ipiii") X(file_write, "i", "ipii")      \
+  X(file_size, "i", "i") X(file_cut, "i", "ii") X(file_sync, "i", "ii") X(file_lock, "i", "iii")              \
+  X(file_info, "i", "pipii") X(file_list, "pi", "pi") X(file_target, "pi", "pi") X(file_real, "pi", "pi")     \
+  X(file_space, "i", "pi") X(file_mode, "i", "pii") X(file_touch, "i", "pii") X(file_folder, "i", "pi")       \
+  X(file_remove, "i", "pii") X(file_rename, "i", "pipi") X(file_copy, "i", "pipi") X(file_link, "i", "pipii")
 
-#define HUZ_RT_MORE(X) HUZ_RT_PROC(X)
+#define HUZ_RT_MORE(X) HUZ_RT_SYS(X) HUZ_RT_PROC(X) HUZ_RT_FILES(X)
 
 #define HUZ_RT(X) HUZ_RT_BASE(X) HUZ_RT_MORE(X)
 

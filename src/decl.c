@@ -110,6 +110,7 @@ void names_init(void) {
   N(swap);
   N(reserve);
   N(truncate);
+  N(grown_);
   N(fill);
   N(last);
   N(first);
@@ -832,7 +833,7 @@ void program_declare(Lower *L, Diags *dg) {
   data_init();
   // A function name is free of side effects on its receiver unless some function says otherwise.
   Sym *changing[] = {S.push, S.pop,  S.clear,   S.insert,   S.remove, S.reverse,
-                     S.sort, S.swap, S.reserve, S.truncate, S.fill,   S.append};
+                     S.sort, S.swap, S.reserve, S.truncate, S.fill,   S.append, S.pack, S.grown_};
   for (u32 i = 0; i < g_ndecls; i++)
     if (g_decls[i]->kind == D_FUN && g_decls[i]->name) g_decls[i]->name->pure = 1;
   for (u32 i = 0; i < g_ndecls; i++) {

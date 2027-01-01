@@ -1113,7 +1113,9 @@ void huz_sort_str(void *list, int64_t n) {
 }
 
 #ifdef HUZ_MORE
+#include "rt_sys.h"
 #include "rt_proc.h"
+#include "rt_files.h"
 #endif
 
 // ---------------------------------------------------------------- start

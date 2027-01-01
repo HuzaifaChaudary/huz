@@ -3208,6 +3208,16 @@ static bool method(Lower *L, Node *n, Type *rt, Type *want, Val *out) {
       *out = maybe_block(L, ty_list(g_prim[P_U8]), q);
     return true;
   }
+  if (s == S.grown_ && extern_huz(L->m) && (rt->kind == TY_STR || rt->kind == TY_LIST)) {
+    ARGS(1); // the runtime has written so many more elements into the room that `reserve` has made
+    Val x = snapshot(L, ex_to(L, a, g_prim[P_INT])), l = place(L, rn, true);
+    while (l.ty->kind == TY_BOX) l = unbox(L, &l);
+    u32 *r = to_regs(L, &l), more = to_reg(L, &x), over = vr(L, T_BOOL);
+    emit(L, IR_CMP, T_U64, over, more, op2(L, IR_SUBW, T_I64, r[2], r[1], 0), 0)->x = CC_GT;
+    emit(L, IR_TRAPIF, 0, 0, over, 0, TRAP_BOUNDS);
+    set_len(L, &l, op2(L, IR_ADD, T_I64, r[1], more, F_SAFE));
+    return true;
+  }
   if (s == S.unpack && rt->kind == TY_LIST && rt->elem == g_prim[P_U8]) {
     ARGS(1);
     if (a->k != N_MUT) err(L, a, "unpack moves this position behind the number; write a ! after it");

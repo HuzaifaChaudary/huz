@@ -38,7 +38,7 @@ static const char *over_line(const char *p, const char *end, int *depth) {
 }
 
 // A file that belongs to huz: it is part of the compiler, or lies in a folder named lib as it does in huz's repository
-static bool of_huz(const Module *m) {
+bool extern_huz(const Module *m) {
   const size_t dir = (size_t)(os_file_name(m->path) - m->path);
   return m->lib || (dir > 3 && !memcmp(m->path + dir - 4, "lib", 3) && (dir == 4 || strchr("/\\", m->path[dir - 5])));
 }
@@ -62,7 +62,7 @@ void extern_split(Diags *dg, Decl *d) {
   if (*p != '"' || !from.lib_len) fail_at(dg, m, d->line, col, "expected the name of a library in quotes");
   const bool huz = from.lib_len == 3 && !memcmp(from.lib, "huz", 3);
   if (!huz) fail_at(dg, m, d->line, col, "extern works only with \"huz\" so far");
-  if (!of_huz(m)) fail_at(dg, m, d->line, col, "extern \"huz\" is only for the files of huz's own library");
+  if (!extern_huz(m)) fail_at(dg, m, d->line, col, "extern \"huz\" is only for the files of huz's own library");
   p++;
   p += strspn(p, " ");
   if (word(p, "fun")) {
@@ -129,7 +129,7 @@ static bool has_buffer(const Type *t) { return t->kind == TY_STR || t->kind == T
 
 // The letters of HUZ_RT for an argument of this type, or NULL
 static const char *arg_letters(const Type *t, int mode) {
-  if (mode == M_MUT) return is_number(t) ? "p" : t->kind == TY_LIST ? "pi" : NULL;
+  if (mode == M_MUT) return is_number(t) ? "p" : has_buffer(t) ? "pi" : NULL;
   if (mode != M_READ) return NULL;
   return t->kind == TY_FLOAT ? "d" : is_number(t) ? "i" : has_buffer(t) ? "pi" : NULL;
 }
@@ -199,10 +199,10 @@ static void cell_free(Lower *L, u32 p) {
     rt0(L, RT_free, 2, p, iconst(L, T_I64, CELL));
 }
 
-static u32 truth(Lower *L, u32 r, int ty) { // a bool from a number that is 0 if it is false
+static u32 truth(Lower *L, u32 r, int ty) { // a bool from a number that is above 0 if it is true: -1 is an error
   u32 d = vr(L, T_BOOL);
   Ins *i = emit(L, IR_CMP, ty, d, r, 0, 0);
-  i->x = CC_NE;
+  i->x = CC_GT;
   i->fl = F_IMM;
   return d;
 }

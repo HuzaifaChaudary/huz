@@ -1,0 +1,162 @@
+# Reading line by line, or piece by piece, without having all of it in memory: large files, the input of the program, what
+# another program writes.
+#
+#     use input
+#     src := input.open("access.log") else panic(input.problem())
+#     n := 0
+#     while line := src.next()
+#       if " 404 " in line: n += 1
+#     say n
+#
+# The fastest way takes some thousand lines at once; it is as fast as input().lines() and needs 256 KB:
+#
+#     src := input.stdin()
+#     while part := src.piece()
+#       for line in part.lines(): total += line.len
+#
+# A line ends with \n or \r\n, which is not part of it. The last one may lack its end. Reading waits until something is
+# there. Once os.stopped() is in use, the input is at its end after Ctrl-C.
+
+use files
+
+extern "huz"
+  # Why the last thing that failed did so, as "cannot open big.log: ...", or "" if nothing did.
+  fun problem() str = "sys_problem"
+  fun _open(path: str, how: int) int = "file_open"
+  fun _close(h: int) bool = "file_close"
+  fun _read(h: int, into!: str, most, place: int) int = "file_read"
+
+const _SOME = 262144 # bytes that are asked for at once: they fit into the cache of every processor
+
+# Where lines come from. `failed` is true if reading stopped before the end, because of a broken disk, for example.
+rec Reader
+  failed: bool = false
+  _h: int = -1
+  _text: str = ""    # what has been read
+  _at: int = 0       # from here on nobody has asked for it yet
+  _end: bool = false # nothing more comes
+
+# Opens a file. None if it cannot be read: then problem() says why. Nothing needs to be closed if everything is read.
+fun open(path: str) Reader?
+  h := _open(path, 0)
+  ret if h < 0 then none else Reader(_h: h)
+
+# The input of this program. Use one Reader for all of it: it reads ahead.
+fun stdin() Reader = Reader(_h: 0)
+
+# The next line, or none at the end.
+fun next(r!: Reader) str?
+  end := _line_end(r!)
+  if end < 0: ret none
+  from := r._at
+  r._at = min(end + 1, r._text.len)
+  ret copy r._text[from.._bare(r._text, from, end)]
+
+# Puts the next line into `line`, whose memory is used again: faster than `next`. False at the end.
+fun next_into(r!: Reader, line!: str) bool
+  line.clear()
+  end := _line_end(r!)
+  if end < 0: ret false
+  line += r._text[r._at.._bare(r._text, r._at, end)]
+  r._at = min(end + 1, r._text.len)
+  ret true
+
+# The next lines with their ends, as many as have been read at once. None at the end.
+fun piece(r!: Reader) str?
+  seen := r._at
+  while true
+    end := r._text.len
+    if not r._end
+      while end > seen and r._text[end - 1] != '\n': end -= 1
+      if end == seen: end = r._at # no line ends here
+    if end > r._at
+      rest := copy r._text[end..]
+      out := if r._at > 0 then copy r._text[r._at..end] else ""
+      if out == "" # the text itself, so that nothing but the rest is copied
+        swap(out!, r._text!)
+        out.truncate(end)
+      r._text = rest
+      r._at = 0
+      ret out
+    if r._end: ret none
+    seen = r._text.len - r._at
+    _more(r!)
+
+# The next n bytes, or fewer at the end: for formats that say in front how long something is.
+fun take(r!: Reader, n: int) str
+  while r._text.len - r._at < n and not r._end: _more(r!)
+  from := r._at
+  r._at = min(from + max(n, 0), r._text.len)
+  ret copy r._text[from..r._at]
+
+# Everything that is left.
+fun rest(r!: Reader) str
+  while not r._end: _more(r!)
+  ret r.take(r._text.len)
+
+# Shows a question and gives the line that is typed. None at the end of the input.
+fun ask(r!: Reader, question: str) str?
+  put question
+  ret r.next()
+
+# Stops reading. Only needed for a file that has not been read to its end.
+fun close(own r: Reader)
+  if r._h > 2 and not r._end: _ := _close(r._h)
+
+# The place of the \n that ends the next line, the end of the text if it is the last one and has none, -1 if there is no line.
+fun _line_end(r!: Reader) int
+  from := r._at
+  while true
+    if at := r._text[from..].find("\n"): ret from + at
+    if r._end: ret if r._at < r._text.len then r._text.len else -1
+    from = r._text.len - r._at
+    _more(r!)
+
+# The end of a line without the \r of \r\n.
+fun _bare(text: str, from, end: int) int = if end in from + 1..text.len and text[end - 1] == '\r' then end - 1 else end
+
+# Reads some more. What nobody has asked for yet moves to the front.
+fun _more(r!: Reader)
+  if r._at > 0
+    r._text = copy r._text[r._at..]
+    r._at = 0
+  r._text.reserve(_SOME)
+  n := _read(r._h, r._text!, _SOME, -1)
+  if n > 0
+    r._text.grown_(n)
+    ret
+  r._end = true
+  r.failed = n < 0
+  if r._h > 2: _ := _close(r._h)
+
+test "line by line"
+  path := must(files.temp_file())
+  for text in ["", "\n", "a", "a\n", "a\r\nb", "\r\n\r\n", "one\ntwo\r\n\nthree\r", "x".repeat(600_000) + "\ny\n"]
+    check files.write(path, text)
+    lines: [str] = []
+    src := must(open(path))
+    while line := src.next(): lines.push(line)
+    check lines == [copy line for line in text.lines()] and src.next() == none
+    again := ""
+    line := "old"
+    src = must(open(path))
+    while src.next_into(line!): again += "{line}\n"
+    check again == [l + "\n" for l in lines].join("")
+    parts := ""
+    src = must(open(path))
+    while part := src.piece()
+      check part.ends("\n") or parts.len + part.len == text.len
+      parts += part
+    check parts == text
+  check files.remove(path) and open(path) == none
+  check problem() == "cannot open {path}: there is no such file or folder"
+
+test "some bytes"
+  path := must(files.temp_file())
+  check files.write(path, "5\nhello3\nyou and the rest")
+  src := must(open(path))
+  for want in ["hello", "you"]
+    n := (src.next() or "").to_int() or 0
+    check src.take(n) == want
+  check src.take(4) == " and" and src.next() == " the rest" and src.take(3) == "" and src.rest() == ""
+  check not src.failed and files.remove(path)

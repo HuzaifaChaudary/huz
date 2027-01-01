@@ -235,10 +235,10 @@ Three steps make a new one:
 
 | letters | argument | result |
 |---|---|---|
-| `i` | a whole number or a `bool` | the same. Only the bits that the type has count |
+| `i` | a whole number or a `bool` | the same. Only the bits that the type has count. A `bool` is true above 0, so -1 is false |
 | `d` | `f64`, `f32` | the same |
 | `p` | `x!: T`, a number that the function may change: its address | |
-| `pi` | `str` or `[T]`: the address and the length, borrowed for the time of the call. `xs!: [T]`: it may change the elements, not the length | `str` or `[T]`, or with `?` after it, where a null pointer is `none`. The program owns the block from now on, so it must come from `huz_alloc` with exactly the bytes that are in use; if it is empty, `huz_alloc(0)` will do |
+| `pi` | `str` or `[T]`: the address and the length, borrowed for the time of the call. `xs!: [T]`: it may change the elements, not the length. It may write behind them if `reserve` has made room; then `xs.grown_(n)` adds n elements to the list | `str` or `[T]`, or with `?` after it, where a null pointer is `none`. The program owns the block from now on, so it must come from `huz_alloc` with exactly the bytes that are in use; if it is empty, `huz_alloc(0)` will do |
 | `ii` | | an optional number: its value (the bits of an `f64`) and 1, or anything and 0. Or a pair of whole numbers |
 
 Both back ends assume that such a function may change any memory. If it does not, `RT_ATTR` in `llvm.c` and the list in

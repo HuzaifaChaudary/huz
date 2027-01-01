@@ -1,0 +1,208 @@
+# The system around a program: other programs, the environment, the time of day, random bytes, the terminal, Ctrl-C.
+#
+#     use os
+#     if done := os.run(["git", "log", "--oneline"]): say "{done.code}, {done.out.lines().len} commits"
+#     else: say os.problem()                 # cannot start git: there is no such file or folder
+#     say os.env("HOME") or "no home"
+#     while not os.stopped()                 # until somebody presses Ctrl-C
+#       say os.now() / 1_000_000_000         # seconds since the start of 1970
+#       os.sleep(1000)
+#
+# A program is started directly, without a shell: its arguments arrive as they are, whatever is in them. A name without a
+# slash is looked for in the folders of PATH. Times are milliseconds: -1 is no limit, 0 does not wait.
+# What has been said so far is written out before a program is started and before every wait.
+
+extern "huz"
+  # Why the last thing that failed did so, as "cannot start git: ...", or "" if nothing did.
+  fun problem() str = "sys_problem"
+  # The time of day: nanoseconds since the start of 1970, in UTC. It can jump when somebody sets the clock; clock() cannot.
+  fun now() int = "os_now"
+  # Waits so many milliseconds, or until Ctrl-C if stopped() is in use.
+  fun sleep(ms: int) = "os_sleep"
+  # Has the program been asked to end, by Ctrl-C or by another program? Once this has been asked, the first Ctrl-C no longer
+  # ends the program but ends a wait, and this answers true. The second one ends the program.
+  fun stopped() bool = "os_stopped"
+  # Writes out what has been said so far. That also happens at the end, before every wait, and when much has come together.
+  fun flush() = "os_flush"
+  # A variable of the environment, none if it is not set.
+  fun env(name: str) str? = "os_env"
+  # The folder that paths start from, none if it has been deleted.
+  fun folder() str? = "os_folder"
+  # Makes another folder the one that paths start from.
+  fun enter(folder: str) bool = "os_enter"
+  # The path of the file that is running. With `huz run` that is huz itself.
+  fun program() str? = "os_program"
+  # The name of this computer.
+  fun computer() str = "os_computer"
+  fun _env_at(i: int) str? = "os_env_at"
+  fun _env_set(name, value: str, remove: bool) bool = "os_env_set"
+  fun _random(out!: [u8]) bool = "os_random"
+  fun _number(which: int) int = "os_number"
+  fun _start(words: [str], how: int) int = "proc_start"
+  fun _pipe(which: int) int = "proc_pipe"
+  fun _wait(pid, ms: int) int = "proc_wait"
+  fun _kill(pid: int, now: bool) bool = "proc_kill"
+  fun _run(words: [str], input: str, ms, how: int) int = "proc_run"
+  fun _taken(which: int) str = "proc_taken"
+  fun _file_read(h: int, into!: str, most, place: int) int = "file_read"
+  fun _file_write(h: int, data: str, place: int) bool = "file_write"
+  fun _file_close(h: int) bool = "file_close"
+
+# What a program has done: the number it ended with, 0 if all went well, and what it wrote.
+rec Done(code: int, out, err: str)
+
+# Runs a program to its end: the folder of a repository, for example, with run(["git", "status"], folder: "src"). `input`
+# is what it reads. If it takes longer than `ms`, it is ended and the code is -1. None if it cannot be started.
+# On Unix the code of a program that a signal has ended is 128 and the number of the signal.
+fun run(command: [str], input: str = "", ms: int = -1, folder: str = "") Done?
+  code := _run(_words(command, folder), input, ms, if input.len > 0 then 0b010101 else 0b010110)
+  if code == -1: ret none
+  ret Done(max(code, -1), _taken(0), _taken(1))
+
+# Runs a program that uses the terminal as this one does, such as an editor, and gives its code. None if it cannot be started.
+fun call(command: [str], folder: str = "") int?
+  pid := _start(_words(command, folder), 0)
+  if pid < 0: ret none
+  ret _wait(pid, -1)
+
+# A program that runs beside this one.
+rec Program
+  name: str
+  pid: int
+  _in: int
+  _out: int
+  _code: int? = none
+
+# Starts a program and does not wait for it. What is written to it with `write` is its input, and `read` gives its output;
+# its error output goes where that of this program goes. Without pipes it uses the terminal as this one does.
+fun start(command: [str], folder: str = "", pipes: bool = true) Program?
+  pid := _start(_words(command, folder), if pipes then 0b000101 else 0)
+  if pid < 0: ret none
+  ret Program(copy command[0], pid, _pipe(0), _pipe(1))
+
+# Gives the program something to read. False if it does not want any more.
+fun write(p!: Program, text: str) bool = p._in >= 0 and _file_write(p._in, text, -2)
+
+# Tells the program that its input is at the end. Many programs wait for that.
+fun finish(p!: Program)
+  if p._in >= 0: _ := _file_close(p._in)
+  p._in = -1
+
+# Adds what the program has written to `into`, at most `most` bytes, and waits until there is something. Gives the number of
+# bytes, 0 when its output is at the end.
+fun read(p!: Program, into!: str, most: int = 65536) int
+  if p._out < 0: ret 0
+  into.reserve(most)
+  n := _file_read(p._out, into!, most, -1)
+  if n <= 0: ret 0
+  into.grown_(n)
+  ret n
+
+# Waits for the end of the program and gives its code. None if it still runs after `ms`.
+fun wait(p!: Program, ms: int = -1) int?
+  if code := p._code: ret code
+  code := _wait(p.pid, ms)
+  if code == -2: ret none
+  p._code = code
+  ret code
+
+# Asks the program to end, or with `now` ends it without asking. On Windows it is always the second.
+fun stop(p!: Program, now: bool = false)
+  if p._code == none: _ := _kill(p.pid, now)
+
+# Lets go of the program. It may run on.
+fun close(own p: Program)
+  if p._in >= 0: _ := _file_close(p._in)
+  if p._out >= 0: _ := _file_close(p._out)
+
+# Sets a variable of the environment, for this program and those that it starts from now on.
+fun set_env(name, value: str) bool = _env_set(name, value, false)
+
+# Takes a variable out of the environment.
+fun remove_env(name: str) bool = _env_set(name, "", true)
+
+# All variables of the environment.
+fun envs() {str: str}
+  all: {str: str} = {}
+  i := 0
+  while line := _env_at(i)
+    if at := line.find("="): all[copy line[..at]] = copy line[at + 1..]
+    i += 1
+  ret all
+
+# n random bytes that nobody can foretell, for keys and passwords, or to start a generator of random numbers with.
+fun random(n: int) [u8]
+  out: [u8] = [0: n]
+  if not _random(out!): panic(problem())
+  ret out
+
+# The system: "macos", "linux" or "windows".
+fun name() str
+  ret pick _number(2)
+    1: "macos"
+    2: "linux"
+    _: "windows"
+
+# The kind of processor: "arm64", "x64" or "riscv64".
+fun processor() str
+  ret pick _number(3)
+    1: "arm64"
+    2: "x64"
+    _: "riscv64"
+
+# How many processor cores the program may use.
+fun cores() int = _number(0)
+
+# The number of this program among those that run.
+fun pid() int = _number(1)
+
+# The memory of the computer in bytes.
+fun memory() int = _number(4)
+
+# Does a person read the output (1), the error output (2), or type the input (0)? False if it is a file or another program.
+fun is_terminal(stream: int = 1) bool = stream in 0..3 and _number(7 + stream) > 0
+
+# How many characters fit into a line of the terminal, and how many lines on the screen; 80 and 24 if there is none.
+fun width() int = if _number(5) > 0 then _number(5) else 80
+fun height() int = if _number(6) > 0 then _number(6) else 24
+
+# The folder of the user, and the one for files that are not needed for long.
+fun home() str = env("HOME") or (env("USERPROFILE") or ".")
+fun temp() str
+  dir := env("TMPDIR") or (env("TEMP") or (env("TMP") or "/tmp"))
+  while dir.len > 1 and (dir.ends("/") or dir.ends("\\")): _ := dir.pop()
+  ret dir
+
+fun _words(command: [str], folder: str) [str]
+  words := [copy folder]
+  words.append(command)
+  ret words
+
+test "time and the system"
+  check now() > 1_700_000_000_000_000_000 and now() <= now()
+  before := clock()
+  sleep(5)
+  check clock() - before >= 5_000_000
+  check name() in ["macos", "linux", "windows"] and processor() in ["arm64", "x64", "riscv64"]
+  check cores() > 0 and pid() > 0 and memory() > 1_000_000 and width() > 0 and height() > 0
+  check computer() != "" and (folder() or "") != "" and (program() or "") != ""
+  check not is_terminal(7) and not stopped()
+
+test "the environment"
+  check set_env("HUZ_TEST_A", "one = 1") and set_env("HUZ_TEST_B", "")
+  check env("HUZ_TEST_A") == "one = 1" and env("HUZ_TEST_A") == envs()["HUZ_TEST_A"]
+  check set_env("HUZ_TEST_A", "two") and env("HUZ_TEST_A") == "two"
+  check remove_env("HUZ_TEST_A") and env("HUZ_TEST_A") == none and remove_env("HUZ_TEST_A")
+  check not set_env("a=b", "c") and problem() == "cannot set a=b: this is no name for a variable"
+  check not set_env("", "c") and not set_env("a", "b\0c") and env("") == none
+
+test "random bytes"
+  check random(0) == [] and random(5).len == 5 and random(1000).len == 1000
+  check random(16) != random(16)
+
+test "a program that is not there"
+  check run(["there-is-no-such-program"]) == none
+  check problem() == "cannot start there-is-no-such-program: there is no such file or folder"
+  check start(["there-is-no-such-program"]) == none and call(["there-is-no-such-program"]) == none
+  check run([]) == none and run([""]) == none and run(["a\0b"]) == none
+  check not enter("there/is/no/such/folder")

@@ -615,7 +615,7 @@ typedef enum {
 typedef struct {
   Sym *by, *len, *push, *pop, *clear, *insert, *remove, *reverse, *sort, *swap, *reserve, *truncate, *fill, *last,
       *first, *find, *starts, *ends, *trim, *to_int, *to_u64, *to_f64, *main, *it, *under, *has, *keys, *values, *sum,
-      *index, *join, *bytes, *cap, *append, *split, *lines, *valid, *hex, *unhex, *pack, *unpack;
+      *index, *join, *bytes, *cap, *append, *split, *lines, *valid, *hex, *unhex, *pack, *unpack, *grown_;
 } Names;
 
 extern Names S;
@@ -644,6 +644,7 @@ bool extern_starts(const char *p);                                 // does the l
 void extern_split(Diags *dg, Decl *d);                             // one D_FUN for each function in it
 void extern_rest(Diags *dg, Toks *tk, Arena *syms, Decl *d);       // what follows the types of such a function
 void extern_check(Diags *dg, Decl *d);                             // now that its types are known
+bool extern_huz(const Module *m);                                  // is this a file of huz's own library?
 
 // Front end driver state
 extern Module **g_mods;

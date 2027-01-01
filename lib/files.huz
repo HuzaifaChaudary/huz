@@ -1,0 +1,335 @@
+# Files and folders: read and write parts of files, look at folders, copy, rename, delete, replace a file in one step.
+#
+#     use files
+#     if not files.append("notes.txt", "buy milk\n"): say files.problem()
+#     for e in files.list(".") or []                      # sorted by name
+#       say "{e.name}{if e.folder then "/" else ""}"
+#     if i := files.info("notes.txt"): say "{i.size} bytes"
+#     if not files.replace("settings.json", text)         # nobody ever sees half of it
+#       say files.problem()                               # cannot open settings.json: this is not allowed
+#
+# Every function says with its result whether it worked; then `problem()` knows why not. Paths are text with / between the
+# folders, also on Windows. They start from the folder of the program (os.folder) unless they begin with a /.
+# To read a large file line by line, see the library file `input`.
+
+use os
+
+extern "huz"
+  # Why the last thing that failed did so, as "cannot open notes.txt: ...", or "" if nothing did.
+  fun problem() str = "sys_problem"
+  # Where a link leads, as it is written in the link.
+  fun target(link: str) str? = "file_target"
+  # The whole path of something that is there, without links, "." and "..".
+  fun real(path: str) str? = "file_real"
+  # Makes a folder, and those above it that are missing. It is no failure if it is there already.
+  fun _make(path: str) int = "file_folder"
+  fun _open(path: str, how: int) int = "file_open"
+  fun _close(h: int) bool = "file_close"
+  fun _read(h: int, into!: str, most, place: int) int = "file_read"
+  fun _write(h: int, data: str, place: int) bool = "file_write"
+  fun _size(h: int) int = "file_size"
+  fun _cut(h, size: int) bool = "file_cut"
+  fun _sync(h: int, sure: bool) bool = "file_sync"
+  fun _lock(h: int, shared: bool, ms: int) int = "file_lock"
+  fun _info(path: str, out!: [int], follow: bool) int = "file_info"
+  fun _list(path: str) str? = "file_list"
+  fun _space(path: str) int = "file_space"
+  fun _mode(path: str, mode: int) bool = "file_mode"
+  fun _touch(path: str, ns: int) bool = "file_touch"
+  fun _remove(path: str, all: bool) bool = "file_remove"
+  fun _rename(path, to: str) int = "file_rename"
+  fun _copy(path, to: str) bool = "file_copy"
+  fun _link(to, at: str, hard: bool) bool = "file_link"
+
+const _READ = 0
+const _WRITE = 1
+const _APPEND = 2
+const _CHANGE = 3
+const _NEW = 4
+const _PRIVATE = 8
+
+# ---- whole files
+
+# All of a file, as the built-in read(path), but problem() says why it did not work.
+fun read(path: str) str?
+  f := open(path) else ret none
+  text := ""
+  size := f.size()
+  at := 0
+  while true
+    n := f.read_at(text!, at, max(size - at, 0) + 4096)
+    if n < 0: ret none
+    if n == 0: break
+    at += n
+  ret text
+
+# Makes a file with this text, or writes over the one that is there, as the built-in write(path, text). See also `replace`.
+fun write(path, text: str) bool = _store(path, text, _WRITE)
+
+# Adds text at the end of a file, which is made if it is not there. Several programs can do this to one file.
+fun append(path, text: str) bool = _store(path, text, _APPEND)
+
+fun _store(path, text: str, how: int) bool
+  h := _open(path, how)
+  if h < 0: ret false
+  ok := _write(h, text, -1)
+  ret _close(h) and ok
+
+# Puts this text into the place of a file in one step: whoever reads it gets the old text or the new one, never a part, also if
+# the computer stops in the middle. The permissions stay.
+fun replace(path, text: str) bool
+  at := copy path
+  if i := info(path, follow: false)
+    if i.link: at = real(path) or copy path
+  new := _free_name(at, _NEW) else ret false
+  h := _open(new, _WRITE)
+  if h < 0: ret false
+  ok := _write(h, text, -1) and _sync(h, false)
+  ok = _close(h) and ok
+  if old := info(at): ok = ok and _mode(new, old.mode)
+  if ok and _rename(new, at) > 0: ret true
+  _ := _remove(new, false)
+  ret false
+
+# ---- what is there
+
+# What is known about a file or folder. `changed` is a time as os.now() gives it, `mode` who may do what, as in chmod.
+rec Info(folder, link: bool, size, changed, mode: int)
+
+# Looks at a path. None if there is nothing. A link stands for what it leads to, unless `follow` is false.
+fun info(path: str, follow: bool = true) Info?
+  out := [0: 4]
+  if _info(path, out!, follow) <= 0: ret none
+  ret Info(out[0] == 2, out[0] == 3, out[1], out[2], out[3])
+
+fun exists(path: str) bool = info(path) != none
+
+fun is_folder(path: str) bool
+  i := info(path) else ret false
+  ret i.folder
+
+# Something in a folder.
+rec Entry(name: str, folder, link: bool)
+
+# What is in a folder, sorted by name.
+fun list(path: str) [Entry]?
+  all := _list(path) else ret none
+  names: [str] = []
+  at := 0
+  while at < all.len
+    n := all[at..].find("\0") or 0
+    name := copy all[at + 1..at + n]
+    name.push(all[at])
+    names.push(name)
+    at += n + 1
+  names.sort()
+  out: [Entry] = []
+  out.reserve(names.len)
+  for name! in names
+    what := name.pop() or 'f'
+    out.push(Entry(copy name, what == 'd', what == 'l'))
+  ret out
+
+# Everything below a folder: first a folder, then what is in it. The names are paths from this folder on. Links are not
+# followed.
+fun walk(path: str) [Entry]?
+  out: [Entry] = []
+  if not _walk(path, "", out!): ret none
+  ret out
+
+fun _walk(path, below: str, out!: [Entry]) bool
+  all := list(if below == "" then path else join(path, below)) else ret false
+  for e in all
+    name := if below == "" then copy e.name else "{below}/{e.name}"
+    out.push(Entry(copy name, e.folder, e.link))
+    if e.folder and not _walk(path, name, out!): ret false
+  ret true
+
+# How many bytes are free on the disk of this path.
+fun space(path: str) int?
+  n := _space(path)
+  ret if n < 0 then none else n
+
+# ---- changing it
+
+# Makes a folder, and those above it that are missing. It is no failure if it is there already.
+fun make(path: str) bool = _make(path) >= 0
+
+# Deletes a file, a link or an empty folder.
+fun remove(path: str) bool = _remove(path, false)
+
+# Deletes a folder with everything in it. Links are deleted, what they lead to is not.
+fun remove_all(path: str) bool = _remove(path, true)
+
+# Gives something another name, or another place. What has that name already is replaced, if it is a file.
+fun rename(path, to: str) bool
+  done := _rename(path, to)
+  ret done > 0 or (done == -2 and copy_to(path, to) and remove_all(path))
+
+# Copies a file, or a folder with everything in it. The permissions are copied, the times are not. Files that are there
+# already are replaced.
+fun copy_to(path, to: str) bool
+  i := info(path) else ret false
+  if not i.folder: ret _copy(path, to)
+  all := walk(path) else ret false
+  if not make(to): ret false
+  for e in all
+    from := join(path, e.name)
+    at := join(to, e.name)
+    ok := true
+    if e.folder: ok = make(at)
+    elif e.link: ok = link(target(from) or "", at)
+    else: ok = _copy(from, at)
+    if not ok: ret false
+  ret true
+
+# Makes `at` a link that leads to `to`, or with `hard` a second name of the same file.
+fun link(to, at: str, hard: bool = false) bool = _link(to, at, hard)
+
+# Who may do what with a file, as in chmod: 0o755.
+fun set_mode(path: str, mode: int) bool = _mode(path, mode)
+
+# The time when a file was changed, as os.now() gives it.
+fun set_changed(path: str, ns: int) bool = _touch(path, ns)
+
+# Makes an empty file with a new name for what is not needed for long. Nobody else may read it. Delete it when you are done.
+fun temp_file(ending: str = "") str? = _free_name(join(os.temp(), "huz"), _NEW + _PRIVATE, ending)
+
+# Makes a folder with a new name for what is not needed for long. Delete it with remove_all when you are done.
+fun temp_folder() str?
+  path := temp_file() else ret none
+  path += ".d"
+  ret if make(path) and set_mode(path, 0o700) and remove(path[..path.len - 2]) then path else none
+
+fun _free_name(start: str, how: int, ending: str = ".tmp") str?
+  for i in 0..100
+    path := "{start}.{os.random(6).hex()}{ending}"
+    h := _open(path, how)
+    if h >= 0
+      _ := _close(h)
+      ret path
+    if not exists(path): ret none
+  ret none
+
+# ---- parts of a file
+
+# An open file. It is closed by `close`.
+rec File(path: str, _h: int)
+
+# Opens a file to read parts of it, or with `write` also to write; then it is made if it is not there.
+fun open(path: str, write: bool = false) File?
+  h := _open(path, if write then _CHANGE else _READ)
+  ret if h < 0 then none else File(copy path, h)
+
+# Adds up to `most` bytes of the file to `into`, from the place `at` on, which is a number of bytes from its start. Gives how
+# many they were, 0 at the end of the file and -1 if it cannot be read.
+fun read_at(f: File, into!: str, at: int, most: int = 65536) int
+  into.reserve(most)
+  n := _read(f._h, into!, most, at)
+  if n > 0: into.grown_(n)
+  ret n
+
+# Writes at the place `at`, over what is there and beyond the end.
+fun write_at(f: File, data: str, at: int) bool = _write(f._h, data, at)
+
+fun size(f: File) int = max(_size(f._h), 0)
+
+# Cuts the file off after so many bytes, or fills it up with zeros.
+fun truncate(f: File, size: int) bool = _cut(f._h, size)
+
+# Returns when the disk has everything that was written.
+fun sync(f: File) bool = _sync(f._h, true)
+
+# Waits up to `ms` milliseconds until no other program has locked the file, and locks it until `close`. With `shared` others can
+# lock it, too, if they do the same. A lock keeps out only those that ask for one.
+fun lock(f: File, shared: bool = false, ms: int = -1) bool = _lock(f._h, shared, ms) > 0
+
+# False if what was written could not be stored.
+fun close(own f: File) bool = _close(f._h)
+
+# ---- paths as text
+
+# a/b, with one slash between them. If b starts at the root, it is b.
+fun join(a, b: str) str
+  if b.starts("/") or a == "" or (b.len > 1 and b[1] == ':'): ret copy b
+  ret if a.ends("/") or a.ends("\\") then "{a}{b}" else "{a}/{b}"
+
+# The last part: "c.txt" of a/b/c.txt.
+fun name(path: str) str
+  p := _bare(path)
+  ret copy p[_last(p, '/') + 1..]
+
+# What is in front of the last part: "a/b" of a/b/c.txt, "." if there is nothing in front of it.
+fun parent(path: str) str
+  p := _bare(path)
+  at := _last(p, '/')
+  ret if at < 0 then "." elif at == 0 then "/" else copy p[..at]
+
+# The end of the name from its last dot on: ".txt" of a/b/c.txt, "" of a/b/c and of .profile.
+fun ending(path: str) str
+  p := name(path)
+  at := _last(p, '.')
+  ret if at > 0 then copy p[at..] else ""
+
+fun _bare(path: str) str # without slashes at the end
+  p := copy path
+  while p.len > 1 and (p.ends("/") or p.ends("\\")): _ := p.pop()
+  ret p
+
+fun _last(text: str, c: u8) int # where it stands for the last time, or -1. A backslash is a slash, but only on Windows
+  i := text.len - 1
+  while i >= 0 and text[i] != c and not (c == '/' and text[i] == '\\' and os.name() == "windows"): i -= 1
+  ret i
+
+test "a file"
+  dir := must(temp_folder())
+  path := join(dir, "notes.txt")
+  check write(path, "one\n") and append(path, "two\n") and read(path) == "one\ntwo\n"
+  check replace(path, "three") and read(path) == "three" and must(list(dir)).len == 1
+  if i := info(path): check i.size == 5 and not i.folder and os.now() - i.changed < 60_000_000_000
+  else: check false
+  check set_changed(path, 1_000_000_000_000_000_000) and must(info(path)).changed == 1_000_000_000_000_000_000
+  check copy_to(path, join(dir, "copy.txt")) and read(join(dir, "copy.txt")) == "three"
+  check not copy_to(path, path) and read(path) == "three"
+  check rename(path, join(dir, "b.txt")) and not exists(path) and exists(join(dir, "b.txt"))
+  check remove(join(dir, "b.txt")) and not remove(join(dir, "b.txt"))
+  check problem() == "cannot delete {join(dir, "b.txt")}: there is no such file or folder"
+  check read(path) == none and problem() == "cannot open {path}: there is no such file or folder"
+  check must(space(dir)) > 0 and remove_all(dir) and not exists(dir)
+
+test "folders"
+  dir := must(temp_folder())
+  check make(join(dir, "a/b/c")) and make(join(dir, "a/b/c")) and is_folder(join(dir, "a/b"))
+  check write(join(dir, "a/x.txt"), "x") and write(join(dir, "a/b/y.txt"), "yy") and write(join(dir, "z"), "")
+  check not make(join(dir, "z/more")) and not remove(join(dir, "a")) and not is_folder(join(dir, "z"))
+  check [copy e.name for e in must(list(dir))] == ["a", "z"]
+  all := must(walk(dir))
+  check [copy e.name for e in all] == ["a", "a/b", "a/b/c", "a/b/y.txt", "a/x.txt", "z"]
+  check [e.folder for e in all] == [true, true, true, false, false, false]
+  check copy_to(join(dir, "a"), join(dir, "copy")) and read(join(dir, "copy/b/y.txt")) == "yy"
+  check [copy e.name for e in must(walk(join(dir, "copy")))] == ["b", "b/c", "b/y.txt", "x.txt"]
+  check list(join(dir, "no")) == none and walk(join(dir, "no")) == none and list(join(dir, "z")) == none
+  check remove_all(dir) and not exists(dir) and not remove_all(dir)
+
+test "parts of a file"
+  path := must(temp_file(".data"))
+  check path.ends(".data") and read(path) == ""
+  f := must(open(path, write: true))
+  check f.write_at("hello", 0) and f.write_at("world", 7) and f.size() == 12
+  text := "> "
+  check f.read_at(text!, 5, 3) == 3 and text == "> \0\0w"
+  check f.read_at(text!, 10) == 2 and f.read_at(text!, 12) == 0 and f.read_at(text!, 99) == 0 and text == "> \0\0wld"
+  check f.truncate(4) and f.size() == 4 and f.sync() and read(path) == "hell"
+  check f.lock()
+  other := must(open(path))
+  check not other.lock(ms: 0) and not other.lock(shared: true, ms: 5)
+  check close(f)
+  check other.lock(ms: 1000)
+  check close(other)
+  check remove(path) and open(path) == none
+
+test "paths as text"
+  check join("a", "b") == "a/b" and join("a/", "b") == "a/b" and join("a", "/b") == "/b" and join("", "b") == "b"
+  check name("a/b/c.txt") == "c.txt" and name("c.txt") == "c.txt" and name("a/b/") == "b" and name("") == ""
+  check parent("a/b/c.txt") == "a/b" and parent("c.txt") == "." and parent("/c") == "/" and parent("/") == "/"
+  check ending("a.b/c.tar.gz") == ".gz" and ending("a.b/c") == "" and ending(".profile") == "" and ending("x.") == "."
