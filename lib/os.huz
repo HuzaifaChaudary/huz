@@ -167,11 +167,13 @@ fun width() int = if _number(5) > 0 then _number(5) else 80
 fun height() int = if _number(6) > 0 then _number(6) else 24
 
 # The folder of the user, and the one for files that are not needed for long.
-fun home() str = env("HOME") or (env("USERPROFILE") or ".")
+fun home() str = _slashes(env("HOME") or (env("USERPROFILE") or "."))
 fun temp() str
-  dir := env("TMPDIR") or (env("TEMP") or (env("TMP") or "/tmp"))
-  while dir.len > 1 and (dir.ends("/") or dir.ends("\\")): _ := dir.pop()
+  dir := _slashes(env("TMPDIR") or (env("TEMP") or (env("TMP") or "/tmp")))
+  while dir.len > 1 and dir.ends("/"): _ := dir.pop()
   ret dir
+
+fun _slashes(own path: str) str = if name() == "windows" then path.split("\\").join("/") else path
 
 fun _words(command: [str], folder: str) [str]
   words := [copy folder]

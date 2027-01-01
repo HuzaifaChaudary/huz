@@ -35,7 +35,7 @@ milliseconds), `huz build -O file.huz` (a fully optimised one), `huz check` and 
   kind none not or own pick put rec ret rev say test then true use while`.
 - `use shapes` makes the declarations of `shapes.huz` in the same folder available, as `area(...)`
   or, spelled out, `shapes.area(...)`. `use a, b` works too. If there is no such file, `use` looks in the
-  library that comes with huz: `use json`, then `json.parse(text)`.
+  library that comes with huz: `use json`, then `json.parse(text)`. [Files, programs, input](system.md) shows a part of it.
 - A name stands for a declaration of the file itself, or else a built-in function, or else a declaration
   of a used file. So `use` never changes what `text.split(",")` means. A name that is built in or that two used
   files declare must be spelled out. `x.area()` also finds the `area` in the file that declares the type of `x`.

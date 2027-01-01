@@ -11,6 +11,9 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
   of a used file `re.huz` is spelled out, as `re.split(...)`. `x.area()` finds the function `area` in the file that
   declares the type of `x`, also if another used file has one, or if `area` is built in
 - Fixed: a small program that uses large files could stop with "too many different names"
+- New in the library: `files` (read and write parts of files, list and walk folders, copy, rename, delete, lock, replace a file
+  in one step), `os` (run other programs without a shell, environment, time of day, random bytes, terminal, Ctrl-C) and
+  `input` (line by line, without reading everything first). See [Files, programs, input](docs/system.md)
 - Files of huz's own library can call the runtime: `extern "huz" fun clock_ns() int`, or a list of functions below
   `extern "huz"`. `extern` is only special in front of a name in quotes
 - `build -O` on Apple's processors: a loop whose rounds take a root or a quotient and then change one place that every

@@ -8,7 +8,7 @@
 #       if " 404 " in line: n += 1
 #     say n
 #
-# The fastest way takes some thousand lines at once; it is as fast as input().lines() and needs 256 KB:
+# That is as fast as input().lines() and needs 256 KB. Some thousand lines at once are more than twice as fast:
 #
 #     src := input.stdin()
 #     while part := src.piece()
@@ -51,15 +51,6 @@ fun next(r!: Reader) str?
   from := r._at
   r._at = min(end + 1, r._text.len)
   ret copy r._text[from.._bare(r._text, from, end)]
-
-# Puts the next line into `line`, whose memory is used again: faster than `next`. False at the end.
-fun next_into(r!: Reader, line!: str) bool
-  line.clear()
-  end := _line_end(r!)
-  if end < 0: ret false
-  line += r._text[r._at.._bare(r._text, r._at, end)]
-  r._at = min(end + 1, r._text.len)
-  ret true
 
 # The next lines with their ends, as many as have been read at once. None at the end.
 fun piece(r!: Reader) str?
@@ -137,11 +128,6 @@ test "line by line"
     src := must(open(path))
     while line := src.next(): lines.push(line)
     check lines == [copy line for line in text.lines()] and src.next() == none
-    again := ""
-    line := "old"
-    src = must(open(path))
-    while src.next_into(line!): again += "{line}\n"
-    check again == [l + "\n" for l in lines].join("")
     parts := ""
     src = must(open(path))
     while part := src.piece()

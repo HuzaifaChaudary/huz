@@ -341,6 +341,7 @@ HUZ_ABI int64_t huz_file_folder(const char *p, int64_t n) { // with those above 
     path.s[i] = 0;
     const int64_t above = make_folder(path.s);
     path.s[i] = '\\';
+    if (above == -EEXIST) return failed(WHAT, p, n, -ENOTDIR); // a file is in the way
     if (above < 0 && above != -EACCES) return failed(WHAT, p, n, above); // the name of a share can only be looked at
   }
   if (r == -ENOENT) r = make_folder(path.s);

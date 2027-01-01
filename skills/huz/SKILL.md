@@ -73,9 +73,20 @@ test "asking for too many gives all"
 | `while True:`, `lo <= x < hi` | `while true`, `x in lo..hi` |
 | `"a"` as a character, `ord("a")` | `'a'` is a byte (`u8`); `s[i]` gives one |
 
-There are no classes, exceptions, function values, threads, packages, network, dates or random numbers, and huz cannot
-list folders or start programs. If a task needs one of these, let another language do that part and start the huz
-program from there, with arguments, standard input and standard output.
+There are no classes, exceptions, function values, threads, packages, network or dates. If a task needs one of these, let
+another language do that part and start the huz program from there, with arguments, standard input and standard output.
+
+## The library
+
+`use NAME` at the top of a file, then `NAME.function(...)`. What fails gives `none` or `false`, and `NAME.problem()` says why.
+
+| | |
+|---|---|
+| `use files` | `read write append replace exists info list walk make remove remove_all rename copy_to join name ending temp_file`; parts of files with `open`, `read_at`, `write_at` |
+| `use input` | line by line: `src := input.open(path) else panic(input.problem())`, or `input.stdin()`, then `while line := src.next()` |
+| `use os` | `run(["git", "status"], ms: 5000)` gives `Done?` with `code`, `out`, `err`; `env folder now sleep random stopped name cores` |
+
+More in [docs/system.md](../../docs/system.md). Starting a program uses no shell, so nothing needs to be quoted.
 
 ## What goes wrong most often
 

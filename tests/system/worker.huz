@@ -130,11 +130,6 @@ fun each_line(own src: input.Reader, how: str)
     while line := src.next()
       all += line + "\n"
       n += 1
-  elif how == "into"
-    line := ""
-    while src.next_into(line!)
-      all += line + "\n"
-      n += 1
   else
     while part := src.piece()
       for line in part.lines()

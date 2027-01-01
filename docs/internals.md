@@ -30,7 +30,7 @@ source ──► lexer, parser ──► checks and lowering ──► IR ──
 | `stub.c`, `exe*.h` | that executable, for macOS, Linux and Windows |
 | `llvm.c`, `llvm_*.h`, `link*.h` | the optimising back end: IR to LLVM's language, clang, linking. `no_llvm.c` takes its place on Intel Macs |
 | `rt.c`, `rt_*.h` | the runtime that every program contains: memory, output, text, sorting |
-| `rt_proc.h` | the part of the runtime that only some programs contain |
+| `rt_sys.h`, `rt_proc.h`, `rt_files.h` | the part of the runtime that only some programs contain: reasons of failures, waiting, Ctrl-C; other programs, time, the environment; files and folders. Each has a file `rt_*_win.h` for Windows |
 | `os.c`, `os_*.h` | what the compiler needs from the operating system |
 | `simd.h` | vectors of 16 bytes under one name for both kinds of processor |
 | `ir.c`, `ir_check.c` | printing and checking IR |
@@ -191,6 +191,7 @@ The front end, the optimisations on the IR and most of the runtime do not know w
 |---|---|---|---|
 | the compiler and the system | `os_unix.h` | `os_unix.h` | `os_win.h` |
 | a program and the system | the C library, `rt_os.h` | the kernel itself, `rt_os.h` | `kernel32.dll`, `rt_win.h` |
+| what `os`, `files` and `input` need | the C library, `rt_*.h` | the kernel itself, `rt_*.h` | `kernel32.dll`, `rt_*_win.h` |
 | executables | `exe_macho.h` | `exe_elf.h` | `exe_pe.h` |
 | linking with `-O` | `link_macho.h` | `link_elf.h` | `link_elf.h` |
 

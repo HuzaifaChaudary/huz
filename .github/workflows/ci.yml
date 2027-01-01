@@ -42,6 +42,7 @@ jobs:
       - run: make -j4 all && make -j4 debug
       - run: python3 tests/run.py -j 4 && python3 tests/run.py -j 4 --memory build/debug/huz
       - run: python3 tests/backend/run.py
+      - run: python3 tests/system/run.py --ways run,native
 
   windows:
     runs-on: windows-2025
@@ -58,6 +59,7 @@ jobs:
       - run: python tests/run.py
       - run: python tests/examples.py
       - run: python tests/run.py --backend llvm
+      - run: python tests/system/run.py
       - run: mingw32-make -j4 CC="clang -target x86_64-w64-windows-gnu" debug
       - run: python tests/run.py --memory build/debug/huz.exe
       - run: python tests/math/accuracy.py --count 3000

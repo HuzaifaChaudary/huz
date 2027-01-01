@@ -81,6 +81,8 @@ test: all debug
 	python3 tests/examples.py --compiler $(B)/huz & d=$$!; \
 	wait $$a && wait $$b && wait $$c && wait $$d
 	python3 tests/backend/run.py --build $(B)
+	python3 tests/system/run.py --compiler $(B)/huz
+	python3 tests/system/run.py --compiler $(B)/debug/huz --ways run
 	python3 tests/math/tables.py --check
 	python3 tests/math/accuracy.py --compiler $(B)/huz --count 10000
 	python3 tests/math/many.py --compiler $(B)/huz --count 1000000

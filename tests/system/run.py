@@ -5,7 +5,7 @@ worker.huz is a program that does what it is asked for with lib/files.huz, lib/o
 for the same that it does itself with Python, and compares what comes back, what is on the disk afterwards, and the reasons
 of failures. Nothing leaves this computer: every file is in a folder for temporary files.
 
-  parts             files parts os input stop, default: all
+  parts             own (the tests in the library files) files parts os input stop, default: all
   --compiler PATH   default build/huz
   --ways a,b        how worker.huz runs: run (inside the compiler), native (huz build), llvm (huz build -O). Default: all
   --count N         random steps with files, default 400
@@ -24,6 +24,7 @@ WHY = {
     errno.ENOTEMPTY: "the folder is not empty", errno.ENOSPC: "the disk is full", errno.ENAMETOOLONG: "the name is too long",
     errno.ELOOP: "a link leads back to itself", errno.EINVAL: "the system does not accept this", errno.EXDEV: "it is on another disk",
 }
+LIBRARIES = ["os", "files", "input"]
 failures = []
 
 
@@ -218,8 +219,9 @@ def files_part(w, o, folder):
         if ok != want[0]:
             fail(f"{what}: huz {'worked' if ok else got}, Python {want}")
         elif not ok:
-            vague = WINDOWS and want[1] in (WHY[errno.EACCES], WHY[errno.EINVAL])  # often it knows no more there
-            if want[1] and not got.endswith(": " + want[1]) and op != "make" and not vague:  # make: Python tries in another order
+            # On Windows it often knows no more, and a file in the way is the same to it as nothing. make: Python tries in another order
+            vague = WINDOWS and (want[1] in (WHY[errno.EACCES], WHY[errno.EINVAL]) or got.endswith(WHY[errno.ENOTDIR]))
+            if want[1] and not got.endswith(": " + want[1]) and op != "make" and not vague:
                 fail(f"{what}: huz says '{got}', Python '{want[1]}'")
         else:
             if op == "real":
@@ -420,7 +422,7 @@ def input_part(w, o, folder):
             f.write(text)
         *lines, last = text.split(b"\n")
         lines = [l[:-1] if l.endswith(b"\r") else l for l in lines] + ([last] if last else [])
-        for how in "next", "into", "piece":
+        for how in "next", "piece":
             n += 1
             ok, got = w.ask("lines", path, how)
             if not ok or got != [b"".join(l + b"\n" for l in lines), str(len(lines)).encode()]:
@@ -463,8 +465,14 @@ def main():
     o = ap.parse_args()
     o.compiler = os.path.abspath(o.compiler)
     parts = {"files": files_part, "parts": parts_part, "os": os_part, "input": input_part, "stop": stop_part}
+    if not o.parts or "own" in o.parts:
+        for name in LIBRARIES:
+            p = subprocess.run([o.compiler, "test", os.path.join(HERE, "..", "..", "lib", name + ".huz")], capture_output=True, text=True)
+            print(f"lib/{name}.huz: {(p.stdout.strip().splitlines() or ['no output'])[-1]}")
+            if p.returncode:
+                fail(f"huz test lib/{name}.huz: {p.stdout}{p.stderr}")
     with tempfile.TemporaryDirectory(prefix="huz-system-") as tmp:
-        for way in o.ways.split(","):
+        for way in o.ways.split(",") if o.parts != ["own"] else []:
             command = [o.compiler, "run", os.path.join(HERE, "worker.huz")]
             if way != "run":
                 exe = os.path.join(tmp, "worker-" + way + (".exe" if WINDOWS else ""))

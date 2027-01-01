@@ -150,6 +150,7 @@ The [examples](examples/README.md) show most of the left column. This picture is
 ## Documentation
 
 - [The language](docs/language.md)
+- [Files, programs, input](docs/system.md)
 - [huz for AI agents](docs/ai-agents.md)
 - [huz in your editor](editors/README.md): VS Code, Vim, Neovim, Emacs, Sublime Text
 - [How the compiler works](docs/internals.md)

@@ -55,6 +55,7 @@ another system than your own.
 | a mistake that the compiler reports | `tests/errors/NAME.huz`, which ends with `# error: LINE: the message` |
 | `huz test` | `tests/check/` |
 | a keyword, or the name of a built-in function or type | the word in `editors/`; `python3 tests/editors/run.py` says where |
+| `lib/os.huz`, `files.huz`, `input.huz` | a question in `tests/system/worker.huz`, and what Python says to it in `tests/system/run.py` |
 | a math function | nothing, but `python3 tests/math/accuracy.py` must stay below its limits. It also takes a `--seed` and a `--count` |
 | an optimisation | a test in `tests/lang`, and a run of `make fuzz`, see below |
 | `a64.c`, `x64.c` or `native_regs.h` | a case in `tests/backend/ops.c` or `whole.c`, for every processor |
