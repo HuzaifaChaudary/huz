@@ -809,6 +809,33 @@ static void executables(const char *dir) {
   for (u32 k = 0; k < 3; k++) b_free(&b[k]);
 }
 
+HUZ_ABI i64 huz_os_now(void);
+
+// A program that needs HUZ_RT_MORE starts as the other start program
+static void larger_runtime(const char *dir) {
+  B b;
+  b_init(&b, "main");
+  u32 t = reg(&b, T_I64);
+  call(&b, IR_RT, RT_os_now, NULL, 0, &t, 1);
+  call(&b, IR_RT, RT_out_int, &t, 1, NULL, 0);
+  ret(&b, NULL, 0);
+  Nat nat;
+  nat_make(&nat, (IrFunc *[]){&b.f}, 1, 1, NULL, 0);
+  char path[1024], out[256];
+  snprintf(path, sizeof path, "%s/huz_exe_more", dir);
+  g_more = true;
+  CHECK(write_exe(&nat, path), "write %s", path);
+  g_more = false;
+  const i64 before = huz_os_now();
+  const int rc = run_exe(path, (char *[]){path, NULL}, out, sizeof out);
+  const i64 then = strtoll(out, NULL, 10), after = huz_os_now();
+  CHECK(rc == 0 && before <= then && then <= after, "larger runtime: code %d, %s", rc, out);
+  check_signature(path);
+  unlink(path);
+  nat_free(&nat);
+  b_free(&b);
+}
+
 static void large_module(const char *dir) { // several MB of code, calls across all of it
 
   enum { N = 6000 };
@@ -896,6 +923,7 @@ int main(int argc, char **argv) {
   aligned();
   big_frames();
   executables(dir);
+  larger_runtime(dir);
   large_module(dir);
   return report("whole");
 }

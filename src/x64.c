@@ -595,7 +595,7 @@ static void call_image(Cg *c, u32 target) {
 
 static void call_rt(Cg *c, u32 id) {
   if (!c->calls) alu_imm(c, W, AND, R(RSP), -16); // this one does not return, and the frame was not made for it
-  ins(c, 0xff, 2, at(CTX, (i32)id * 8));
+  ins(c, 0xff, 2, at(CTX, (i32)HUZ_SLOT(id) * 8));
 }
 
 static void trap_call(Cg *c, u32 kind) {

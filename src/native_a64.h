@@ -1,5 +1,5 @@
 // native_a64.h - part of native.c: the code that every arm64 image contains, and how calls and addresses are filled in.
-_Static_assert(offsetof(HuzCtx, bump) == 2312 && offsetof(HuzCtx, bump_end) == 2320, "used in the code below");
+_Static_assert(offsetof(HuzCtx, bump) == 1032 && offsetof(HuzCtx, bump_end) == 1040, "used in the code below");
 _Static_assert(RT_alloc * 8 == 16 && RT_grow * 8 == 40, "used in the code below");
 extern const uint8_t shared[] __asm("_huz_image_code"), shared_new[] __asm("_huz_image_new");
 extern const uint8_t shared_grow[] __asm("_huz_image_grow"), shared_end[] __asm("_huz_image_end");
@@ -28,9 +28,9 @@ __asm__(
     ".p2align 4\n"
     "_huz_image_new:\n" // x16 = bytes; the free list is empty: cut the block from fresh memory
     "  str x0, [sp, #-16]!\n"
-    "  ldr x17, [x28, #2312]\n  ldr x0, [x28, #2320]\n"
+    "  ldr x17, [x28, #1032]\n  ldr x0, [x28, #1040]\n"
     "  add x16, x17, x16\n  cmp x16, x0\n  ldr x0, [sp], #16\n  b.hi 1f\n"
-    "  str x16, [x28, #2312]\n  mov x16, x17\n  ret\n"
+    "  str x16, [x28, #1032]\n  mov x16, x17\n  ret\n"
     "1: sub x16, x16, x17\n"
     "  huz_save\n"
     "  mov x0, x16\n  ldr x16, [x28, #16]\n  blr x16\n  mov x16, x0\n"

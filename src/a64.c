@@ -469,7 +469,7 @@ static void call_image(Cg *c, u32 target) {
 }
 
 static void call_rt(Cg *c, u32 id) {
-  E(c, LDRX | id << 10 | CTX << 5 | S0);
+  E(c, LDRX | HUZ_SLOT(id) << 10 | CTX << 5 | S0);
   E(c, BLR | S0 << 5);
 }
 

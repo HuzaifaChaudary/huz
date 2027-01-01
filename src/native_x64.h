@@ -1,6 +1,6 @@
 // native_x64.h - part of native.c: the code that every x86-64 image contains, and how calls and addresses are filled in.
 // Inside .macro there must be no positive constants like $160: Apple's assembler reads that as argument 1 and "60".
-_Static_assert(offsetof(HuzCtx, bump) == 2312 && offsetof(HuzCtx, bump_end) == 2320, "used in the code below");
+_Static_assert(offsetof(HuzCtx, bump) == 1032 && offsetof(HuzCtx, bump_end) == 1040, "used in the code below");
 _Static_assert(RT_alloc * 8 == 16 && RT_grow * 8 == 40, "used in the code below");
 extern const uint8_t shared[] __asm("_huz_image_code"), shared_new[] __asm("_huz_image_new");
 extern const uint8_t shared_grow[] __asm("_huz_image_grow"), shared_end[] __asm("_huz_image_end");
@@ -27,8 +27,8 @@ __asm__(".text\n.p2align 4\n"
         "  pushq %r15\n  movq %rsi, %r15\n  callq *%rdi\n  popq %r15\n  retq\n"
         ".p2align 4\n"
         "_huz_image_new:\n" // rax = bytes; the free list is empty: cut the block from fresh memory
-        "  movq %rax, %rdx\n  movq 2312(%r15), %rax\n  addq %rax, %rdx\n  cmpq 2320(%r15), %rdx\n  ja 1f\n"
-        "  movq %rdx, 2312(%r15)\n  retq\n"
+        "  movq %rax, %rdx\n  movq 1032(%r15), %rax\n  addq %rax, %rdx\n  cmpq 1040(%r15), %rdx\n  ja 1f\n"
+        "  movq %rdx, 1032(%r15)\n  retq\n"
         "1: subq %rax, %rdx\n"
         "  huz_save\n"
         "  movq %rdx, %rdi\n  callq *16(%r15)\n"

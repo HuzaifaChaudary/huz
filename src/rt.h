@@ -19,7 +19,9 @@
 
 // X(name, results, arguments). i = any integer or bool in a 64-bit register, p = pointer, d = f64.
 // Two results come back as a C struct of two 64-bit words (x0, x1 on arm64).
-#define HUZ_RT(X)                                                                                \
+//
+// These are in every program.
+#define HUZ_RT_BASE(X)                                                                           \
   X(trap, "", "ii")         /* TrapKind, line. Never returns                                 */  \
   X(check_fail, "", "pii")  /* message, length, line. Never returns                          */  \
   X(alloc, "p", "i")        /* bytes (0 gives a non-null dummy)                              */  \
@@ -73,27 +75,45 @@
   X(pack, "i", "pi")        /* a number, 7 bits in each byte, at p -> its 1 to 10 bytes       */ \
   X(unpack, "ii", "pi")     /* the number at the start of n bytes, its bytes; 0 bytes: none   */
 
+// These are only in programs that call one of them: there are two start programs for instant builds and two runtimes for
+// build -O, without them and with them (HUZ_MORE in native.mk and llvm.mk, g_more in backend.h). Each list has a file of
+// its own, which says what the functions do and is included at the end of rt.c. At most 6 letters for the arguments.
+#define HUZ_RT_PROC(X) /* rt_proc.h: this program, its surroundings, other programs */ \
+  X(os_now, "i", "")   /* nanoseconds since the start of 1970 */
+
+#define HUZ_RT_MORE(X) HUZ_RT_PROC(X)
+
+#define HUZ_RT(X) HUZ_RT_BASE(X) HUZ_RT_MORE(X)
+
 typedef enum {
 
 #define X(n, r, a) RT_##n,
-  HUZ_RT(X)
+  HUZ_RT_BASE(X) RT_MORE, // the first one of HUZ_RT_MORE
+  RT_LAST_BASE = RT_MORE - 1,
+  HUZ_RT_MORE(X)
 #undef X
       RT_COUNT
 } RtId;
 
-#define HUZ_FN_SLOTS 256 // fixed, so offsets below never move
+#define HUZ_FN_SLOTS 96 // fixed, so offsets below never move
 #define HUZ_CLASSES 33  // class k holds blocks of 16*k bytes, 1 <= k <= 32
 
 typedef struct HuzCtx {
   void *fn[HUZ_FN_SLOTS];         // offset 0: runtime entry points by RtId
-  void *free_small[HUZ_CLASSES];  // offset 2048: heads of the free lists; the first 8 bytes of a
+  void *free_small[HUZ_CLASSES];  // offset 768: heads of the free lists; the first 8 bytes of a
                                   // free block point to the next one
   char *bump, *bump_end;          // fresh memory that NEW falls back to
   const char *files;              // module data: NUL-terminated file names, for trap messages
   HUZ_ABI int64_t (*entry)(void); // LLVM builds only
+#ifdef HUZ_MORE
+  void *more[RT_COUNT - RT_MORE]; // the functions of HUZ_RT_MORE, as in fn
+#endif
 } HuzCtx;
 
 #define HUZ_OFF_FREE (HUZ_FN_SLOTS * 8) // byte offset of free_small in HuzCtx
+#define HUZ_OFF_MORE ((HUZ_FN_SLOTS + HUZ_CLASSES + 4) * 8)
+// Where a runtime function stands in HuzCtx, in words
+#define HUZ_SLOT(id) ((id) < RT_MORE ? (id) : HUZ_OFF_MORE / 8 + (id) - RT_MORE)
 
 extern HuzCtx huz_ctx;
 

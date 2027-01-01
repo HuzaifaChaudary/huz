@@ -8,12 +8,13 @@
 #define SEG_ALIGN 65536u // the largest page size of Linux on arm64
 
 static bool open_stub(Stub *s) {
-  const Elf64_Ehdr *eh = (const Elf64_Ehdr *)(const void *)stub_file;
-  const Elf64_Phdr *ph = (const Elf64_Phdr *)(const void *)(stub_file + eh->e_phoff);
-  const Elf64_Shdr *sh = (const Elf64_Shdr *)(const void *)(stub_file + eh->e_shoff);
+  const uint8_t *file = g_more ? stub_more : stub_file;
+  const Elf64_Ehdr *eh = (const Elf64_Ehdr *)(const void *)file;
+  const Elf64_Phdr *ph = (const Elf64_Phdr *)(const void *)(file + eh->e_phoff);
+  const Elf64_Shdr *sh = (const Elf64_Shdr *)(const void *)(file + eh->e_shoff);
   uint64_t top = 0;
   bool note = false;
-  *s = (Stub){0};
+  *s = (Stub){.file = file};
   for (int i = 0; i < eh->e_phnum; i++) {
     note |= ph[i].p_type == PT_NOTE;
     if (ph[i].p_type != PT_LOAD) continue;
@@ -26,12 +27,12 @@ static bool open_stub(Stub *s) {
   s->base = ((top + SEG_ALIGN - 1) & ~(uint64_t)(SEG_ALIGN - 1)) + s->at % SEG_ALIGN;
   for (int i = 0; i < eh->e_shnum; i++) {
     if (sh[i].sh_type != SHT_SYMTAB) continue;
-    const Elf64_Sym *y = (const Elf64_Sym *)(const void *)(stub_file + sh[i].sh_offset);
+    const Elf64_Sym *y = (const Elf64_Sym *)(const void *)(file + sh[i].sh_offset);
     const uint32_t n = (uint32_t)(sh[i].sh_size / sizeof *y);
     if (!(s->sym = calloc(n + 1, sizeof *s->sym))) return false;
     for (uint32_t k = 0; k < n; k++)
       if (ELF64_ST_BIND(y[k].st_info) != STB_LOCAL && y[k].st_shndx != SHN_UNDEF && y[k].st_shndx < SHN_LORESERVE)
-        s->sym[s->nsym++] = (ExeSym){(const char *)stub_file + sh[sh[i].sh_link].sh_offset + y[k].st_name,
+        s->sym[s->nsym++] = (ExeSym){(const char *)file + sh[sh[i].sh_link].sh_offset + y[k].st_name,
                                      y[k].st_value, y[k].st_size, ELF64_ST_TYPE(y[k].st_info) == STT_OBJECT};
   }
   return true;
@@ -51,7 +52,7 @@ static uint8_t *exe_new(const Stub *s, uint64_t size, const ExeSym *fn, uint32_t
   *total = (nfn ? headers + S_COUNT * sizeof(Elf64_Shdr) : symbols) + sizeof(Trailer);
   uint8_t *f = calloc(1, *total);
   if (!f) return NULL;
-  memcpy(f, stub_file, s->end);
+  memcpy(f, s->file, s->end);
   Elf64_Ehdr *eh = (Elf64_Ehdr *)(void *)f;
   Elf64_Phdr *ph = (Elf64_Phdr *)(void *)(f + eh->e_phoff);
   const Elf64_Phdr *text = NULL, *data = NULL;

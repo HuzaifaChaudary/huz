@@ -30,6 +30,7 @@ source ──► lexer, parser ──► checks and lowering ──► IR ──
 | `stub.c`, `exe*.h` | that executable, for macOS, Linux and Windows |
 | `llvm.c`, `llvm_*.h`, `link*.h` | the optimising back end: IR to LLVM's language, clang, linking. `no_llvm.c` takes its place on Intel Macs |
 | `rt.c`, `rt_*.h` | the runtime that every program contains: memory, output, text, sorting |
+| `rt_proc.h` | the part of the runtime that only some programs contain |
 | `os.c`, `os_*.h` | what the compiler needs from the operating system |
 | `simd.h` | vectors of 16 bytes under one name for both kinds of processor |
 | `ir.c`, `ir_check.c` | printing and checking IR |
@@ -48,7 +49,9 @@ the instant build profits as well.
 On macOS that also avoids the check of an executable that starts for the first time, 0.35 to 0.42 s on our machine.
 
 **The runtime is part of the compiler.** It was compiled when huz itself was built. An executable is a copy
-of it with the program put in.
+of it with the program put in. There are two of them: programs that call a function of the list `HUZ_RT_MORE` in `rt.h`
+get the larger one, so that the others do not carry what they do not use. A new function of the runtime that not
+every program needs is a line in that list and its code in a file `rt_*.h`.
 
 **So is the library.** The files of `lib/` are in there as text, compressed and without their tests (`pack.c`). Only those
 that a program names with `use` are unpacked, and of these only the functions that it calls are compiled.
@@ -225,8 +228,9 @@ extern "huz" fun clock_ns() int                 # one alone
 
 Three steps make a new one:
 
-1. Write `HUZ_ABI ... huz_NAME(...)` in `rt.c` or a header that it includes, and its prototype in `rt.h`.
-2. Add `X(NAME, results, arguments)` at the end of `HUZ_RT` in `rt.h`. A letter stands for each word of 64 bits.
+1. Write `HUZ_ABI ... huz_NAME(...)` in a file `rt_*.h` that `rt.c` includes at its end, under `HUZ_MORE`.
+2. Add `X(NAME, results, arguments)` to a list of `HUZ_RT_MORE` in `rt.h`, so that only programs that call it contain
+   it. A letter stands for each word of 64 bits, and six are the most for the arguments.
 3. Declare it with `extern "huz"` in the library file. The compiler compares the types with the letters.
 
 | letters | argument | result |

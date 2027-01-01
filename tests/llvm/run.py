@@ -49,9 +49,10 @@ def build(out, jobs, built):
     if platform.machine() in ("x86_64", "AMD64"):
         c.append("-march=x86-64-v3")
     if MAC:
-        must(["clang", "-std=c17", "-O3", *RT, "-fno-stack-protector", "-DHUZ_LLVM_MAIN", "-c", "src/rt.c", "-o", f"{out}/rt_llvm.o"])
         must(["clang", "-std=c17", *RT, "-DHUZ_IMAGE_STUB", "-c", "src/llvm.c", "-o", f"{out}/image_stub.o"])
-        must(["clang", *RT, f"{out}/rt_llvm.o", f"{out}/image_stub.o", "-o", f"{out}/rt_llvm.image"])
+        for name, flags in ("rt_llvm", []), ("rt_llvm_more", ["-DHUZ_MORE"]):
+            must(["clang", "-std=c17", "-O3", *RT, "-fno-stack-protector", "-DHUZ_LLVM_MAIN", *flags, "-c", "src/rt.c", "-o", f"{out}/{name}.o"])
+            must(["clang", *RT, f"{out}/{name}.o", f"{out}/image_stub.o", "-o", f"{out}/{name}.image"])
     extra = [f"{built}/os.o", f"{built}/native.o"]
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         list(ex.map(must, [

@@ -363,11 +363,12 @@ __attribute__((no_sanitize("undefined"))) static void rt_call_(u32 id, const u64
       memcpy(&d[nf++], &args[i], 8);
     else
       x[ni++] = args[i];
+  void *fn = ((void **)&huz_ctx)[HUZ_SLOT(id)];
   if (RT_SIG[id][0][0] == 'd') {
-    res[0] = of_d(((AnyFlt)huz_ctx.fn[id])(x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], d[0], d[1], d[2]));
+    res[0] = of_d(((AnyFlt)fn)(x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], d[0], d[1], d[2]));
     return;
   }
-  HuzII r = ((AnyInt)huz_ctx.fn[id])(x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], d[0], d[1], d[2]);
+  HuzII r = ((AnyInt)fn)(x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], d[0], d[1], d[2]);
   if (RT_SIG[id][0][0]) res[0] = (u64)r.a;
   if (RT_SIG[id][0][0] && RT_SIG[id][0][1]) res[1] = (u64)r.b;
 }

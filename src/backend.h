@@ -6,6 +6,9 @@
 // LC_UUID or build id), so that the next build can see that there is nothing to do.
 extern uint8_t g_build_id[16];
 
+// Does the program call a runtime function of HUZ_RT_MORE (rt.h)? Then both back ends give it the larger runtime.
+extern _Atomic bool g_more;
+
 // HUZ_NO=name,name turns single optimisations off, to measure and test them. These are the front end's
 // own; llvm.c has more.
 #define FRONT_SWITCHES(X)                                                                          \
