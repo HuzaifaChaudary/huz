@@ -385,7 +385,14 @@ static bool early(Look *o, Node *n, Type *want, Early *v) {
 // stays inside its list, asking cannot fail, and the stepped numbers themselves are exact.
 #define EARLY 16 // rounds between the two looks, and from the near one to the round itself
 #define MANY 256 // a loop with fewer rounds does not earn back the start of the two copies
-#define LARGE (20 << 20) // bytes: smaller lists are mostly in the cache, where a look costs more than it saves
+// Bytes of lists from which a look pays. Smaller lists are mostly in the cache, where a look costs more than it saves.
+// Measured with a union-find of 4 to 48 MB: ARM servers and Intel gain 10 to 20% from 4 MB on; AMD's Zen 3 and Apple's
+// M2 lose 1 to 6% below 16 MB, are level there and gain above. At 48 MB the loop is 1.2 to 1.7 times as fast on all.
+#if defined __aarch64__ && !defined __APPLE__
+#define LARGE (4 << 20)
+#else
+#define LARGE (16 << 20)
+#endif
 #define STEPS 24 // statements of a round that a look follows
 
 static Room room(Look *o, Node *n) { // the list that a name stands for, also as an argument written xs!
