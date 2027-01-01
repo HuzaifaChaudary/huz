@@ -1,8 +1,13 @@
 name: Benchmarks
 
-# Times the programs in benchmarks/programs on every system. Started by hand: gh workflow run benchmarks.yml
+# On this branch: times builds of huz from several branches side by side, on the same machine.
 on:
   workflow_dispatch:
+    inputs:
+      systems: { default: '["macos-15", "ubuntu-24.04-arm", "ubuntu-24.04", "windows-2025"]' }
+      programs: { default: "all" }
+      refs: { default: "main" }
+      rounds: { default: "7" }
 
 permissions:
   contents: read
@@ -12,19 +17,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: [macos-15, ubuntu-24.04-arm, ubuntu-24.04, windows-2025]
+        system: ${{ fromJSON(inputs.systems) }}
+        try: [1, 2, 3]
     runs-on: ${{ matrix.system }}
     timeout-minutes: 30
     defaults:
       run:
         shell: bash
+    env:
+      REFS: ${{ inputs.refs }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - if: runner.os != 'Windows'
-        run: make -j3
-      - if: runner.os == 'Windows'
-        run: mingw32-make -j4 CC="clang -target x86_64-w64-windows-gnu"
-      - run: python benchmarks/run.py --rounds 10 | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: |
+          here=$PWD; X=; [ "$RUNNER_OS" = Windows ] && here=$(cygpath -m "$here") && X=.exe
+          clang --version | head -1
+          for ref in $REFS; do
+            git worktree add -q --detach "../huz-$ref" "$(git rev-parse -q --verify "origin/$ref" || echo "$ref")"
+            if [ -n "$X" ]; then mingw32-make -s -C "../huz-$ref" -j4 CC="clang -target x86_64-w64-windows-gnu"; else make -s -C "../huz-$ref" -j4; fi
+            list="$list $ref=$here/../huz-$ref/build/huz$X"
+          done
+          python benchmarks/variants.py ${{ inputs.rounds }} ${{ inputs.programs }} $list
