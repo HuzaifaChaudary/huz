@@ -209,6 +209,11 @@ fun product()
   f := 1
   for i in 1..30
     f *= i
+fun ctz(x: int) int = 4000000000000000000 + x # not the one of the language, which gives at most 64
+fun sum_of_an_own_ctz()
+  n := 0
+  for i in 0..5
+    n += ctz(i)
 pick args()[0]
   "hidden_index": hidden_index()
   "hidden_index_in_one_branch": hidden_index_in_one_branch()
@@ -250,4 +255,5 @@ pick args()[0]
   "sum_of_rests": sum_of_rests()
   "small_sum": small_sum()
   "product": product()
+  "sum_of_an_own_ctz": sum_of_an_own_ctz()
   _: panic("unknown case")
