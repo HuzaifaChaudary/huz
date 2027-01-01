@@ -190,6 +190,12 @@ The front end, the optimisations on the IR and most of the runtime do not know w
   `huz.exe` for the compiler. `text.lines()` accepts the line ends of Windows.
 - **Old processors.** Code for x86-64 uses AVX2 and what came with it. `cpu.h` tests that once at the start and says so if
   something is missing.
+- **What clang is told about the processor.** With `-O`, code is made for the very processor the compiler runs on. Three
+  measured settings come on top of clang's own (`llvm.c`). On AMD Zen 3 and newer, loops get fewer copies of their
+  bodies: that saves a third of the build time. On ARM's Neoverse N2, loops on vectors get four copies, not two. On AMD
+  Zen 5, innermost loops start at a 64-byte line of memory: a small loop that lies across two lines is slow there, and
+  a search with a heap was 5 to 8% slower whenever its loop of 53 bytes did. clang 18 does not know Zen 5 yet, so
+  `cpu.h` asks the processor.
 
 **Another system** needs its own version of `rt_os.h` and `os_unix.h`, and an `exe_*.h` if it has its own file format.
 **Another processor** needs the counterpart of `a64.c`, `native_a64.h` and `simd.h`. `tests/backend` then checks every

@@ -35,6 +35,18 @@ __attribute__((target("arch=x86-64"), noinline)) static bool cpu_is_enough(void)
   __asm__("cpuid" : "+a"(a), "=b"(b), "=c"(c), "=d"(d));
   return c >> 5 & 1; // LZCNT
 }
+
+// Is this an AMD Zen 5? clang 18 does not know it yet and takes it for no processor in particular, so the compiler
+// asks the processor itself (family 26).
+static inline bool cpu_is_zen5(void) {
+  uint32_t a = 0, b, c, d;
+  __asm__("cpuid" : "+a"(a), "=b"(b), "=c"(c), "=d"(d));
+  if (b != 0x68747541 || d != 0x69746e65 || c != 0x444d4163) return false; // "AuthenticAMD"
+  a = 1;
+  __asm__("cpuid" : "+a"(a), "=b"(b), "=c"(c), "=d"(d));
+  return (a >> 8 & 15) + (a >> 20 & 255) == 26;
+}
 #else
 static inline bool cpu_is_enough(void) { return true; }
+static inline bool cpu_is_zen5(void) { return false; }
 #endif

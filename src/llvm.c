@@ -34,6 +34,7 @@ __asm__(".section __HUZ,__text,regular,pure_instructions\n"
         "bl _memset_pattern4\nbl _memset_pattern8\nbl _memset_pattern16\n");
 #else
 #include "backend.h"
+#include "cpu.h"
 #include "embed.h"
 #include "os.h"
 #include "rt.h"
@@ -2903,6 +2904,12 @@ static void set_command(Pool *p) {
   // For AMD's Zen 3 and newer LLVM copies the bodies of loops until they have 108 instructions and more, for Intel's
   // processors 72. Choosing addresses for the long ones takes ten times as long and a third of all the time.
   if (zen) p->argv[n++] = "-mllvm", p->argv[n++] = "-unroll-partial-threshold=72";
+  // On AMD's Zen 5 a small loop that lies across two 64-byte lines of memory is slow. The loop that lets an entry
+  // sink into a heap is 53 bytes long: where it crossed a line, the whole dijkstra program took 66 to 68 ms, and 61
+  // to 63 where it did not, on Windows and on Linux, built by huz or by clang from C (15 builds on each of four
+  // machines, no exception). So the innermost loops start at a line there. On Zen 3, Zen 4 and Intel's processors
+  // the same crossing costs nothing or up to 2%.
+  if (cpu_is_zen5()) p->argv[n++] = "-mllvm", p->argv[n++] = "-x86-experimental-pref-innermost-loop-alignment=6";
   // For ARM's Neoverse N2 LLVM makes at most two copies of a loop on vectors. With four, lu is 6% faster and jacobi
   // 3% (clang 18), and none of the other benchmark programs is slower.
   if (n2) p->argv[n++] = "-mllvm", p->argv[n++] = "-force-target-max-vector-interleave=4";

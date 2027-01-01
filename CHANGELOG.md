@@ -34,6 +34,9 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
   calls only the rest of itself. A search that tries every way, as for queens on a board, is up to 1.1 times as fast
 - `build -O` on Intel and AMD processors: where such a call is left out, what the caller does with its result is done
   on the spot, with a result that is often a known number. The same search is 1.02 to 1.16 times as fast again
+- `build -O` on AMD Zen 5 processors: innermost loops start at a 64-byte line of memory. A small loop that lies across
+  two lines is slow on these processors: a search for the cheapest ways with a heap is 5% faster, and no benchmark
+  program is slower
 - `build -O` on Macs with Apple's processors: since 0.2.0 one of huz's settings for clang switched off, as a side effect
   in clang 21 and older, what clang knows about these processors: every loop on vectors got two copies at most, where
   clang means to make four. The setting is gone; it no longer made anything faster
