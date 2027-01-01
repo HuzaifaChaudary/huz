@@ -15,7 +15,8 @@
 // of 8 bytes): there they would cost more than they bring.
 //
 // What a loop needs: nothing but its counter ends it, the counter goes up or down by one, there is no jump and no call
-// in it, and its first write moves by one element with every round.
+// in it, its first write moves by one element with every round, and what stands in front of that write can be done
+// twice (see line_again).
 //
 // Where the write should start was measured for six kinds of loops (up and down, filling a list from another one,
 // changing it with another one, changing it with itself) on AMD Zen 3, 4 and 5 and on three kinds of Intel Xeon: at a
@@ -31,6 +32,7 @@ typedef struct {
   uint32_t iv, store;        // the counter; the first write
   bool down, back;           // the counter goes down; so do the addresses
   uint32_t at;               // where in a line the write shall start: 0, or LINE / 2 (see line_up)
+  bool any;                  // for tests: however few rounds the loop has, if they are more than the single ones
   uint32_t steps;            // how much of the search is left
 } Lines;
 
@@ -69,6 +71,32 @@ static int64_t line_moves(Lines *L, uint32_t v, uint32_t at) {
     }
   }
   return 0; // from outside the loop
+}
+
+// A round that leaves in front of its write is made again by the loop itself, from its start. So what stands in
+// front of the write must come out the same the second time: it stores nothing, and it changes no number that a
+// round reads before it has written it, such as a sum, or a number that each round makes from the one before.
+static bool line_again(const Lines *L) {
+  const IrFunc *f = L->f;
+  if (L->store - L->loop > LINE_STEPS) return false;
+  for (uint32_t i = L->loop + 2; i < L->store; i++) {
+    const Ins *n = &f->code[i];
+    uint32_t w[4], nw = writes(f, n, w, 4);
+    if (n->op == IR_ST || nw > 4) return false;
+    const bool flags = n->op == IR_ADDF || n->op == IR_SUBF || n->op == IR_MULF;
+    while (nw-- > 0) {
+      if (flags && w[nw] == n->c && n->c != n->dst) continue; // a flag that is set twice is set
+      bool fresh = false;                                      // the round has written it before it reads it
+      for (uint32_t j = L->loop + 2; j <= i && !fresh; j++) {
+        uint32_t r[4], nr = reads(f, &f->code[j], r, 4);
+        if (nr > 4) return false;
+        while (nr-- > 0)
+          if (r[nr] == w[nw]) return false;
+        fresh = j < i && touched(f, j, j + 1, w[nw], true);
+      }
+    }
+  }
+  return true;
 }
 
 static bool plan_lines(Lines *L) {
@@ -118,7 +146,7 @@ static bool plan_lines(Lines *L) {
     default: break;
     }
   }
-  if (L->store == NONE || touched(f, L->loop, L->latch, L->iv, true)) return false;
+  if (L->store == NONE || touched(f, L->loop, L->latch, L->iv, true) || !line_again(L)) return false;
   return test->fl & F_IMM || !touched(f, L->loop, L->end, test->b, true);
 }
 
@@ -138,7 +166,7 @@ static void put_lines(Copy *c, const Lines *L) {
   const uint32_t end = test->fl & F_IMM ? jam_const(&o, T_I64, (int32_t)test->b) : test->b;
   const uint32_t left = jam_vreg(c, T_I64), last = jam_vreg(c, test->ty);
   jam_ins(&o, IR_SUBW, T_I64, left, L->down ? L->iv : end, L->down ? end : L->iv, 0, 0, 0);
-  jam_ins(&o, IR_JCC, T_I64, 0, left, 65536 / (size * size), old, CC_LT, F_IMM);
+  jam_ins(&o, IR_JCC, T_I64, 0, left, L->any ? LINE / size + 1 : 65536 / (size * size), old, CC_LT, F_IMM);
   jam_ins(&o, L->down ? IR_SUBW : IR_ADDW, test->ty, last, L->iv, LINE / size, 0, 0, F_IMM);
   jam_ins(&o, IR_LOOP, 0, 0, 2, 0, 0, 0, 0);
   jam_ins(&o, IR_LABEL, 0, 0, top, 0, 0, 0, 0);
@@ -184,6 +212,7 @@ static IrFunc *line_up(const Em *e, const IrFunc *f) {
     // writes from the middle, 31 ms as it falls and 35 ms with writes from a line, on three machines. Why is not
     // known; the same loop walking up has no such wish. So that loop starts in the middle.
     plan[n].at = e->mod->zen4 && plan[n].back && line_reads_itself(&plan[n]) ? LINE / 2 : 0;
+    plan[n].any = e->mod->any_line;
     n++;
     loop = NONE; // only innermost loops
   }

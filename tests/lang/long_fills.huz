@@ -90,9 +90,47 @@ fun bytes(start: int) int
   for i in 0..n + 16: s += (int(a[i]) + int(b[i]) * 3) * (i % 7 + 1)
   ret s
 
+# Rounds that step a number of their own before they write: a round that is started twice must not step it twice.
+# The sums weigh every element with its place, so that a list that is right but moved by one element is seen.
+fun carried(start: int) int
+  a := [u8(0): N1 + 16]
+  x: u64 = 88172645463325252
+  for i in start..start + N1
+    x = x *% 6364136223846793005 +% 1442695040888963407
+    a[i] = u8%(x >> 50)
+  b := [u16(0): N2 + 16]
+  for i in rev start..start + N2
+    x = x *% 6364136223846793005 +% 1442695040888963407
+    b[i] = u16%(x >> 40)
+  c := [i32(0): N4 + 16]
+  step: i32 = 1
+  for i in start..start + N4
+    step = step * 3 % 1009
+    c[i] = step + i32(i % 5)
+  d := [0: N8 + 16]
+  s := 0
+  for i in start..start + N8
+    s += i * 3 + 1
+    d[i] = s
+  t := 7
+  for i in rev start..start + N8
+    t = (t * 31 + d[i]) % 1000003
+    d[i] += t
+  e := [0.0: N8 + 16]
+  f := 1.0
+  for i in start..start + N8
+    f = f * 0.999 + 0.5
+    e[i] = f
+  h := 0
+  for i in 0..N1 + 16: h = (h * 31 + int(a[i])) % 1000000007
+  for i in 0..N2 + 16: h = (h * 31 + int(b[i])) % 1000000007
+  for i in 0..N4 + 16: h = (h * 31 + int(c[i])) % 1000000007
+  for i in 0..N8 + 16: h = (h * 31 + d[i] % 1000 + int(e[i] * 100.0)) % 1000000007
+  ret h
+
 # One call after the other, not in a loop: there the functions would become part of the loop around them.
 fun show(start: int)
-  say "{start}: {floats(start):.3} {small_floats(start):.3} {ints(start)} {halves(start)} {words(start)} {bytes(start)}"
+  say "{start}: {floats(start):.3} {small_floats(start):.3} {ints(start)} {halves(start)} {words(start)} {bytes(start)} {carried(start)}"
 
 show(0)
 show(1)

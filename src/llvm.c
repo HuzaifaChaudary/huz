@@ -386,6 +386,7 @@ typedef struct { // facts about the module, shared by the parts it is split into
   uint32_t nparts;
   uint32_t off;  // optimisations that are switched off, one bit per OPT_*
   bool any_nest; // for tests: run nests in step even if that does not pay
+  bool any_line; // for tests: short loops start their writes at a line too, see llvm_lines.h
   uint8_t more_lanes; // for tests: and so many rounds at a time (12 or 16)
   uint8_t scan_one, scan_bytes; // a search: a look at so many elements, vectors of so many bytes, see llvm_scans.h
   bool fuses;    // there are sums of products with one rounding
@@ -3279,7 +3280,7 @@ static void prepare(Mod *mod, const IrModule *m) {
   mod->off = switched_off();
   if (enabled(mod, OPT_ends) && (mod->ends = split_ends(m, enabled(mod, OPT_unroll)))) m = &mod->ends->m;
   uint32_t nf = m->nfuncs, sp = 0;
-  mod->m = m, mod->any_nest = getenv("HUZ_LLVM_NESTS") != NULL;
+  mod->m = m, mod->any_nest = getenv("HUZ_LLVM_NESTS") != NULL, mod->any_line = getenv("HUZ_LLVM_LINES") != NULL;
   if (mod->any_nest) mod->more_lanes = !strcmp(getenv("HUZ_LLVM_NESTS"), "16") ? 16 : !strcmp(getenv("HUZ_LLVM_NESTS"), "12") ? 12 : 0;
   mod->scan_one = mod->triple && !strncmp(mod->triple, "aarch64", 7) ? SCAN_ONE_ARM_SERVER : SCAN_ONE; // Apple: arm64
   mod->scan_bytes = SCAN_BYTES;

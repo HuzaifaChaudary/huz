@@ -37,10 +37,10 @@ fun swap(data!: [u8])
 
 # two bytes of a round change places by way of the table
 fun pairs(data!: [u8])
-  tab := ALL.bytes()
+  tab := B64.bytes()
   for i in 0..data.len / 2
-    a := tab[int(data[2 * i + 1])]
-    b := tab[int(data[2 * i]) >> 1]
+    a := tab[int(data[2 * i + 1]) >> 2]
+    b := tab[int(data[2 * i]) & 63]
     data[2 * i] = a
     data[2 * i + 1] = b
 

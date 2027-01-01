@@ -4,12 +4,13 @@
   python3 tests/random/run.py [--compiler PATH] [--seed N] [--count N] [-j N] [--keep FOLDER]
 
 Every file holds many tests: a bit of everything (gen.py), or mostly maps (maps.py), limits of numbers (ranges.py),
-loops over lists (lists.py), lists of indexes (links.py), loops that jump about in lists (jumps.py) or functions that call themselves (calls.py). The four ways are
+loops over lists (lists.py), lists of indexes (links.py), loops that jump about in lists (jumps.py), functions that call themselves (calls.py) or bytes that go through
+small tables (byteloops.py). The four ways are
 the native back end and LLVM (-O), each
-with all optimisations and with HUZ_NO=all. Output, exit code, message and line must be the same. A
+with all optimisations and with HUZ_NO=all; on Intel and AMD processors there is a fifth, see WAYS. Output, exit code, message and line must be the same. A
 difference is made as small as possible and printed. The same seed and count give the same programs.
 """
-import argparse, multiprocessing, os, re, shutil, subprocess, sys, tempfile, time
+import argparse, multiprocessing, os, platform, re, shutil, subprocess, sys, tempfile, time
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -34,6 +35,7 @@ WAYS = {  # options and environment. One thread for LLVM, whose work is heavy; f
     "-O, HUZ_EARLY=always, HUZ_RANGES=check": (["-O"], {"HUZ_JOBS": "1", "HUZ_EARLY": "always", "HUZ_RANGES": "check"}),
     "-O, HUZ_NO=unroll": (["-O"], {"HUZ_JOBS": "1", "HUZ_NO": "unroll"}),  # a function that calls itself is cut in two on every processor (llvm_ends.h)
     "-O, HUZ_NO=unroll, HUZ_RANGES=check": (["-O"], {"HUZ_JOBS": "1", "HUZ_NO": "unroll", "HUZ_RANGES": "check"}),
+    "-O, HUZ_LLVM_LINES=1": (["-O"], {"HUZ_JOBS": "1", "HUZ_LLVM_LINES": "1"}),  # Intel and AMD: short loops start their writes at a 64-byte line too (llvm_lines.h)
 }
 MEMORY = 1 << 30
 KINDS = {"mixed": gen.Gen, "maps": maps.Maps, "blocks": blocks.Blocks, "ranges": ranges.Ranges, "chains": chains.Chains, "rows": rows.Rows, "lists": lists.Lists, "steps": steps.Steps, "links": links.Links, "jumps": jumps.Jumps, "calls": calls.Calls, "bytes": byteloops.Bytes}
@@ -348,7 +350,7 @@ def main():
     ap.add_argument("--size", type=int, default=200, help="functions in a file; a fifth of that for maps, whose functions are long")
     ap.add_argument("--only", choices=KINDS, help="one kind of programs; without it, a mix of most of them")
     ap.add_argument("-j", type=int, default=3)
-    ap.add_argument("--ways", default="0123", help="digits, then letters: which ways of WAYS above")
+    ap.add_argument("--ways", default="0123h" if platform.machine() in ("x86_64", "AMD64") else "0123", help="digits, then letters: which ways of WAYS above")
     ap.add_argument("--show", type=int, default=2, help="how many differences of a file to make small")
     ap.add_argument("--time", type=int, default=60, help="seconds for making one difference small")
     ap.add_argument("--keep", help="a folder for the small programs")
