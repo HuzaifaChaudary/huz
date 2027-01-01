@@ -1,7 +1,7 @@
 {
   "name": "huz",
   "displayName": "huz",
-  "description": "Colours, mistakes while you type, types, definitions, renaming and formatting for the language huz",
+  "description": "Colours and indentation for the language huz",
   "version": "0.2.0",
   "publisher": "huz",
   "license": "MIT",
