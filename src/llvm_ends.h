@@ -24,11 +24,22 @@
 // first test fails is such a way out too. What is copied is exactly what the call would do first, in the same order
 // and with the same values, so a step that stops the program stops it at the same line with the same message.
 //
-// Only where `unroll` makes no copies of the function. A copy at the place of the call starts with the same tests.
+// For a function that calls itself in a loop, and for one that is too large for `unroll`. A small one without a loop
+// is left to that rule: its copies at the place of the call start with the same tests, and share what they compute.
+//
+// Where unroll also copies functions with loops, which is everywhere but on x86-64, the rest of a cut function gets
+// those copies. queens on ARM servers (Neoverse-N2 and V3): 137 ms with copies alone, 147 ms cut without copies,
+// 130 ms with both. Not on Apple's processors: an M2 takes the same time with both as with copies alone, an M5 4% more.
 //
 // Measured with queens in C, clang 20 -O3, by hand: AMD EPYC 9V45 155 -> 135 ms, EPYC 9V74 157 -> 146, EPYC 7763
 // 186 -> 178, Intel Xeon 8370C 210 -> 193, Xeon 6975P 163 -> 156, ARM Neoverse-N2 155 -> 143. With the tests in front
 // of the call and the function as it was, so that it makes them again, a third of that.
+#if defined __APPLE__ && defined __aarch64__
+#define END_WITH_COPIES false
+#else
+#define END_WITH_COPIES true
+#endif
+
 enum { END_STEPS = 24, END_WAYS = 4, END_OUT = 8, END_WALK = 96, END_LIVE = 8, END_RESULTS = 16 };
 
 typedef struct {
@@ -171,25 +182,64 @@ static bool find_ends(Ends *E) {
   return E->nway > 0;
 }
 
-// Calls fn for every vreg that instruction n reads.
-static void end_reads(const IrFunc *f, const Ins *n, void (*fn)(Ends *, uint32_t), Ends *E) {
-  const uint8_t o = OPND[n->op];
-  if (o & UA) fn(E, n->a);
-  if (o & UB && !(n->fl & F_IMM)) fn(E, n->b);
-  if (o & UC) fn(E, n->c);
-  const uint32_t lists = n->op == IR_CALL || n->op == IR_RT ? n->c & 0xffff : n->op == IR_RET ? n->c : 0;
-  for (uint32_t k = 0; k < lists; k++) fn(E, f->extra[n->b + k]);
+// Where the program can go on from instruction i: the places, and how many.
+static uint32_t end_next(const Ends *E, uint32_t i, uint32_t *to) {
+  const IrFunc *f = E->f;
+  const Ins *x = &f->code[i];
+  uint32_t n = 0;
+  switch (x->op) {
+  case IR_JMP: to[n++] = E->label_at[x->a]; break;
+  case IR_JCC:
+  case IR_JNZ:
+  case IR_JZ: to[n++] = E->label_at[x->c], to[n++] = i + 1; break;
+  case IR_SWITCH:
+    for (uint32_t k = 0; k < x->c; k++) to[n++] = E->label_at[f->extra[x->b + k]];
+    break;
+  case IR_RET:
+  case IR_TRAP: break;
+  default: to[n++] = i + 1;
+  }
+  uint32_t kept = 0;
+  for (uint32_t k = 0; k < n; k++)
+    if (to[k] < f->ncode) to[kept++] = to[k];
+  return kept;
 }
 
-static void end_needs(Ends *E, uint32_t v) {
-  if (E->set[v] & 2 || E->bad) return;
-  E->set[v] |= 2;
+// Walks from where the rest starts. v == NONE: everywhere it can get to, marked in seen. Otherwise: as far as v is not
+// written, and true if an instruction on the way reads it. Then the rest needs the value the first steps left in v.
+static bool end_walk(const Ends *E, uint32_t v, uint8_t *seen, uint32_t *todo, uint32_t *to) {
+  const IrFunc *f = E->f;
+  uint32_t n = 0, x[32];
+  memset(seen, 0, f->ncode + 1);
+  seen[E->go] = 1, todo[n++] = E->go;
+  while (n) {
+    const uint32_t i = todo[--n];
+    if (v != NONE) {
+      uint32_t k = reads(f, &f->code[i], x, 32);
+      if (k > 32) return true;
+      while (k-- > 0)
+        if (x[k] == v) return true;
+      bool written = false;
+      k = writes(f, &f->code[i], x, 32);
+      for (uint32_t j = 0; k <= 32 && j < k; j++) written |= x[j] == v;
+      if (written) continue;
+    }
+    for (uint32_t k = end_next(E, i, to); k-- > 0;)
+      if (!seen[to[k]]) seen[to[k]] = 1, todo[n++] = to[k];
+  }
+  return false;
+}
+
+// What the rest gets: v, if it reads what the first steps left there.
+static void end_needs(Ends *E, uint32_t v, uint8_t *seen, uint32_t *todo, uint32_t *to) {
+  for (uint32_t k = 0; k < E->nlive; k++)
+    if (E->live[k] == v) return;
   uint32_t by = NONE; // the first step that set it last
   for (uint32_t s = 0; s < E->used; s++)
     if (OPND[E->f->code[E->step[s].at].op] & DD && E->f->code[E->step[s].at].dst == v) by = s;
-  bool param = false;
-  for (uint32_t k = 0; k < E->f->nparams; k++) param |= E->f->params[k] == v;
-  if (by == NONE && !param) return; // the rest sets it itself
+  for (uint32_t k = 0; k < E->nknown; k++)
+    if (by != NONE && E->known[k] == E->step[by].at) return;
+  if (!end_walk(E, v, seen, todo, to)) return;
   const int op = by == NONE ? IR_NOP : E->f->code[E->step[by].at].op;
   if (op == IR_ICONST || op == IR_FCONST || op == IR_DATA)
     E->known[E->nknown++] = E->step[by].at;
@@ -202,31 +252,9 @@ static void end_needs(Ends *E, uint32_t v) {
 // Where the rest can get to, and what it needs for that. False if this function cannot be cut in two.
 static bool end_rest(Ends *E) {
   const IrFunc *f = E->f;
-  uint32_t *todo = xzalloc((f->ncode + 1) * sizeof *todo), n = 0;
-  E->reach[E->go] = 1, todo[n++] = E->go;
-  while (n) {
-    const uint32_t i = todo[--n];
-    const Ins *x = &f->code[i];
-    uint32_t next[2], nn = 0;
-    switch (x->op) {
-    case IR_JMP: next[nn++] = E->label_at[x->a]; break;
-    case IR_JCC:
-    case IR_JNZ:
-    case IR_JZ: next[nn++] = E->label_at[x->c], next[nn++] = i + 1; break;
-    case IR_SWITCH:
-      for (uint32_t k = 0; k < x->c; k++) {
-        const uint32_t to = E->label_at[f->extra[x->b + k]];
-        if (!E->reach[to]) E->reach[to] = 1, todo[n++] = to;
-      }
-      break;
-    case IR_RET:
-    case IR_TRAP: break;
-    default: next[nn++] = i + 1;
-    }
-    for (uint32_t k = 0; k < nn; k++)
-      if (next[k] < f->ncode && !E->reach[next[k]]) E->reach[next[k]] = 1, todo[n++] = next[k];
-  }
-  free(todo);
+  uint32_t *todo = xzalloc((f->ncode + 1) * sizeof *todo), *to = xzalloc((f->nextra + 4) * sizeof *to);
+  uint8_t *seen = xzalloc(f->ncode + 1);
+  end_walk(E, NONE, E->reach, todo, to);
   // A loop that the first steps walked into is entered through its LOOP, and nothing of a round may lie between
   // that and the place where the rest starts: only labels, and the jump to the loop's first test, which the rest
   // never makes.
@@ -240,13 +268,16 @@ static bool end_rest(Ends *E) {
     else if (op == IR_LOOP)
       E->pre = i;
   }
+  bool fine = true;
   for (uint32_t i = E->pre; i < E->go; i++) {
     const int op = f->code[i].op;
-    if (op != IR_LOOP && op != IR_LABEL && (E->reach[i] || (op != IR_JMP && op != IR_NOP))) return false;
+    fine &= op == IR_LOOP || op == IR_LABEL || (!E->reach[i] && (op == IR_JMP || op == IR_NOP));
   }
-  for (uint32_t i = 0; i < f->ncode; i++)
-    if (E->reach[i]) end_reads(f, &f->code[i], end_needs, E);
-  return !E->bad;
+  for (uint32_t k = 0; fine && k < f->nparams; k++) end_needs(E, f->params[k], seen, todo, to);
+  for (uint32_t s = 0; fine && s < E->used; s++)
+    if (OPND[f->code[E->step[s].at].op] & DD) end_needs(E, f->code[E->step[s].at].dst, seen, todo, to);
+  free(todo), free(to), free(seen);
+  return fine && !E->bad;
 }
 
 // The instruction for the caller: it reads and writes the caller's copies of the function's values.
@@ -369,10 +400,14 @@ static EndSplit *split_ends(const IrModule *m, bool unroll) {
   EndSplit *s = NULL;
   for (uint32_t fi = 0; fi < m->nfuncs; fi++) {
     const IrFunc *f = m->funcs[fi];
-    uint32_t calls = 0;
+    uint32_t calls = 0, loops = 0, inside = 0;
     if (f->flags || f->nrets > END_RESULTS) continue;
-    for (uint32_t i = 0; i < f->ncode; i++) calls += end_call(f, fi, &f->code[i]);
-    if (!calls || (unroll && recursion_levels(f, fi))) continue;
+    for (uint32_t i = 0; i < f->ncode; i++) {
+      loops += f->code[i].op == IR_LOOP, loops -= f->code[i].op == IR_ENDLOOP;
+      if (end_call(f, fi, &f->code[i])) calls++, inside += loops > 0;
+    }
+    // Without a loop the copies of unroll do the same, and share what they compute (see order_calls).
+    if (!calls || (unroll && !(inside && END_WITH_COPIES) && recursion_levels(f, fi))) continue;
     Ends E = {.f = f, .label_at = xzalloc((f->nlabels + 1) * sizeof *E.label_at)};
     E.reach = xzalloc(f->ncode + 1), E.set = xzalloc(f->nvreg + 1);
     for (uint32_t i = 0; i < f->ncode; i++)

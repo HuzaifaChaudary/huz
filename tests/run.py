@@ -85,7 +85,8 @@ def program(o, name, backend, tmp):
         if want is not None:  # the rests are functions of their own in what LLVM gets
             ll = exe + ".ll"
             code, out, err = run([o.compiler, "build", "-O", "--emit-ll", ll, name + ".huz", "-o", exe + ".none"], folder, timeout=60, env={"HUZ_NO": "unroll"})
-            cut = len(re.findall(r'^define [^\n]*\.rest(#\d+)?"\(', read(ll) or "", re.M))
+            parts = "".join(read(os.path.join(tmp, f)) for f in sorted(os.listdir(tmp)) if f == os.path.basename(ll) or f.startswith(os.path.basename(ll) + "."))
+            cut = len(re.findall(r'^define (?!available_externally)[^\n]*\.rest(#\d+)?"\(', parts, re.M))  # a large program is built in parts
             if code != 0 or cut != int(want):
                 return f"build -O cuts {cut} functions in two instead of {int(want)}" if code == 0 else f"--emit-ll: exit code {code}"
     if cases is None:
