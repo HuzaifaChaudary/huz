@@ -4,9 +4,7 @@ import os, pathlib, platform, random, statistics, subprocess, sys, time
 
 HERE, EXE = pathlib.Path(__file__).resolve().parent, ".exe" if os.name == "nt" else ""
 X86 = platform.machine() in ("x86_64", "AMD64")
-ref = os.environ["REFS"].split()[-1]
-root = (pathlib.Path.cwd().parent / f"huz-{ref}").resolve()
-huz = root / "build" / ("huz" + EXE)
+refs = os.environ["REFS"].split()
 tmp = pathlib.Path("t").resolve()
 os.makedirs(tmp, exist_ok=True)
 cpu = platform.processor() or platform.machine()
@@ -21,10 +19,13 @@ bins = {}
 for v in range(7):
     bins[f"c{v}"] = tmp / f"q{v}{EXE}"
     subprocess.run(["clang", "-O3", "-march=native" if X86 else "-mcpu=native", f"-DV={v}", HERE / "queens_var.c", "-o", bins[f"c{v}"]], check=True)
-source = root / "benchmarks" / "programs" / "queens" / "queens.huz"
-for tag, env in (("huz", {}), ("huz-ends", {"HUZ_NO": "ends"})):
-    bins[tag] = tmp / f"{tag}{EXE}"
-    subprocess.run([huz, "build", "-O", source, "-o", bins[tag]], check=True, env={**os.environ, "HUZ_CACHE": "", **env})
+for ref in refs:
+    root = (pathlib.Path.cwd().parent / f"huz-{ref}").resolve()
+    source = root / "benchmarks" / "programs" / "queens" / "queens.huz"
+    for tag, env in ((ref, {}), (ref + "-ends", {"HUZ_NO": "ends"})):
+        if tag.endswith("-ends") and ref != refs[0]: continue
+        bins[tag] = tmp / f"{tag}{EXE}"
+        subprocess.run([root / "build" / ("huz" + EXE), "build", "-O", source, "-o", bins[tag]], check=True, env={**os.environ, "HUZ_CACHE": "", **env})
 t = {k: [] for k in bins}
 for r in range(int(os.environ.get("ROUNDS") or 7) + 1):
     for k in random.sample(list(bins), len(bins)):
