@@ -63,7 +63,7 @@ class Jumps(Links):
         if k < .2: return add(at, pat)
         if k < .4: return add(*el(at, pat))
         if k < .5: return [line(f"at := {at}", f"at = {pat}")] + add("at", "at") + add(*el("at", "at"))
-        if k < .55: return [line(f"at := {at}", f"at = {pat}"), line(f"sum += int(next[{el('at', 'at')[0]}]) % 100", f"sum += next[ix(next, {el('at', 'at')[1]}, {LINE})] % 100")]
+        if k < .55: return [line(f"at := {at}", f"at = {pat}"), line(f"sum += int(next[{el('at', 'at')[0]}]) % 100", f"sum += rem(next[ix(next, {el('at', 'at')[1]}, {LINE})], 100, {LINE}, {MIN})")]
         if k < .75 and self.walks.get(self.t):
             h = self.pick(self.walks[self.t])
             return [line(f"sum += fn{h}(next!, {at})", f"sum += fn{h}(next, {pat})")]

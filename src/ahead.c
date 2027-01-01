@@ -535,6 +535,21 @@ static void tell(Look *o, Sym *s, bool far) { // s got a new value: is it made o
     }
 }
 
+// After one round of a `while`, its condition asks for the next place. If that place follows from what the round
+// read, as in a walk along links, only the near look can ask for it. Measured with a walk of up to six links: ARM
+// servers gain 10 to 20% from that, Intel, AMD and Apple lose 3 to 15% (there the far look alone is better).
+static bool walks(void) {
+#ifdef HUZ_IR_CHECK // for tests: on every processor
+  const char *how = getenv("HUZ_EARLY");
+  if (how && !strcmp(how, "always")) return true;
+#endif
+#if defined __aarch64__ && !defined __APPLE__
+  return true;
+#else
+  return false;
+#endif
+}
+
 // The condition of an `if` or a `while`. If it asks what stands at a far place, the round goes one way or another
 // with what it reads there, and the processor cannot run ahead through such rounds by itself: it guesses the way, and
 // after a wrong guess it starts again. Rounds that only read and compute it runs ahead through well, many at a time.
@@ -591,6 +606,7 @@ static bool stmt(Look *o, Node *s, Early *ret, Type *rty, bool *got) {
   case N_WHILE: { // one round of it, and what it asks then
     turn(o, s->a);
     walk(o, s->b, NULL, NULL, NULL);
+    if (o->deep && !walks()) return true;
     u32 call = o->call;
     o->call = ++o->ncall; // as another call: the condition is not the same place any more
     look(o, s->a, false);
