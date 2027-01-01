@@ -57,7 +57,7 @@ static inline int64_t first_digits(char *p, uint64_t v) { // 1 to 8 of them
   return 8 - (z >> 3);
 }
 
-#ifdef __x86_64__
+#ifndef SIMD_NEON
 static inline uint8x16_t digits16(uint64_t v) { // the 16 digits of v < 10^16 as numbers
   uint64_t high = v / TEN[8];
   return (uint8x16_t)(uint64x2_t){digits8(high), digits8(v - high * TEN[8])};
