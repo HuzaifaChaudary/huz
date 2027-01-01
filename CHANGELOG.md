@@ -14,8 +14,9 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
   1.15 to 1.7 times as fast, a search through a long list 1.5 to 3 times
 - `build -O`: loops over lists with checked `+` and `-` take 128 bytes a round and test all their checks at once: up to
   1.2 times as fast
-- `build -O` on Intel and AMD processors: a long loop that fills a list starts its writes at a 64-byte line of memory: up
-  to 1.2 times as fast on AMD, and one kind of loop 2.5 times on Intel
+- `build -O` on Intel and AMD processors: a loop of about a hundred rounds or more that fills a list starts its writes
+  at a 64-byte line of memory: 1.1 to 1.4 times as fast on AMD, up to 1.2 times on Intel while the list fits into the
+  second cache, and one kind of loop 2.5 times on Intel. An LU decomposition is 1.15 to 1.25 times as fast on AMD
 - `build -O` with AVX-512: loops around a loop whose steps wait for each other run sixteen rounds side by side: 1.4 times
   as fast for a Mandelbrot set
 - `build -O`: after a call that changes the numbers of a list but not the list, indexes are not checked a second time
@@ -37,7 +38,7 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
   fast, a heat plate 1.03 times
 - `build -O`: a loop that moves the bits of bytes about and looks the results up in a small table, as an encoder for
   base64 or hex does, makes 16 rounds at once on ARM processors, and 32 on Intel and AMD processors with AVX2.
-  On an Apple M5 an encoder for base64 is 5 times as fast, one for hex 9 times
+  An encoder for base64 is 5 times as fast on an Apple M5 and 4.6 times on an AMD Zen 3, one for hex 9 and 10 times
 - Fixed: a slice from the start of a list, as in `p := xs[0..n]`, followed `n` when that variable changed afterwards
 - Fixed, Intel and AMD processors without `-O`: a comparison of a 64-bit number with an element of a list of `i32` or
   `u32` read eight bytes of the list, so `if xs.len > int(xs[k])` could go the wrong way

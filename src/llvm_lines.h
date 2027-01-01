@@ -11,8 +11,13 @@
 // So single rounds come first, in a loop of their own, until the write is at a line: its address is a multiple of 64,
 // or the address behind it if the loop walks down. A round finds that out just before its write, and then it leaves:
 // the loop itself does that round again from its start. These are at most 64 / size - 1 rounds, and they cost more
-// than the same rounds on vectors. So a loop of less than 65536 / size^2 rounds stays as it is (1024 rounds for numbers
-// of 8 bytes): there they would cost more than they bring.
+// than the same rounds on vectors. So a short loop stays as it is: one of less than LINE_LEAST / size^2 rounds, which
+// are 96 rounds for numbers of 8 bytes.
+//
+// That limit was measured with a[j] = a[j] - f * row[j] over rows of 11 to 1024 numbers of 8 bytes, on AMD Zen 3 (two
+// machines) and Zen 4 and on Intel Xeon 8573C and 6975P. From 95 rounds on, lined up writes are faster on all five: by
+// 10 to 40% on AMD, and by 8 to 19% on Intel while the rows fit into the second cache. With 64 rounds they are slower
+// on two of the five, with 32 on all. An LU decomposition of 900 equations takes 37 ms instead of 46 on Zen 4.
 //
 // What a loop needs: nothing but its counter ends it, the counter goes up or down by one, there is no jump and no call
 // in it, its first write moves by one element with every round, and what stands in front of that write can be done
@@ -22,6 +27,7 @@
 // changing it with another one, changing it with itself) on AMD Zen 3, 4 and 5 and on three kinds of Intel Xeon: at a
 // line for all of them, with one exception on Zen 4 (see line_up). On an Intel Xeon 8573C the loop that fills a list
 // walking down takes 50 ms from a line and 128 ms from any other place.
+enum { LINE_LEAST = 6144 };
 #ifdef __x86_64__
 enum { LINE_LOOPS = 64, LINE = 64, LINE_STEPS = 512 };
 #define LINE_UNKNOWN INT64_MIN
@@ -32,7 +38,7 @@ typedef struct {
   uint32_t iv, store;        // the counter; the first write
   bool down, back;           // the counter goes down; so do the addresses
   uint32_t at;               // where in a line the write shall start: 0, or LINE / 2 (see line_up)
-  bool any;                  // for tests: however few rounds the loop has, if they are more than the single ones
+  uint32_t least;            // the rounds that the loop needs, times size^2: LINE_LEAST, or less in tests
   uint32_t steps;            // how much of the search is left
 } Lines;
 
@@ -166,7 +172,8 @@ static void put_lines(Copy *c, const Lines *L) {
   const uint32_t end = test->fl & F_IMM ? jam_const(&o, T_I64, (int32_t)test->b) : test->b;
   const uint32_t left = jam_vreg(c, T_I64), last = jam_vreg(c, test->ty);
   jam_ins(&o, IR_SUBW, T_I64, left, L->down ? L->iv : end, L->down ? end : L->iv, 0, 0, 0);
-  jam_ins(&o, IR_JCC, T_I64, 0, left, L->any ? LINE / size + 1 : 65536 / (size * size), old, CC_LT, F_IMM);
+  const uint32_t least = L->least / (size * size), single = LINE / size + 1; // the loop itself needs one round
+  jam_ins(&o, IR_JCC, T_I64, 0, left, least > single ? least : single, old, CC_LT, F_IMM);
   jam_ins(&o, L->down ? IR_SUBW : IR_ADDW, test->ty, last, L->iv, LINE / size, 0, 0, F_IMM);
   jam_ins(&o, IR_LOOP, 0, 0, 2, 0, 0, 0, 0);
   jam_ins(&o, IR_LABEL, 0, 0, top, 0, 0, 0, 0);
@@ -212,7 +219,7 @@ static IrFunc *line_up(const Em *e, const IrFunc *f) {
     // writes from the middle, 31 ms as it falls and 35 ms with writes from a line, on three machines. Why is not
     // known; the same loop walking up has no such wish. So that loop starts in the middle.
     plan[n].at = e->mod->zen4 && plan[n].back && line_reads_itself(&plan[n]) ? LINE / 2 : 0;
-    plan[n].any = e->mod->any_line;
+    plan[n].least = e->mod->line_least;
     n++;
     loop = NONE; // only innermost loops
   }
