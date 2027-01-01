@@ -14,6 +14,8 @@ os.makedirs(tmp, exist_ok=True)
 cpu = platform.processor() or platform.machine()
 if os.path.exists("/proc/cpuinfo"):
     cpu = ([l.split(":")[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")] or [cpu])[0]
+    parts = sorted({l.split(":")[1].strip() for l in open("/proc/cpuinfo") if l.startswith("CPU part")})
+    cpu += " part " + ",".join(parts) if parts else ""
 if sys.platform == "darwin":
     cpu = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
 print("RESULT", cpu, flush=True)
@@ -22,9 +24,10 @@ for n in names:
     out = tmp / f"{n}-C{EXE}"
     subprocess.run(["clang", "-O3", "-march=native" if X86 else "-mcpu=native", source / f"{n}.c", "-o", out] + ["-lm"] * (os.name != "nt"), check=True)
     bins["C"] = out
-    for k in ["all", "none", *rules]:
+    for k in ["all", "none", *rules, *(["anyline"] if X86 else [])]:
         out = tmp / f"{n}-{k}{EXE}"
-        env = {**os.environ, "HUZ_CACHE": "", **({"HUZ_NO": "all" if k == "none" else k} if k != "all" else {})}
+        env = {**os.environ, "HUZ_CACHE": "", **({"HUZ_NO": "all" if k == "none" else k} if k not in ("all", "anyline") else {})}
+        if k == "anyline": env["HUZ_LLVM_LINES"] = "1"  # loops of any length start their writes at a 64-byte line
         r = subprocess.run([huz, "build", "-O", source / f"{n}.huz", "-o", out], env=env, capture_output=True, text=True)
         if r.returncode:
             continue  # not a rule of build -O
