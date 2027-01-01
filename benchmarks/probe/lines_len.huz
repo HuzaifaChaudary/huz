@@ -1,0 +1,25 @@
+# Times a loop that changes one row of numbers with another, as an LU decomposition does, for rows of several
+# lengths in a small and in a large block of memory. Prints picoseconds for one number.
+fun sweep(a!: [f64], row: [f64], n, len: int)
+  for i in 0..n
+    f := a[i * len] / row[0]
+    a[i * len] = f
+    for j in 1..len
+      a[i * len + j] = a[i * len + j] - f * row[j]
+
+for len in [12, 17, 24, 33, 48, 65, 96, 129, 192, 257, 384, 513, 768, 1025]
+  line := "{len}:"
+  for total in [1 << 15, 1 << 20]
+    n := total / len
+    a := [0.5: n * len]
+    row := [0.25: len]
+    row[0] = 1.0
+    reps := (1 << 23) / total
+    best := 1 << 60
+    for round in 0..5
+      start := clock()
+      for q in 0..reps: sweep(a!, row, n, len)
+      took := clock() - start
+      if took < best: best = took
+    line = "{line} {best * 1000 / (reps * n * (len - 1))}"
+  say line
