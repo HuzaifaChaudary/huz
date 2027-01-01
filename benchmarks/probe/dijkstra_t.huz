@@ -1,0 +1,65 @@
+# The dijkstra benchmark, with the time of its three parts in microseconds.
+# Cheapest ways from one corner of a SIDE x SIDE grid to all cells, with a binary heap.
+const SIDE = 1000
+const FAR = 1 << 40
+
+fun lcg(x: u64) u64 = x *% 6364136223846793005 +% 1442695040888963407
+
+fun add(heap!: [int], v: int)
+  heap.push(v)
+  i := heap.len - 1
+  while i > 0
+    up := (i - 1) / 2
+    if heap[up] <= v: break
+    heap[i] = heap[up]
+    i = up
+  heap[i] = v
+
+fun take(heap!: [int]) int
+  top := heap[0]
+  v := heap.pop() or 0
+  if heap.len == 0: ret top
+  i := 0
+  while true
+    down := 2 * i + 1
+    if down >= heap.len: break
+    if down + 1 < heap.len and heap[down + 1] < heap[down]: down += 1
+    if heap[down] >= v: break
+    heap[i] = heap[down]
+    i = down
+  heap[i] = v
+  ret top
+
+fun relax(heap!, dist!: [int], cost: [int], from, to: int)
+  d := dist[from] + cost[to]
+  if d < dist[to]
+    dist[to] = d
+    add(heap!, d << 20 | to)
+
+const CELLS = SIDE * SIDE
+t0 := clock()
+x: u64 = 42
+cost: [int] = []
+for _ in 0..CELLS
+  x = lcg(x)
+  cost.push(int((x >> 40) % 100) + 1)
+dist := [FAR: CELLS]
+dist[0] = 0
+heap := [0]
+taken := 0
+t1 := clock()
+while heap.len > 0
+  top := take(heap!)
+  at := top & 0xFFFFF
+  if top >> 20 > dist[at]: continue
+  taken += 1
+  if at % SIDE > 0: relax(heap!, dist!, cost, at, at - 1)
+  if at % SIDE < SIDE - 1: relax(heap!, dist!, cost, at, at + 1)
+  if at >= SIDE: relax(heap!, dist!, cost, at, at - SIDE)
+  if at < CELLS - SIDE: relax(heap!, dist!, cost, at, at + SIDE)
+t2 := clock()
+sum := 0
+for d in dist: sum += d
+t3 := clock()
+say "parts {(t1 - t0) / 1000} {(t2 - t1) / 1000} {(t3 - t2) / 1000}"
+say "dijkstra {SIDE}: taken {taken} corner {dist[CELLS - 1]} sum {sum}"
