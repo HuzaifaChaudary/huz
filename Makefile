@@ -74,6 +74,7 @@ test: all debug
 	python3 tests/math/accuracy.py --compiler $(B)/huz --count 10000
 	python3 tests/math/many.py --compiler $(B)/huz --count 1000000
 	python3 tests/run.py --memory $(B)/debug/huz
+	python3 tests/editors/run.py
 
 debug:
 	$(MAKE) B=$(B)/debug CHECK=1

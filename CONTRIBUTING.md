@@ -24,6 +24,7 @@ make test       # everything, about a minute: run this before a pull request
 | `examples/` | small programs, each with its own tests |
 | `benchmarks/` | programs in huz, C and Python that print the same, and a script that times them |
 | `docs/` | the language and the compiler |
+| `editors/` | colours and more for VS Code, Vim, Emacs and others |
 | `skills/huz/` | what an AI agent needs to know to write huz |
 
 ## Good first contributions
@@ -40,7 +41,7 @@ make test       # everything, about a minute: run this before a pull request
 
 - **An example** that shows something the others do not. Put `test` blocks into it.
 - **A better error message.** If a message did not help you, that is a bug. Search for its text in `src/`.
-- **Editor support:** there is no syntax highlighting for huz yet.
+- **Editor support:** [editors](editors/README.md) has files for five editors. Yours is missing, or it could do more?
 
 Bigger ones, best discussed in an issue first: calling C functions, reading input piece by piece, threads, building for
 another system than your own.
@@ -52,6 +53,7 @@ another system than your own.
 | something a program can do | `tests/lang/NAME.huz` and `NAME.out`, what it must print. The top of [tests/run.py](tests/run.py) describes tests with input, arguments or an exit code |
 | a mistake that the compiler reports | `tests/errors/NAME.huz`, which ends with `# error: LINE: the message` |
 | `huz test` | `tests/check/` |
+| a keyword, or the name of a built-in function or type | the word in `editors/`; `python3 tests/editors/run.py` says where |
 | a math function | nothing, but `python3 tests/math/accuracy.py` must stay below its limits. It also takes a `--seed` and a `--count` |
 | an optimisation | a test in `tests/lang`, and a run of `make fuzz`, see below |
 | `a64.c`, `x64.c` or `native_regs.h` | a case in `tests/backend/ops.c` or `whole.c`, for every processor |
