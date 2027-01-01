@@ -9,10 +9,11 @@
 // Start of the image. The numbers are byte offsets from here.
 typedef struct {
   uint64_t enter, entry, data;
+  uint64_t cfuns; // from data on: the list of functions of other libraries, or 0
 } Image;
 
 #ifdef __APPLE__ // the segment __HUZ
-__attribute__((used, section("__HUZ,__image"), aligned(16384))) static const Image image = {0, 0, 0};
+__attribute__((used, section("__HUZ,__image"), aligned(16384))) static const Image image = {0, 0, 0, 0};
 
 static const Image *find_image(void) {
   const Image *im = &image;
@@ -54,10 +55,16 @@ int main(int argc, char **argv) {
   const Image *im = find_image();
   const char *base = (const char *)im;
   huz_rt_init(argc - 1, argv + 1, base + im->data);
+#ifdef HUZ_CFUNS
+  if (im->cfuns) huz_find_cfuns(base + im->data + im->cfuns);
+#endif
   typedef HUZ_ABI void Enter(const void *, HuzCtx *);
   Enter *enter = (Enter *)(uintptr_t)(base + im->enter);
   enter(base + im->entry, &huz_ctx);
   huz_rt_flush();
+#ifdef HUZ_CFUNS
+  huz_rt_flush_c();
+#endif
 #ifdef HUZ_RT_DEBUG
   return huz_rt_leaks();
 #endif

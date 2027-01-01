@@ -275,10 +275,9 @@ static void sign(uint8_t *file, size_t limit, const char *id, uint64_t text_size
 
 // Build the executable in out. False if the objects hold something only a real linker can handle.
 static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *out) {
-  const IrModule *m = mod->m;
   uint32_t njob = mod->nparts;
   size_t nimage = (size_t)(RUNTIME(image_end) - RUNTIME(image));
-  Bytes head = {0}; // a writable copy of the image up to the program's segment
+  Bytes head = {0}, first = {0}; // a writable copy of the image up to the program's segment; what that starts with
   bytes_add(&head, RUNTIME(image), nimage);
   Obj *obj = xzalloc(njob * sizeof *obj);
   Link l = {.mod = mod, .obj = obj, .nobj = njob};
@@ -306,7 +305,8 @@ static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *ou
   }
 
   // Lay out the segment: jump to the program (16 bytes), file names, line tables, then every section.
-  uint64_t base = im->huz->vmaddr, file_names = file_names_size(m), at = align_up(base + 16 + file_names + 1, 4);
+  first = program_head(mod->m);
+  uint64_t base = im->huz->vmaddr, at = align_up(base + 16 + first.n, 4);
   uint32_t nfn = 0;
   size_t fn_chars = 0;
   for (uint32_t k = 0; k < njob; k++)
@@ -371,7 +371,7 @@ static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *ou
   if (!entry) goto fail;
   uint32_t jump_to_main = 0x14000000 | ((uint32_t)((entry - base) >> 2) & 0x3ffffff);
   memcpy(seg, &jump_to_main, 4);
-  if (file_names) memcpy(seg + 16, m->data, file_names);
+  memcpy(seg + 16, first.p, first.n);
   for (uint32_t k = 0; k <= l.names.mask; k++) {
     const Symbol *t = &l.names.table[k];
     if (t->fn && t->addr)
@@ -448,7 +448,7 @@ static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *ou
   sign(file, limit, id, text_size);
 done:
   for (uint32_t k = 0; k < njob; k++) free(obj[k].at), free(obj[k].text.piece);
-  free(head.p), free(obj), free(l.names.table), free(table_names);
+  free(head.p), free(first.p), free(obj), free(l.names.table), free(table_names);
   return ok;
 fail:
   ok = false;

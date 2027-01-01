@@ -1745,7 +1745,52 @@ static uint32_t rt_types(const char *sig, uint8_t *ty) {
   return n;
 }
 
+// Code for Windows is made as if it were for Linux (see link_elf.h), but the system's functions are called as they are.
+#ifdef _WIN32
+#define C_CALLS "win64cc "
+#else
+#define C_CALLS ""
+#endif
+
+// A function of another library. Its address is in a table that is filled in before the program starts.
+static void c_call(Em *e, const Ins *n) {
+  static const char *const WIDER[T_COUNT] = {
+      [T_I16] = " signext", [T_U16] = " zeroext", [T_I8] = " signext", [T_U8] = " zeroext", [T_BOOL] = " zeroext"};
+  const uint32_t *x = e->f->extra + n->b, k = n->a - CFUN;
+  const CFun *f = &g_cfuns[k];
+  Val arg[CFUN_ARGS];
+  for (uint32_t i = 0; i < f->nargs; i++) arg[i] = use_as(e, x[i], f->arg[i]);
+  const uint32_t table = ssa(e);
+  P("load ptr, ptr getelementptr inbounds (i8, ptr @huz_ctx, i64 ", (uint32_t)HUZ_OFF_CFUN,
+    "), align 8, !invariant.load !13\n");
+  const uint32_t place = ssa(e);
+  P("getelementptr inbounds ptr, ptr %", table, ", i64 ", k, "\n");
+  const uint32_t fn = ssa(e);
+  P("load ptr, ptr %", place, ", align 8, !invariant.load !13\n");
+  const uint32_t r = f->result != T_COUNT ? ssa(e) : 0;
+  P(f->result != T_COUNT ? "call " C_CALLS : "  call " C_CALLS);
+  put_result_ty(e, &f->result, f->result != T_COUNT);
+  if (f->more) {
+    for (uint32_t i = 0; i < f->nfixed; i++) P(i ? ", " : " (", TY(f->arg[i]));
+    P(f->nfixed ? ", ...)" : " (...)");
+  }
+  P(" %", fn, "(");
+  room(&e->t, 1024 + f->nargs * 64);
+  for (uint32_t i = 0; i < f->nargs; i++) {
+    if (i) P(", ");
+    P(TY(arg[i].ty));
+    if (WIDER[arg[i].ty]) P(WIDER[arg[i].ty]);
+    P(" ", arg[i]);
+  }
+  P(")\n");
+  if (f->result != T_COUNT) def(e, x[f->nargs], v_ssa(r, f->result));
+}
+
 static void rt_call(Em *e, const Ins *n) {
+  if (n->a >= CFUN) {
+    c_call(e, n);
+    return;
+  }
   uint32_t id = n->a, na = n->c & 0xffff, nr = n->c >> 16;
   const uint32_t *x = e->f->extra + n->b;
   uint8_t at[RT_ARGS], rt[2];

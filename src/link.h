@@ -29,6 +29,19 @@ static size_t file_names_size(const IrModule *m) {
   return i;
 }
 
+// What stands in front of every program: those names, and behind them the list for huz_find_cfuns if its start program
+// can call functions of other libraries.
+static Bytes program_head(const IrModule *m) {
+  Bytes b = {0};
+  bytes_add(&b, m->data, file_names_size(m));
+  bytes_add(&b, "", 1);
+  if (m->cfuns)
+    bytes_add(&b, m->data + m->cfuns, m->cfuns_size);
+  else if (g_more)
+    bytes_add(&b, (char[4]){0}, 4);
+  return b;
+}
+
 // An object with what link_image fills in by itself: the file names and the line tables.
 __attribute__((unused)) static bool compile_tables(const Pool *p, Bytes *obj, char *err, size_t errcap) {
   const Mod *mod = &p->mod;
@@ -36,7 +49,9 @@ __attribute__((unused)) static bool compile_tables(const Pool *p, Bytes *obj, ch
   Bytes msg = {0};
   room(&e->t, 1024);
   P("target triple = \"", mod->triple, "\"\n");
-  put_bytes(e, "@huz_files = hidden", (const char *)mod->m->data, file_names_size(mod->m) + 1);
+  Bytes first = program_head(mod->m);
+  put_bytes(e, "@huz_files = hidden", (const char *)first.p, first.n);
+  free(first.p);
   for (uint32_t k = 0; k < mod->n; k++) {
     uint32_t fi = mod->order[k], from = mod->line_at[fi], n = mod->line_at[fi + 1] - from;
     if (!n) continue;

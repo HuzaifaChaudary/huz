@@ -368,6 +368,15 @@ static void look(Check *c, u32 at) { // fills in regs
   }
   case IR_RT: {
     u32 na = n->c & 0xffff, nr = n->c >> 16;
+    if (n->a >= CFUN && n->a - CFUN < g_ncfuns) {
+      const CFun *x = &g_cfuns[n->a - CFUN];
+      if (na != x->nargs || nr != (x->result != T_COUNT))
+        bad(c, at, "%u arguments and %u results, but %s has %u", na, nr, x->name, x->nargs);
+      list(c, at, na + nr);
+      for (u32 i = 0; i < na; i++) reads(c, at, e[i], x->arg[i] < T_PTR ? INT_BOOL : x->arg[i]);
+      if (nr) sets(c, at, e[na], x->result);
+      break;
+    }
     if (n->a >= RT_COUNT) bad(c, at, "there is no runtime function %u", n->a);
     const char *args = SIG[n->a].args, *res = SIG[n->a].res;
     if (na != strlen(args) || nr != strlen(res))

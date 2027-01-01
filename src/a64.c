@@ -36,6 +36,30 @@ static inline u32 arg_reg(u32 op, u32 cl, u32 k) {
 
 static inline u32 result_reg(u32 op, u32 cl, u32 k) { return arg_reg(op, cl, k); }
 
+static u32 c_places(const CFun *f, u32 *at) {
+  u32 nr[2] = {0, 0}, stk = 0;
+  for (u32 k = 0; k < f->nargs; k++) {
+    const u32 cl = ty_is_float(f->arg[k]);
+    u32 size = 8;
+    bool on_stack = nr[cl] == 8;
+#ifdef __APPLE__ // has rules of its own: what the stack gets lies close together, and all of `...` goes there
+    if (k == f->nfixed) stk = (stk + 7) & ~7u;
+    if (k >= f->nfixed)
+      on_stack = true;
+    else
+      size = (u32)ty_size(f->arg[k]);
+#endif
+    if (on_stack) {
+      stk = (stk + size - 1) & ~(size - 1);
+      at[k] = 32 + stk;
+      stk += size;
+    } else {
+      at[k] = nr[cl]++;
+    }
+  }
+  return stk;
+}
+
 // ---------------------------------------------------------------- encoding helpers
 enum { EQ, NE, HS, LO, MI, PL, VS, VC, HI, LS, GE, LT, GT, LE };
 
@@ -471,6 +495,26 @@ static void call_image(Cg *c, u32 target) {
 static void call_rt(Cg *c, u32 id) {
   E(c, LDRX | HUZ_SLOT(id) << 10 | CTX << 5 | S0);
   E(c, BLR | S0 << 5);
+}
+
+static void call_c(Cg *c, u32 k) {
+  E(c, LDRX | HUZ_OFF_CFUN / 8 << 10 | CTX << 5 | S0);
+  if (k < 4096) {
+    E(c, LDRX | k << 10 | S0 << 5 | S0);
+  } else {
+    movi(c, S1, k);
+    E(c, 0xf8607800u | S1 << 16 | S0 << 5 | S0); // ldr x16, [x16, x17, lsl #3]
+  }
+  E(c, BLR | S0 << 5);
+}
+
+static void c_store(Cg *c, u32 ty, u32 r, u32 off) {
+#ifdef __APPLE__ // only so many bytes as it has: what follows it may be there already
+  const u32 size = (u32)ty_size(ty), log = (u32)__builtin_ctz(size);
+  E(c, log << 30 | (ty_is_float(ty) ? 0x3d000000u : 0x39000000u) | off / size << 10 | SP << 5 | r);
+#else
+  slot_store(c, ty_is_float(ty), r, off);
+#endif
 }
 
 static void trap_call(Cg *c, u32 kind) {

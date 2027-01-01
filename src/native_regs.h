@@ -206,6 +206,9 @@ typedef struct {
 // Register that passes argument (gives result) number k of this class in an IR_CALL or IR_RT; 32 or more: on the stack
 static inline u32 arg_reg(u32 op, u32 cl, u32 k);
 static inline u32 result_reg(u32 op, u32 cl, u32 k);
+// The same for a function of another library: at[k] = the register, or 32 + the offset from sp. Gives the bytes at sp that
+// belong to the call. The result is where a runtime function has it.
+static u32 c_places(const CFun *f, u32 *at);
 static inline float fresh_cost(u32 used);                // of one more callee-saved register beside these
 static inline u32 free_regs(const u32 *rend, u32 start); // registers whose current interval ended before start
 static bool folds(const Cg *c, const Ins *in, const V *q,
@@ -234,6 +237,9 @@ static void slow_path(Cg *c, const Ool *o);      // of a kind from TRAP_COUNT on
 static void trap(Cg *c, u32 kind, u32 line);     // always
 static void prologue(Cg *c);
 static void epilogue(Cg *c);
+
+static void call_c(Cg *c, u32 k);                   // function k of g_cfuns
+static void c_store(Cg *c, u32 ty, u32 r, u32 off); // an argument for it goes to sp + off
 
 enum { SAFE, WRAP, TRAP, FLAG }; // what an op does about overflow
 
@@ -438,10 +444,15 @@ static void analyse(Cg *c) {
       case IR_CALL:
       case IR_RT: {
         const u32 *ex = f->extra + in->b;
-        u32 na = in->c & 0xffff, nres = in->c >> 16;
+        u32 na = in->c & 0xffff, nres = in->c >> 16, at[CFUN_ARGS];
+        const CFun *other = in->op == IR_RT && in->a >= CFUN ? &g_cfuns[in->a - CFUN] : NULL;
+        if (other) {
+          const u32 bytes = c_places(other, at);
+          if (bytes > outsz) outsz = bytes;
+        }
         nr[0] = nr[1] = nstk = 0;
         for (u32 j = 0; j < na; j++) {
-          u32 v = ex[j], cl = vty[v] >= T_F64, r = arg_reg(in->op, cl, nr[cl]++);
+          u32 v = ex[j], cl = vty[v] >= T_F64, r = other ? at[j] : arg_reg(in->op, cl, nr[cl]++);
           USE(v, 0);
           if (r >= 32)
             nstk++;
@@ -926,16 +937,21 @@ static void moves(Cg *c, u8 *from, u32 pend, bool fp) {
   }
 }
 
-// Values into argument or result registers, and into 8-byte slots from sp + stk on
-static void moves_out(Cg *c, const u32 *vr, u32 n, u32 stk, u32 op) { // op: IR_CALL, IR_RT, IR_RET
+// Values into argument or result registers, and into 8-byte slots from sp + stk on.
+// op: IR_CALL, IR_RT, IR_RET. other: the function if it is one of another library, and where it wants its arguments
+static void moves_out(Cg *c, const u32 *vr, u32 n, u32 stk, u32 op, const CFun *other, const u32 *at) {
   u8 from[2][32];
   u32 pend[2] = {0, 0}, nr[2] = {0, 0}, late[2][32], lm[2] = {0, 0};
   for (u32 k = 0; k < n; k++) {
     u32 v = vr[k];
     const V *q = &c->v[v];
-    u32 cl = q->cls, r = op == IR_RET ? result_reg(IR_CALL, cl, nr[cl]++) : arg_reg(op, cl, nr[cl]++);
+    u32 cl = q->cls, r = other ? at[k] : op == IR_RET ? result_reg(IR_CALL, cl, nr[cl]++) : arg_reg(op, cl, nr[cl]++);
     if (r >= 32) {
       room(c, 0);
+      if (other) {
+        c_store(c, other->arg[k], cl ? in_(c, v, FS0) : inz(c, v, S0), r - 32);
+        continue;
+      }
       slot_store(c, cl, cl ? in_(c, v, FS0) : inz(c, v, S0), stk);
       stk += 8;
     } else if (q->home >= 32) {
@@ -994,7 +1010,8 @@ static void moves_in(Cg *c, const u32 *vr, u32 n, u32 stk, u32 op) { // op: IR_N
 
 static void emit_call(Cg *c, const Ins *in, u32 i) {
   const u32 *ex = c->f->extra + in->b;
-  u32 na = in->c & 0xffff, nres = in->c >> 16, pos = 2 * i + 2, live[2] = {0, 0};
+  u32 na = in->c & 0xffff, nres = in->c >> 16, pos = 2 * i + 2, live[2] = {0, 0}, at[CFUN_ARGS];
+  const CFun *other = in->op == IR_RT && in->a >= CFUN ? &g_cfuns[in->a - CFUN] : NULL;
   bool dead_end = noreturn(in);
   room(c, 2048 / sizeof(Unit));
   if (c->nsave && !dead_end) {
@@ -1019,9 +1036,12 @@ static void emit_call(Cg *c, const Ins *in, u32 i) {
         slot_store(c, cl, r, slot_off(c, &c->v[c->occ[cl][r]]));
       }
   }
-  moves_out(c, ex, na, 0, in->op);
+  if (other) c_places(other, at);
+  moves_out(c, ex, na, 0, in->op, other, at);
   if (in->op == IR_CALL)
     call_image(c, in->a);
+  else if (other)
+    call_c(c, in->a - CFUN);
   else
     call_rt(c, in->a);
   if (dead_end) return;
@@ -1169,7 +1189,7 @@ static void emit(Cg *c) {
     case IR_JZ: i += cond_jump(c, in); break;
     case IR_SWITCH: jump_table(c, in); break;
     case IR_RET:
-      moves_out(c, f->extra + in->b, in->c, c->frame + c->inargs, IR_RET);
+      moves_out(c, f->extra + in->b, in->c, c->frame + c->inargs, IR_RET, NULL, NULL);
       epilogue(c);
       break;
     }

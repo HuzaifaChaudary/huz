@@ -2128,7 +2128,7 @@ static void sink_value(Lower *L, Val *d, Val v, u32 digits, bool nested, int dep
   Node at = {.line = L->line, .col = 1};
   ty_need(t);
   if (depth && nested && t->kind != TY_INT && t->kind != TY_FLOAT && t->kind != TY_BOOL && t->kind != TY_STR &&
-      t->kind != TY_OPT) {
+      t->kind != TY_OPT && t->kind != TY_PTR) {
     text_part(L, t, to_regs(L, &v), d); // compound parts of a value: a function of their own, for recursive types too
     return;
   }
@@ -2235,6 +2235,7 @@ static void sink_value(Lower *L, Val *d, Val v, u32 digits, bool nested, int dep
     return;
   }
   case TY_BOX: sink_value(L, d, unbox(L, &v), UINT32_MAX, nested, depth + 1, false); return;
+  case TY_PTR: sink_const(L, d, "ptr", 3); return; // the number differs from run to run
   case TY_TUPLE:
     sink_const(L, d, "(", 1);
     sink_fields(L, d, &v, t, NULL, depth);

@@ -185,6 +185,7 @@ static bool link_image(const Mod *mod, const Job *job, Bytes *out, const char **
   *why = "huz was built with a broken stub program";
   if (!open_stub(&stub) || !stub.nsym) return free(stub.sym), false;
   Obj *obj = xzalloc(njob * sizeof *obj);
+  Bytes first = {0};
   Names names = {0};
   ExeSym *fn = NULL;
   char *table_names = NULL;
@@ -211,8 +212,9 @@ static bool link_image(const Mod *mod, const Job *job, Bytes *out, const char **
   }
 
   // Lay out the program: header, file names, line tables, then every section.
-  const uint64_t base = stub.base, file_names = file_names_size(m);
-  uint64_t at = align_up(base + 32 + file_names + 1, 4);
+  first = program_head(m);
+  const uint64_t base = stub.base;
+  uint64_t at = align_up(base + 32 + first.n, 4);
   uint32_t nfn = 0;
   for (uint32_t k = 0; k < njob; k++)
     for (uint32_t i = 0; i < obj[k].nsym; i++) {
@@ -264,9 +266,10 @@ static bool link_image(const Mod *mod, const Job *job, Bytes *out, const char **
   if (!(out->p = exe_new(&stub, at - base, fn, nfn, &total))) goto done;
   out->n = out->cap = total;
   uint8_t *seg = out->p + stub.at;
-  const uint64_t head[3] = {entry - base, 0, 32}; // the same as Header in native.c: enter, entry, data
+  // the same as Header in native.c: enter, entry, data, cfuns
+  const uint64_t head[4] = {entry - base, 0, 32, m->cfuns ? file_names_size(m) + 1 : 0};
   memcpy(seg, head, sizeof head);
-  if (file_names) memcpy(seg + 32, m->data, file_names);
+  memcpy(seg + 32, first.p, first.n);
   for (uint32_t k = 0; k <= names.mask; k++) {
     const Symbol *t = &names.table[k];
     if (t->fn && t->addr)
@@ -294,7 +297,7 @@ static bool link_image(const Mod *mod, const Job *job, Bytes *out, const char **
   ok = true;
 done:
   for (uint32_t k = 0; k < njob; k++) free_object(&obj[k]);
-  free(obj), free(names.table), free(table_names), free(fn), free(stub.sym);
+  free(obj), free(first.p), free(names.table), free(table_names), free(fn), free(stub.sym);
   return ok;
 }
 

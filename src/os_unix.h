@@ -32,6 +32,8 @@ const char *os_file_name(const char *path) {
   return s ? s + 1 : path;
 }
 
+char *os_full_path(const char *path) { return realpath(path, NULL); }
+
 bool os_is_program(const char *path) { return access(path, X_OK) == 0; }
 
 void os_file_state(const char *path, uint64_t state[3]) {

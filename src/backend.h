@@ -91,7 +91,7 @@ typedef struct {
   uint32_t nfns;
   uint32_t entry;
   const uint8_t *data; // see IrModule.data
-  uint64_t ndata;
+  uint64_t ndata, cfuns;
 } NativeImage;
 
 typedef struct NativeCode NativeCode;

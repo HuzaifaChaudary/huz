@@ -1,7 +1,8 @@
 // types.c - the shared table of types, and how each type is flattened into scalars.
 #include "front.h"
 
-Type *g_prim[P_COUNT], *ty_void, *ty_none;
+Type *g_prim[P_COUNT], *ty_void, *ty_none, *ty_ptr;
+static Sym *ptr_name; // not a word of the language: a program may declare a type of this name
 static pthread_mutex_t mu; // recursive: guards creation and layout; reads go through atomics
 static Arena ta;
 static u32 next_id = 1;
@@ -59,6 +60,16 @@ void types_init(void) {
     t->ready = 1;
   }
   sym_c("i64")->prim = P_INT + 1; // another name for int
+  static Comp address = {.ty = T_PTR};
+  ty_ptr = new_type(TY_PTR);
+  ty_ptr->name = "ptr";
+  ty_ptr->ir = T_PTR;
+  ty_ptr->pod = ty_ptr->niche = true;
+  ty_ptr->ncomp = 1;
+  ty_ptr->comps = &address;
+  ty_ptr->size = ty_ptr->align = 8;
+  ty_ptr->ready = 1;
+  ptr_name = sym_c("ptr");
   ty_void = new_type(TY_VOID);
   ty_void->name = "nothing";
   ty_void->pod = true;
@@ -469,6 +480,7 @@ Type *ty_resolve(TyCtx *c, Node *n) {
     }
     Decl *d = find_decl(n->sym, m);
     if (!d) clash(c->d, m, n, n->sym);
+    if (!d && n->sym == ptr_name && !n->a && !n->b) return ty_ptr;
     if (!d || (d->kind != D_REC && d->kind != D_KIND))
       fail_at(c->d, c->m, n->line, n->col, "there is no type named %.*s", (int)n->sym->len, n->sym->s);
     if (n->n != d->ntparams)

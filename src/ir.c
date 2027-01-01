@@ -21,6 +21,9 @@ const char *ir_op_name(int op) { return op >= 0 && op < IR_OP_COUNT ? OP[op] : "
 
 const char *ir_ty_name(int ty) { return ty >= 0 && ty < T_COUNT ? TY[ty] : "?"; }
 
+CFun *g_cfuns;
+uint32_t g_ncfuns;
+
 void ir_dump_func(const IrFunc *f, void *file) {
   FILE *o = file;
   fprintf(o, "fun %s(", f->name);
@@ -51,7 +54,7 @@ void ir_dump_func(const IrFunc *f, void *file) {
     case IR_RT: {
       uint32_t na = n->c & 0xffff, nr = n->c >> 16;
       if (n->op == IR_RT)
-        fprintf(o, " %s(", n->a < RT_COUNT ? RTN[n->a] : "?");
+        fprintf(o, " %s(", n->a < RT_COUNT ? RTN[n->a] : n->a - CFUN < g_ncfuns ? g_cfuns[n->a - CFUN].name : "?");
       else
         fprintf(o, " f%u(", n->a);
       for (uint32_t k = 0; k < na; k++) fprintf(o, "%sv%u", k ? ", " : "", f->extra[n->b + k]);

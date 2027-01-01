@@ -490,7 +490,8 @@ u32 equal(Lower *L, Type *t, u32 *a, u32 *b) {
   switch (t->kind) {
   case TY_INT:
   case TY_FLOAT:
-  case TY_BOOL: return cmp_eq(L, t->ir, a[0], b[0]);
+  case TY_BOOL:
+  case TY_PTR: return cmp_eq(L, t->ir, a[0], b[0]);
   case TY_STR: { // most strings differ in length
     u32 d = vr(L, T_BOOL), end = new_label(L);
     set(L, T_BOOL, d, 0);
@@ -768,7 +769,8 @@ u32 hash_regs(Lower *L, Type *t, u32 *r) {
   ty_need(t);
   switch (t->kind) {
   case TY_INT:
-  case TY_BOOL: return mix(L, as_u64(L, r[0], t->ir), K1);
+  case TY_BOOL:
+  case TY_PTR: return mix(L, as_u64(L, r[0], t->ir), K1);
   case TY_STR: return rt1(L, RT_str_hash, T_U64, 2, r[0], r[1]);
   case TY_REC:
   case TY_TUPLE: {

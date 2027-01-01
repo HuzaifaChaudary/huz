@@ -43,6 +43,25 @@ static inline u32 result_reg(u32 op, u32 cl, u32 k) {
   return arg_reg(op, cl, k);
 }
 
+#ifdef _WIN32 // a place in the list is a register of either kind
+static const u8 C_INTS[4] = {RCX, RDX, R8, R9};
+
+static u32 c_places(const CFun *f, u32 *at) {
+  for (u32 k = 0; k < f->nargs; k++) at[k] = k >= 4 ? 32 + 8 * k : ty_is_float(f->arg[k]) ? k : C_INTS[k];
+  return 8 * (f->nargs > 4 ? f->nargs : 4); // the function may use the first four slots
+}
+#else
+static u32 c_places(const CFun *f, u32 *at) {
+  u32 nr[2] = {0, 0}, stk = 0;
+  for (u32 k = 0; k < f->nargs; k++) {
+    const u32 cl = ty_is_float(f->arg[k]), r = arg_reg(IR_RT, cl, nr[cl]++);
+    at[k] = r < 32 ? r : 32 + stk;
+    if (r >= 32) stk += 8;
+  }
+  return stk;
+}
+#endif
+
 // ---------------------------------------------------------------- encoding helpers
 // Conditions as the processor numbers them. x ^ 1 is the opposite of x.
 enum {
@@ -597,6 +616,24 @@ static void call_rt(Cg *c, u32 id) {
   if (!c->calls) alu_imm(c, W, AND, R(RSP), -16); // this one does not return, and the frame was not made for it
   ins(c, 0xff, 2, at(CTX, (i32)HUZ_SLOT(id) * 8));
 }
+
+static void call_c(Cg *c, u32 k) {
+  const CFun *f = &g_cfuns[k];
+  if (f->more) { // printf and the like do not know what they get
+#ifdef _WIN32
+    for (u32 j = 0; j < 4 && j < f->nargs; j++)
+      if (ty_is_float(f->arg[j])) ins(c, FROM_X, j, R(C_INTS[j]));
+#else
+    u32 floats = 0;
+    for (u32 j = 0; j < f->nargs; j++) floats += ty_is_float(f->arg[j]);
+    movi(c, RAX, floats < 8 ? floats : 8);
+#endif
+  }
+  ins(c, W | MOV, R11, at(CTX, HUZ_OFF_CFUN)); // passes nothing, and what was in it has been saved
+  ins(c, 0xff, 2, at(R11, (i32)k * 8));
+}
+
+static void c_store(Cg *c, u32 ty, u32 r, u32 off) { slot_store(c, ty_is_float(ty), r, off); }
 
 static void trap_call(Cg *c, u32 kind) {
   movi(c, RDI, kind);

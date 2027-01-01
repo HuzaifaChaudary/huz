@@ -381,7 +381,8 @@ typedef enum {
   TY_KIND,
   TY_TUPLE,
   TY_NONE /* the type of a bare `none` */,
-  TY_PARAM
+  TY_PARAM,
+  TY_PTR /* an address that other code gave us, never null */
 } TypeKind;
 
 typedef struct {
@@ -434,7 +435,7 @@ struct Type {
 
 typedef enum { P_INT, P_I32, P_I16, P_I8, P_U64, P_U32, P_U16, P_U8, P_F64, P_F32, P_BOOL, P_STR, P_COUNT } Prim;
 
-extern Type *g_prim[P_COUNT], *ty_void, *ty_none;
+extern Type *g_prim[P_COUNT], *ty_void, *ty_none, *ty_ptr;
 void types_init(void);
 Type *ty_list(Type *e);
 Type *ty_opt(Type *e);
@@ -482,7 +483,8 @@ typedef struct { // where a function comes from that huz does not compile, see e
   const char *lib; // the name of its library; "huz" is the runtime
   u32 lib_len;
   Sym *name; // what it is called there
-  u32 rt;    // huz: its RtId
+  u32 id;    // what IR_RT calls: a runtime function, or CFUN + its place in g_cfuns
+  u32 fixed; // C: how many parameters stand in front of `..`; UINT32_MAX: it takes no others
 } Extern;
 
 struct Decl {
@@ -644,6 +646,9 @@ bool extern_starts(const char *p);                                 // does the l
 void extern_split(Diags *dg, Decl *d);                             // one D_FUN for each function in it
 void extern_rest(Diags *dg, Toks *tk, Arena *syms, Decl *d);       // what follows the types of such a function
 void extern_check(Diags *dg, Decl *d);                             // now that its types are known
+// Adds the list for huz_find_cfuns to the data of the program and gives the place where it starts; 0: the program calls
+// no such function. out: the program that is written, or NULL if it runs here.
+u64 extern_list(const char *out, u64 *size);
 
 // Front end driver state
 extern Module **g_mods;

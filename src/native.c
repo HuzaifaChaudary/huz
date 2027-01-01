@@ -17,7 +17,7 @@
 
 // ---------------------------------------------------------------- shared code
 typedef struct {
-  uint64_t enter, entry, data;
+  uint64_t enter, entry, data, cfuns;
 } Header; // the same as Image in stub.c
 
 #ifdef __aarch64__
@@ -68,7 +68,7 @@ static uint64_t fn_at(const NativeImage *im, const Layout *l, uint32_t fn) {
 
 // Write the image to `out`, which will run at a multiple of 4096.
 static void write_image(const NativeImage *im, const Layout *l, uint8_t *out) {
-  Header h = {SHARED_AT, im->entry < im->nfns ? fn_at(im, l, im->entry) : 0, l->data};
+  Header h = {SHARED_AT, im->entry < im->nfns ? fn_at(im, l, im->entry) : 0, l->data, im->cfuns};
   memcpy(out, &h, sizeof h);
   memcpy(out + SHARED_AT, shared, (size_t)(shared_end - shared));
   for (uint32_t k = 0; k < im->nbufs; k++) {

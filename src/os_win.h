@@ -117,6 +117,8 @@ const char *os_file_name(const char *path) {
   return name;
 }
 
+char *os_full_path(const char *path) { return _fullpath(NULL, path, 0); }
+
 bool os_is_program(const char *path) {
   const DWORD a = GetFileAttributesA(path);
   return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);

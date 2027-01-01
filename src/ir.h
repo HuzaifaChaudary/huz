@@ -119,7 +119,8 @@ enum {
   X(DEL)      /* free block a of c bytes that came from NEW (or alloc of the same size)            */   \
   X(CALL)     /* call function a. extra[b..]: args vregs, then result vregs.                        \
                 c = nargs | nresults << 16, x = CALL_*                                           */   \
-  X(RT)       /* call runtime function a (RtId in rt.h), same layout as CALL                       */   \
+  X(RT)       /* call runtime function a (RtId in rt.h), same layout as CALL. From CFUN on: a       \
+                function of another library, see below                                          */   \
   X(LABEL)    /* label a                                                                           */   \
   X(JMP)      /* goto label a                                                                      */   \
   X(JCC)      /* if (a <cc x> b) goto label c; operands have type ty; b may be F_IMM (ints)        */   \
@@ -162,8 +163,27 @@ typedef enum {
   TRAP_NEGLEN,
   TRAP_MEMORY,
   TRAP_STACK,
+  TRAP_NULL,
   TRAP_COUNT
 } TrapKind;
+
+// ---------------------------------------------------------------- functions of other libraries
+// IR_RT with a = CFUN + k calls function k of this table as C does. Its arguments have the types that stand here: the
+// registers hold their values, but may be of a wider type. A whole number comes back as the 64 bits of the register in
+// which C returns it: only the bits that its type has mean something.
+enum { CFUN = 1 << 16, CFUN_ARGS = 64 };
+
+typedef struct {
+  const char *lib, *name; // as the program writes them: NUL-terminated
+  const char *folder;     // of the source file, if lib is a path; or ""
+  bool more;              // in C its parameters end with `...`
+  uint8_t nargs, nfixed;  // the arguments behind the first nfixed ones are for `...`, which C passes in another way
+  uint8_t result;         // IrTy: T_I64, T_PTR, T_F64, T_F32, or T_COUNT for nothing
+  uint8_t arg[CFUN_ARGS]; // IrTy
+  _Atomic bool used;      // the program calls it, so it has to be there when the program starts
+} CFun;
+extern CFun *g_cfuns;
+extern uint32_t g_ncfuns;
 
 // ---------------------------------------------------------------- functions and modules
 enum { FN_INLINE = 1, FN_NOINLINE = 2, FN_COLD = 4 };
@@ -195,6 +215,7 @@ typedef struct IrModule {
   uint32_t entry; // function run by the program: no params, no results
   uint8_t *data;  // read-only data; offset 0 holds the source file names, each NUL-terminated,
   uint64_t ndata; // ended by an empty name
+  uint64_t cfuns, cfuns_size; // the list for huz_find_cfuns (rt_extern.h), which is a part of the data; 0: there is none
 } IrModule;
 
 const char *ir_op_name(int op);

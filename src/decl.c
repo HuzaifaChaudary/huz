@@ -528,10 +528,17 @@ static void type_params(Parser *p, Decl *d) {
   d->ntparams = n;
 }
 
-// name: type, name!: type, own name: type, a, b: type, name: type = value
-static u32 params_until(Parser *p, Param *out, u32 max, int close, bool fun) {
+// name: type, name!: type, own name: type, a, b: type, name: type = value. x: of a function that huz does not compile
+static u32 params_until(Parser *p, Param *out, u32 max, int close, bool fun, Extern *x) {
   u32 n = 0, open = 0;
   while (p->t->k != close) {
+    if (x && p->t->k == TK_DOTDOT && open == n && x->fixed == UINT32_MAX) { // from here on as C passes what stands for ...
+      x->fixed = n;
+      p->t++;
+      if (p->t->k == TK_COMMA) p->t++;
+      if (p->t->k == TK_NL) p->t++;
+      continue;
+    }
     if (n == max) parse_fail(p, "fewer fields or parameters");
     Param q = {.line = p->t->line & 0x3fffff, .col = p->t->col};
     if (fun && p->t->k == TK_OWN) {
@@ -691,7 +698,7 @@ static void parse_header(Lower *L, Diags *dg, Toks *tk, Decl *d) {
     type_params(p, d);
     need_tok(p, TK_LP, "'(' and the parameters");
     Param v[64];
-    u32 n = params_until(p, v, 64, TK_RP, true);
+    u32 n = params_until(p, v, 64, TK_RP, true, d->ext);
     store_params(p, d, v, n);
     if (p->t->k != TK_NL && p->t->k != TK_EOF) d->retn = parse_type(p);
     if (p->t->k == TK_NL) p->t++;
@@ -722,12 +729,12 @@ static void parse_header(Lower *L, Diags *dg, Toks *tk, Decl *d) {
     u32 n = 0;
     if (p->t->k == TK_LP) {
       p->t++;
-      n = params_until(p, v, 1024, TK_RP, false);
+      n = params_until(p, v, 1024, TK_RP, false, NULL);
     } else {
       if (p->t->k == TK_NL) p->t++;
       if (p->t->k == TK_INDENT) {
         p->t++;
-        n = params_until(p, v, 1024, TK_DEDENT, false);
+        n = params_until(p, v, 1024, TK_DEDENT, false, NULL);
       }
     }
     if (p->t->k == TK_NL) p->t++;

@@ -60,6 +60,7 @@ void os_code_free(void *p, size_t n);
 #endif
 
 const char *os_file_name(const char *path); // without the folders
+char *os_full_path(const char *path);       // from the root on, without links; or NULL. It is the caller's
 bool os_is_program(const char *path);       // it exists and can be started
 // Another file at this path, or a change of it, gives other numbers. Zeros if there is none.
 void os_file_state(const char *path, uint64_t state[3]);

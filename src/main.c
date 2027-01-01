@@ -424,6 +424,7 @@ int main(int argc, char **argv) {
   }
   if (g_dump) return 0;
 
+  u64 cfuns_size, cfuns = extern_list(run || test ? NULL : out, &cfuns_size);
   data_add((char[16]){0}, 16, 1); // compiled code may read a little past the end of a text
   char err[2048] = "";
   int code = 0;
@@ -433,7 +434,8 @@ int main(int argc, char **argv) {
                      .nfns = atomic_load(&g_nfns),
                      .entry = 0,
                      .data = g_data,
-                     .ndata = atomic_load(&g_ndata)};
+                     .ndata = atomic_load(&g_ndata),
+                     .cfuns = cfuns};
   if (run || test) {
     NativeCode *c = native_load(&img, err, sizeof err);
     if (!c) die(err);
@@ -442,18 +444,30 @@ int main(int argc, char **argv) {
       fprintf(stderr, "read %.2f ms, declare %.2f, compile %.2f (%u functions, %u threads), load %.2f\n", t1 - t0,
               t2 - t1, t3 - t2, img.nfns, threads, t4 - t3);
     huz_rt_init(argc - i, argv + i, (const char *)g_data);
+#ifdef HUZ_CFUNS
+    if (cfuns) huz_find_cfuns((const char *)g_data + cfuns);
+#endif
     if (test)
       code = run_tests(c);
     else {
       native_call(c, 0);
       huz_rt_flush();
     }
+#ifdef HUZ_CFUNS
+    huz_rt_flush_c();
+#endif
 #ifdef HUZ_RT_DEBUG
     if (!code) code = huz_rt_leaks();
 #endif
   } else if (build) {
     if (optimise) {
-      IrModule mod = {.funcs = fs, .nfuncs = img.nfns, .entry = 0, .data = g_data, .ndata = img.ndata};
+      IrModule mod = {.funcs = fs,
+                      .nfuncs = img.nfns,
+                      .entry = 0,
+                      .data = g_data,
+                      .ndata = img.ndata,
+                      .cfuns = cfuns,
+                      .cfuns_size = cfuns_size};
       LlvmOptions o = {.cpu = portable ? PORTABLE_CPU : NULL, .opt = 3, .emit_ll = ll, .verbose = verbose};
       if (!llvm_build(&mod, out, &o, err, sizeof err)) die(err);
     } else if (!native_write_exe(&img, out, err, sizeof err))

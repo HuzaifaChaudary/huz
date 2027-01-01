@@ -17,6 +17,7 @@
 HUZ_RT_MORE(X)
 #undef X
 _Static_assert(offsetof(HuzCtx, more) == HUZ_OFF_MORE, "compiled code looks for them there");
+_Static_assert(offsetof(HuzCtx, cfun) == HUZ_OFF_CFUN, "and there for functions of other libraries");
 #endif
 
 HuzCtx huz_ctx = {.fn = {
@@ -127,6 +128,7 @@ static const char *TRAP_TEXT[TRAP_COUNT] = {
     [TRAP_NEGLEN] = "negative length",
     [TRAP_MEMORY] = "out of memory",
     [TRAP_STACK] = "stack overflow",
+    [TRAP_NULL] = "a function of another library gave null; write ptr? as its result",
 };
 
 typedef struct { // a line of text for the standard error output
@@ -146,6 +148,13 @@ static void add_word(Line *l, const char *p) { add_text(l, p, (int64_t)strlen(p)
 static void add_number(Line *l, int64_t v) {
   char b[32];
   add_text(l, b, huz_fmt_int(b, v));
+}
+
+static void flush_all(void) { // before the program stops somewhere else than at its end
+  huz_rt_flush();
+#ifdef HUZ_CFUNS
+  huz_rt_flush_c();
+#endif
 }
 
 _Noreturn void huz_rt_message(const char *text) {
@@ -172,7 +181,7 @@ static _Noreturn void die(const char *what, int64_t n, int64_t line) {
     longjmp(*(jmp_buf *)huz_test_jmp, 1);
   }
 #endif
-  huz_rt_flush();
+  flush_all();
   write_all(2, "huz: ", 5);
   write_all(2, l.s, l.n);
   write_all(2, "\n", 1);
@@ -752,7 +761,7 @@ int64_t huz_clock_ns(void) {
 }
 
 void huz_exit(int64_t code) {
-  huz_rt_flush();
+  flush_all();
   sys_exit((int)code);
 }
 
@@ -1115,6 +1124,9 @@ void huz_sort_str(void *list, int64_t n) {
 #ifdef HUZ_MORE
 #include "rt_proc.h"
 #endif
+#ifdef HUZ_CFUNS
+#include "rt_extern.h"
+#endif
 
 // ---------------------------------------------------------------- start
 void huz_rt_init(int argc, char **argv, const char *files) {
@@ -1130,8 +1142,13 @@ extern const char huz_files[];
 
 int main(int argc, char **argv) {
   huz_rt_init(argc - 1, argv + 1, huz_files);
+#ifdef HUZ_CFUNS
+  const char *list = huz_files; // they end with an empty name, and the list follows
+  while (*list) list += strlen(list) + 1;
+  huz_find_cfuns(list + 1);
+#endif
   huz_main();
-  huz_rt_flush();
+  flush_all();
 #ifdef HUZ_RT_DEBUG
   return huz_rt_leaks();
 #endif

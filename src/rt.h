@@ -106,12 +106,14 @@ typedef struct HuzCtx {
   const char *files;              // module data: NUL-terminated file names, for trap messages
   HUZ_ABI int64_t (*entry)(void); // LLVM builds only
 #ifdef HUZ_MORE
+  void **cfun;                    // functions of other libraries by their number, see CFun in ir.h
   void *more[RT_COUNT - RT_MORE]; // the functions of HUZ_RT_MORE, as in fn
 #endif
 } HuzCtx;
 
 #define HUZ_OFF_FREE (HUZ_FN_SLOTS * 8) // byte offset of free_small in HuzCtx
-#define HUZ_OFF_MORE ((HUZ_FN_SLOTS + HUZ_CLASSES + 4) * 8)
+#define HUZ_OFF_CFUN ((HUZ_FN_SLOTS + HUZ_CLASSES + 4) * 8)
+#define HUZ_OFF_MORE (HUZ_OFF_CFUN + 8)
 // Where a runtime function stands in HuzCtx, in words
 #define HUZ_SLOT(id) ((id) < RT_MORE ? (id) : HUZ_OFF_MORE / 8 + (id) - RT_MORE)
 
@@ -121,6 +123,14 @@ void huz_rt_init(int argc, char **argv, const char *files);      // fills huz_ct
 void huz_rt_message(const char *text) __attribute__((noreturn)); // to the standard error output, then end
 void huz_rt_flush(void);                                         // write buffered output
 int huz_rt_leaks(void); // -DHUZ_RT_DEBUG only: report blocks still in use, give the exit code
+
+// Programs that call functions of other libraries. On Linux those have the C library of the system and the others have
+// none, so there the compiler itself, which needs nothing to run, cannot do it either.
+#if defined HUZ_MORE && (!defined __linux__ || defined HUZ_C_START)
+#define HUZ_CFUNS
+void huz_find_cfuns(const char *list); // fills huz_ctx.cfun, or ends the program and says what is missing
+void huz_rt_flush_c(void);             // write what C functions have printed
+#endif
 
 typedef struct {
   void *p;
