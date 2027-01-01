@@ -69,6 +69,8 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
 - Fixed, `build -O`: a loop with a step of its own, as in `for j in a..b by s`, asks early for the place of a later
   round. Near the end that place lies behind the list, and LLVM was told that it lies inside. No program is known
   that went wrong; asking cannot fail, but the claim was not true
+- Fixed: a loop such as `n += clz(i)` was not tested for overflow if `clz`, `ctz` or `popcount` was a function of the
+  program itself, so the sum could be wrong instead of stopping the program
 
 ## 0.2.0
 
