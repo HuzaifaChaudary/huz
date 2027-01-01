@@ -5,13 +5,13 @@ worker.huz is a program that does what it is asked for with lib/files.huz, lib/o
 for the same that it does itself with Python, and compares what comes back, what is on the disk afterwards, and the reasons
 of failures. Nothing leaves this computer: every file is in a folder for temporary files.
 
-  parts             files os input stop, default: all
+  parts             files parts os input stop, default: all
   --compiler PATH   default build/huz
-  --ways a,b        how worker.huz runs: run (inside the compiler), native (huz build), llvm (huz build -O). Default run,native
+  --ways a,b        how worker.huz runs: run (inside the compiler), native (huz build), llvm (huz build -O). Default: all
   --count N         random steps with files, default 400
   --seed N          default 1
 """
-import argparse, errno, os, platform, random, shutil, signal, stat, subprocess, sys, tempfile, time
+import argparse, errno, json, os, pathlib, platform, random, shutil, signal, stat, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import started
@@ -29,7 +29,8 @@ failures = []
 
 def fail(text):
     failures.append(text)
-    print("FAILED", text[:1500])
+    if len(failures) <= 20:
+        print("FAILED", text[:700])
 
 
 class Worker:
@@ -237,16 +238,223 @@ def files_part(w, o, folder):
     return counts
 
 
+def same(what, got, want):
+    if got != want:
+        fail(f"{what}: {str(got)[:500]} instead of {str(want)[:500]}")
+    return got == want
+
+
+def same_end(what, got, want):
+    same(what, str(got)[-len(want):], want)
+
+
+def parts_part(w, o, folder):
+    """Reading and writing at places of one file, against a bytearray; locks; names for what is not needed for long"""
+    rng = random.Random(o.seed)
+    path, model = os.path.join(folder, "data").replace("\\", "/"), bytearray()
+    steps = 0
+    same("open", w.ask("open", path, "w"), (True, []))
+    for _ in range(o.count):
+        steps += 1
+        op, at, n = rng.choice(["read_at", "read_at", "write_at", "write_at", "truncate"]), rng.randrange(0, 9000), rng.choice([0, 1, 10, 5000])
+        if op == "read_at":
+            same(f"read_at {at} {n}", w.ask(op, 0, at, n), (True, [bytes(model[at : at + n])]))
+        elif op == "write_at":
+            data = rng.randbytes(n)
+            same(f"write_at {at} {n}", w.ask(op, 0, at, data), (True, []))
+            if data:
+                model.extend(bytes(max(0, at - len(model))))
+                model[at : at + n] = data
+        else:
+            same(f"truncate {at}", w.ask(op, 0, at), (True, []))
+            del model[at:]
+            model.extend(bytes(at - len(model)))
+    same("what is in the file", open(path, "rb").read(), bytes(model))
+
+    other = Worker(w.p.args)  # only one of two programs can lock a file
+    same("open again", other.ask("open", path, "w"), (True, []))
+    same("lock", w.ask("lock", 0, "x", 0), (True, [b"true"]))
+    t = time.monotonic()
+    same("lock of another program", other.ask("lock", 0, "x", 200), (True, [b"false"]))
+    same("it has waited", time.monotonic() - t >= 0.2, True)
+    same("shared lock of another program", other.ask("lock", 0, "s", 0), (True, [b"false"]))
+    other.send("lock", 0, "x", 5000)
+    time.sleep(0.05)
+    same("close", w.ask("close_last"), (True, []))
+    same("lock after the other one has closed", other.answer(), (True, [b"true"]))
+    other.end()
+    same_end("read a folder", w.ask("open", folder, "r")[1], ": it is a folder")
+
+    for op, ending in ("temp_file", ".x"), ("temp_folder", ""):
+        a, b = (os.fsdecode(w.ask(op, *([ending] if ending else []))[1][0]) for _ in range(2))
+        same(f"{op}: two names", a != b and os.path.exists(a) and os.path.exists(b) and a.endswith(ending), True)
+        if not WINDOWS:
+            same(f"{op}: permissions", stat.S_IMODE(os.stat(a).st_mode), 0o600 if ending else 0o700)
+        for p in (a, b):
+            (os.remove if ending else os.rmdir)(p)
+    if os.path.exists("/dev/full"):
+        same("a full disk", w.ask("append", "/dev/full", "x"), (False, "cannot write: the disk is full"))
+    same("an empty name", w.ask("read", "")[1], "cannot open: the name is empty")
+    same("a zero byte", w.ask("read", "a\0b")[1], "cannot open a\0b: a name cannot contain a zero byte")
+    same_end("a long name", w.ask("read", "x" * 9000)[1], "xx: the name is too long")
+    for _ in range(200):
+        text = rng.choice(["", "/", "../"]) + "/".join(rng.choice(["a", "b.txt", ".c", "d.tar.gz", "e f"]) for _ in range(rng.randrange(1, 4)))
+        p = pathlib.PurePosixPath(text)
+        same(f"name of {text}", w.ask("name", text + rng.choice(["", "/"]), "z")[1][:3], [os.fsencode(x) for x in (p.name, str(p.parent), p.suffix)])
+    return {("", True): steps}
+
+
+SHOW = """import json, os, sys
+a = sys.argv[1:]
+data = sys.stdin.buffer.read() if a[0] == "stdin" else b""
+sys.stderr.write("to the error output")
+sys.stderr.flush()
+print(json.dumps([a[1:], os.getcwd(), data.hex(), os.environ.get("HUZ_TRY")]))
+sys.stdout.flush()
+os._exit(len(a))
+"""
+
+
+def os_part(w, o, folder):
+    rng = random.Random(o.seed)
+    python, show = sys.executable, os.path.join(folder, "show.py")
+    with open(show, "w") as f:
+        f.write(SHOW)
+    odd = ["", " ", "a b", '"', "\\", '\\"', "a\\", "a b\\", "a b\\\\", '"a b"', "$HOME", "*", "%PATH%", "^", "&", "|", "<x>", "'", "`id`", "ä", "日本", "\U0001f600", "a\nb", "\t", "--", "-x", ";", "!", "#", "x" * 3000]
+    runs = 0
+    for _ in range(20):
+        args = [rng.choice(odd) + rng.choice(["", rng.choice(odd)]) for _ in range(rng.randrange(0, 12))]
+        data = rng.choice([b"", b"text\n", rng.randbytes(1000), rng.randbytes(300000)])
+        value = rng.choice(odd)
+        inside = rng.choice(["", folder])
+        same("set_env", w.ask("set_env", "HUZ_TRY", value), (True, []))
+        ok, got = w.ask("run", data, -1, inside, python, show, "stdin", *args)
+        runs += 1
+        if not ok or len(got) != 3:
+            fail(f"run {args}: {got}")
+            continue
+        seen = json.loads(got[1] or b"null")
+        if not seen:
+            fail(f"run {args}: no output, {got}")
+            continue
+        same("the arguments", seen[0], args)
+        same("the folder", os.path.realpath(seen[1]), os.path.realpath(inside or os.getcwd()))
+        same("the input", seen[2], data.hex())
+        same("the variable", seen[3] or "", value)  # Windows does not tell an empty one from none
+        same("code and error output", (got[0], got[2]), (str((len(args) + 1) & 255).encode(), b"to the error output"))
+    same("remove_env", w.ask("remove_env", "HUZ_TRY"), (True, []))
+    same("env", w.ask("env", "HUZ_TRY")[0], False)
+    mine = {k: v for k, v in os.environ.items() if k and not k.startswith("=")}
+    got = dict(os.fsdecode(x).split("=", 1) for x in w.ask("envs")[1])
+    same("all variables", {k.upper() if WINDOWS else k: v for k, v in got.items()}, {k.upper() if WINDOWS else k: v for k, v in mine.items()})
+
+    same("no such program", w.ask("run", "", -1, "", "no-such-program-here", "x"), (False, "cannot start no-such-program-here: there is no such file or folder"))
+    same_end("no such folder", w.ask("run", "", -1, folder + "/no", python)[1], "/no: there is no such file or folder")
+    same("not a program", w.ask("run", "", -1, "", show)[0], False)
+    t = time.monotonic()
+    same("too slow", w.ask("run", "", 300, "", python, "-c", "import time; print(1, flush=True); time.sleep(20)")[1][0], b"-1")
+    same("it was stopped", 0.3 <= time.monotonic() - t < 10, True)
+    big = rng.randbytes(3_000_000)
+    ok, got = w.ask("run", big, -1, "", python, "-c", "import sys; d = sys.stdin.buffer.read(); sys.stdout.buffer.write(d); sys.stderr.buffer.write(d[:1000000])")
+    same("a large input and output", ok and (got[0], got[1] == big, got[2] == big[:1000000]), (b"0", True, True))
+    same("an input that nobody reads", w.ask("run", big, -1, "", python, "-c", "pass")[1][0], b"0")
+
+    echo = "import sys\nfor l in sys.stdin: print('got', l.strip(), flush=True)\nsys.exit(9)"
+    same("start", w.ask("start", "", python, "-c", echo), (True, []))
+    for text in "one", "two":
+        same("give", w.ask("give", 0, text + "\n"), (True, []))
+        same("take", w.ask("take", 0, 1000)[1][1].split(), [b"got", text.encode()])
+    same("wait for what still runs", w.ask("wait", 0, 50), (True, [b"-2"]))
+    same("finish", w.ask("finish", 0), (True, []))
+    same("take at the end", w.ask("take", 0, 1000), (True, [b"0", b""]))
+    same("wait", [w.ask("wait", 0, -1) for _ in range(2)], [(True, [b"9"])] * 2)
+    same("forget", w.ask("forget"), (True, []))
+    for how, code in ("please", b"143"), ("now", b"137"):
+        same("start", w.ask("start", "", python, "-c", "import time; time.sleep(20)"), (True, []))
+        same("stop", w.ask("stop", 0, how), (True, []))
+        same("wait after stop", w.ask("wait", 0, 9000), (True, [code]))
+        same("give to what has ended", w.ask("give", 0, "x" * 200000)[0], False)
+        same("forget", w.ask("forget"), (True, []))
+
+    now = time.time_ns()
+    v = [os.fsdecode(x) for x in w.ask("about")[1]]
+    same("name", v[0], {"darwin": "macos", "linux": "linux", "win32": "windows"}[sys.platform])
+    same("processor", v[1], {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x64", "amd64": "x64"}.get(platform.machine().lower()))
+    same("cores", int(v[2]), len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count())
+    same("pid", int(v[3]), w.p.pid)
+    if hasattr(os, "sysconf") and "SC_PHYS_PAGES" in os.sysconf_names:
+        same("memory", abs(int(v[4]) - os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")) < 1 << 20, True)
+    same("computer", v[5].lower().split(".")[0], platform.node().lower().split(".")[0])
+    same("program", os.path.exists(v[6]), True)
+    same("home", os.path.realpath(v[7]), os.path.realpath(os.path.expanduser("~")))
+    same("temp", os.path.realpath(v[8]), os.path.realpath(tempfile.gettempdir()))
+    same("no terminal", v[11], "false")
+    same("the time of day", now <= int(v[12]) + 20_000_000 and int(v[12]) <= time.time_ns() + 20_000_000, True)
+    a, b = w.ask("random", 1000)[1][0], w.ask("random", 1000)[1][0]
+    same("random bytes", len(a) == 1000 and a != b and len(set(a)) > 200, True)
+    same("sleep", int(w.ask("sleep", 30)[1][0]) >= 30_000_000, True)
+    same("enter", w.ask("enter", folder), (True, []))
+    same("folder", os.path.realpath(os.fsdecode(w.ask("folder")[1][0])), os.path.realpath(folder))
+    same("enter what is not there", w.ask("enter", "no")[1], "cannot go to no: there is no such file or folder")
+    same("a path from there", w.ask("write", "here.txt", "x") and os.path.exists(os.path.join(folder, "here.txt")), True)
+    return {("", True): runs}
+
+
+def input_part(w, o, folder):
+    rng = random.Random(o.seed)
+    path, n = os.path.join(folder, "text"), 0
+    for k in range(o.count // 4 + 3):
+        if k < 3:  # lines that do not fit into what is read at once
+            text = b"".join(rng.randbytes(rng.choice([0, 10, 200000, 600000])).replace(b"\n", b"") + rng.choice([b"\n", b"\r\n"]) for _ in range(20))
+        else:
+            text = bytes(rng.choice(b"ab\n\n\r\xc3\xa4 ") for _ in range(rng.choice([0, 1, 2, 3, 10, 100, 3000])))
+        with open(path, "wb") as f:
+            f.write(text)
+        *lines, last = text.split(b"\n")
+        lines = [l[:-1] if l.endswith(b"\r") else l for l in lines] + ([last] if last else [])
+        for how in "next", "into", "piece":
+            n += 1
+            ok, got = w.ask("lines", path, how)
+            if not ok or got != [b"".join(l + b"\n" for l in lines), str(len(lines)).encode()]:
+                fail(f"lines of a text of {len(text)} bytes by {how}: {str(got)[:200]}, text {text[:200]}")
+    same_end("a file that is not there", w.ask("lines", path + "x", "next")[1], "x: there is no such file or folder")
+    return {("", True): n}
+
+
+def stop_part(w, o, folder):
+    """Ctrl-C, which ends one wait, and then the program"""
+    how = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else {}
+    press = signal.CTRL_BREAK_EVENT if WINDOWS else signal.SIGINT
+    a = Worker(w.p.args, **how)
+    same("stopped", a.ask("stopped"), (True, [b"false"]))
+    a.send("sleep", 20000)
+    time.sleep(0.3)
+    a.p.send_signal(press)
+    same("sleep ends", int(a.answer()[1][0]) < 10_000_000_000, True)
+    same("stopped", a.ask("stopped"), (True, [b"true"]))
+    same("the next sleep is a whole one", int(a.ask("sleep", 50)[1][0]) >= 50_000_000, True)
+    same("running programs still works", a.ask("run", "x", -1, "", sys.executable, "-c", "print(input())")[1][1].strip(), b"x")
+    a.p.send_signal(press)
+    same("the second one ends the program", a.p.wait(10) not in (0, None), True)
+    for sent in [press] if WINDOWS else [signal.SIGINT, signal.SIGTERM]:
+        b = Worker(w.p.args, **how)  # while it waits for input: then that is at its end
+        same("stopped", b.ask("stopped"), (True, [b"false"]))
+        time.sleep(0.1)
+        b.p.send_signal(sent)
+        same("the input ends", b.p.wait(10), 0)
+    return {("", True): 3}
+
+
 def main():
     ap = argparse.ArgumentParser(usage=__doc__)
     ap.add_argument("--compiler", default=os.path.join(HERE, "..", "..", "build", "huz" + (".exe" if WINDOWS else "")))
-    ap.add_argument("--ways", default="run,native")
+    ap.add_argument("--ways", default="run,native,llvm")
     ap.add_argument("--count", type=int, default=400)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("parts", nargs="*")
     o = ap.parse_args()
     o.compiler = os.path.abspath(o.compiler)
-    parts = {"files": files_part}
+    parts = {"files": files_part, "parts": parts_part, "os": os_part, "input": input_part, "stop": stop_part}
     with tempfile.TemporaryDirectory(prefix="huz-system-") as tmp:
         for way in o.ways.split(","):
             command = [o.compiler, "run", os.path.join(HERE, "worker.huz")]
@@ -259,12 +467,12 @@ def main():
                     continue
                 folder = os.path.join(tmp, way + "-" + name)
                 os.mkdir(folder)
-                before, t = len(failures), time.time()
+                before, t = len(failures), time.monotonic()
                 w = Worker(command)
                 counts = part(w, o, folder)
                 w.end()
                 done = f"{sum(n for (_, ok), n in counts.items() if ok)} worked, {sum(n for (_, ok), n in counts.items() if not ok)} failed in both"
-                print(f"{way} {name}: {done}, {len(failures) - before} differences, {time.time() - t:.1f} s")
+                print(f"{way} {name}: {done}, {len(failures) - before} differences, {time.monotonic() - t:.1f} s")
     sys.exit(1 if failures else 0)
 
 

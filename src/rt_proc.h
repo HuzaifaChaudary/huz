@@ -294,15 +294,27 @@ typedef struct {
   int64_t stream[3];  // what becomes its input, output and error output; less than 0: as in this program
 } Start;
 
+static int64_t above_2(int64_t h) { // a pipe must not stand where a stream of the new program will be
+  if (h < 0 || h > 2) return h;
+#ifdef __linux__
+  const int64_t up = CALL(fcntl, h, F_DUPFD_CLOEXEC, 3);
+#else
+  const int64_t up = CALL(fcntl, (int)h, F_DUPFD_CLOEXEC, 3);
+#endif
+  shut(h);
+  return up;
+}
+
 #ifdef __linux__
 typedef struct {
   const Start *s;
   char **env;
   uint64_t signals;
-  volatile int64_t problem; // why it did not work, 0 if it did
+  int64_t report; // a pipe that gets the reason if it does not work. Programs that start close it
 } Child;
 
-// Runs in the new process, which still shares all memory with this program. This program waits meanwhile.
+// Runs in the new process, which still shares all memory with this program. This program waits meanwhile. (Not where
+// something else plays the processor, as on a Mac that runs programs for Intel's: there the memory is a copy.)
 __attribute__((used)) static _Noreturn void child(Child *c) {
   const Start *s = c->s;
   if (stop_pipe[0] >= 0) call_on(SIGINT, SIG_DFL), call_on(SIGTERM, SIG_DFL);
@@ -344,13 +356,16 @@ __attribute__((used)) static _Noreturn void child(Child *c) {
       if (forbidden && r == -ENOENT) r = -EACCES;
     }
   }
-  c->problem = r;
+  CALL(write, c->report, &r, sizeof r);
   for (;;) CALL(exit_group, 127);
 }
 
 static int64_t spawn(const Start *s) {
   char stack[32768] __attribute__((aligned(16)));
   Child c = {.s = s, .env = env_all()};
+  int report[2];
+  if (!make_pipe(report)) return -EMFILE;
+  c.report = above_2(report[1]);
   uint64_t all = ~0ull;
   CALL(rt_sigprocmask, 0, &all, &c.signals, 8); // SIG_BLOCK: no handler may run while two programs share the memory
   const int64_t flags =
@@ -373,10 +388,13 @@ static int64_t spawn(const Start *s) {
                    : "rcx", "r11", "memory", "cc");
 #endif
   CALL(rt_sigprocmask, 2, &c.signals, NULL, 8);
-  if (r >= 0 && c.problem) {
+  shut(c.report);
+  int64_t why = 0;
+  if (r >= 0 && AGAIN(CALL(read, report[0], &why, sizeof why)) > 0) {
     AGAIN(CALL(wait4, r, 0, 0, 0));
-    return c.problem;
+    r = why;
   }
+  shut(report[0]);
   return r;
 }
 #else
@@ -402,17 +420,6 @@ static int64_t spawn(const Start *s) {
   return r ? -r : pid;
 }
 #endif
-
-static int64_t above_2(int64_t h) { // a pipe must not stand where a stream of the new program will be
-  if (h < 0 || h > 2) return h;
-#ifdef __linux__
-  const int64_t up = CALL(fcntl, h, F_DUPFD_CLOEXEC, 3);
-#else
-  const int64_t up = CALL(fcntl, (int)h, F_DUPFD_CLOEXEC, 3);
-#endif
-  shut(h);
-  return up;
-}
 
 int64_t huz_proc_start(const Str *words, int64_t count, int64_t how) {
   static const char WHAT[] = "cannot start";
