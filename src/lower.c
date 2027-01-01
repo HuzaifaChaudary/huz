@@ -1932,7 +1932,8 @@ static bool amount(Lower *L, Scan *s, Node *e, i64 *max, bool *neg) {
     return true;
   }
   if (e->k == N_CALL && e->a->k == N_ID &&
-      (e->a->sym->bi == BI_POPCOUNT || e->a->sym->bi == BI_CLZ || e->a->sym->bi == BI_CTZ)) {
+      (e->a->sym->bi == BI_POPCOUNT || e->a->sym->bi == BI_CLZ || e->a->sym->bi == BI_CTZ) &&
+      !find_decl(e->a->sym, L->m)) { // not a function of the program with that name
     *neg = false;
     *max = 64;
     return true;
