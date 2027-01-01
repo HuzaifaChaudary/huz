@@ -385,6 +385,7 @@ static bool early(Look *o, Node *n, Type *want, Early *v) {
 // stays inside its list, asking cannot fail, and the stepped numbers themselves are exact.
 #define EARLY 16 // rounds between the two looks, and from the near one to the round itself
 #define MANY 256 // a loop with fewer rounds does not earn back the start of the two copies
+#define LARGE (20 << 20) // bytes: smaller lists are mostly in the cache, where a look costs more than it saves
 #define STEPS 24 // statements of a round that a look follows
 
 static Room room(Look *o, Node *n) { // the list that a name stands for, also as an argument written xs!
@@ -811,7 +812,7 @@ void early_start(Lower *L, Ahead *a, u32 rounds, u32 lo, u32 last, int t) {
   Ins *q = emit(L, IR_CMP, T_I64, many, rounds, MANY, 0);
   q->x = CC_GE;
   q->fl = F_IMM;
-  q = emit(L, IR_CMP, T_U64, large, bytes, BIG, 0);
+  q = emit(L, IR_CMP, T_U64, large, bytes, LARGE, 0);
   q->x = CC_GE;
   q->fl = F_IMM;
   a->on = op2(L, IR_AND, T_BOOL, many, large, 0);
