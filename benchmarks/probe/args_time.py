@@ -19,7 +19,7 @@ WAYS = {
     "loops32": "-mllvm -align-loops=32",
     "loops64": "-mllvm -align-loops=64",
 }
-names = os.environ.get("PROGRAMS", "").split() or sorted(p.name for p in (root / "benchmarks" / "programs").iterdir() if p.is_dir())
+names = [p for p in os.environ.get("PROGRAMS", "").split() if p != "all"] or sorted(p.name for p in (root / "benchmarks" / "programs").iterdir() if p.is_dir())
 rounds = int(os.environ.get("ROUNDS") or 9)
 for name in names:
     prog = root / "benchmarks" / "programs" / name
