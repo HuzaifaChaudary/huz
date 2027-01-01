@@ -27,7 +27,7 @@ jobs.append(("queue of times", (here / "picks_queue.huz").read_text(), None))
 for n, (name, text, c) in enumerate(jobs):
     src, bins = tmp / f"p{n}.huz", {}
     src.write_text(text)
-    for way, env in (("without", {"HUZ_NO": "picks"}), ("with", {"HUZ_LLVM_PICKS": "1"})):
+    for way, env in (("without", {"HUZ_NO": "picks"}), ("with", {"HUZ_LLVM_PICKS": "1024"})):
         out = tmp / f"p{n}-{len(bins)}{EXE}"
         subprocess.run([root / "build" / ("huz" + EXE), "build", "-O", src, "-o", out], check=True, env={**os.environ, "HUZ_CACHE": "", **env})
         bins[way] = out
