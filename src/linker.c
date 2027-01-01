@@ -288,7 +288,7 @@ static void note_moves(Linker *l, const Obj *o, const Elf64_Shdr *rs) {
   const uint64_t n = rs->sh_size / sizeof *r;
   l->moves = xrealloc(l->moves, (l->nmoves + n) * sizeof *l->moves);
   for (uint64_t i = 0; i < n; i++)
-    if (ELF64_R_TYPE(r[i].r_info) == (o->machine == EM_AARCH64 ? (uint32_t)R_AARCH64_ABS64 : (uint32_t)R_X86_64_64))
+    if (ELF64_R_TYPE(r[i].r_info) == (for_arm64() ? (uint32_t)R_AARCH64_ABS64 : (uint32_t)R_X86_64_64))
       l->moves[l->nmoves++] = placed(o, rs->sh_info, r[i].r_offset);
 }
 

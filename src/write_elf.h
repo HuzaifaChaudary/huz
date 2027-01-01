@@ -52,6 +52,7 @@ static bool write_elf(Linker *l, Bytes *out) {
                      .e_entry = address_of(l, "_start"),
                      .e_phoff = sizeof *eh,
                      .e_shoff = headers,
+                     .e_flags = l->obj[0].flags,
                      .e_ehsize = sizeof *eh,
                      .e_phentsize = sizeof(Elf64_Phdr),
                      .e_phnum = ELF_PHDRS,

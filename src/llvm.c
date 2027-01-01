@@ -2602,7 +2602,7 @@ static bool elsewhere(void) {
 }
 
 // What clang's driver has to know about the target: for which system (on Windows, too, where the objects are ELF files,
-// see link_elf.h) and for which processor. Gives how many words these are: at most 5.
+// see link_elf.h) and for which processor. Gives how many words these are: at most 7.
 static int put_target(const char **argv, bool native) {
   int n = 0;
   if (elsewhere() || g_target->system == SYS_WINDOWS) argv[n++] = "-target", argv[n++] = g_target->triple;
@@ -2616,7 +2616,12 @@ static bool find_clang(char *path, size_t cap) {
   const char *forced = getenv("HUZ_CLANG");
   if (forced) return (size_t)snprintf(path, cap, "%s", forced) < cap;
 #ifdef __APPLE__
-  return (size_t)snprintf(path, cap, "/usr/bin/clang") < cap;
+  // Apple's own knows ARM's and Intel's processors only. Homebrew's knows all of them, but is in no folder of PATH.
+  if (for_arm64() || for_x64()) return (size_t)snprintf(path, cap, "/usr/bin/clang") < cap;
+  static const char *const BREW[] = {"/opt/homebrew/opt/llvm/bin/clang", "/usr/local/opt/llvm/bin/clang"};
+  for (size_t i = 0; i < sizeof BREW / sizeof *BREW; i++)
+    if (os_is_program(strcpy(path, BREW[i]))) return true;
+  return false;
 #else
   // The newest one in the folders of PATH; some systems only have names with a version.
   static const char *const NAME[] = {"clang",    "clang-23", "clang-22", "clang-21", "clang-20",
@@ -2651,10 +2656,13 @@ static bool ask(char *const argv[], char *to, size_t cap) {
 
 static bool discover(Tools *t, bool native, char *err, size_t errcap) {
 #ifdef __APPLE__
-  const char *forced = getenv("HUZ_CLANG");
-  if (forced)
-    snprintf(t->clang, sizeof t->clang, "%s", forced);
-  else if (!ask((char *[]){"/usr/bin/xcrun", "-f", "clang", NULL}, t->clang, sizeof t->clang)) {
+  if (!find_clang(t->clang, sizeof t->clang)) {
+    snprintf(err, errcap, "programs for %s need a clang that knows its processor; install it with: brew install llvm",
+             g_target->name);
+    return false;
+  }
+  if (!strcmp(t->clang, "/usr/bin/clang") &&
+      !ask((char *[]){"/usr/bin/xcrun", "-f", "clang", NULL}, t->clang, sizeof t->clang)) {
     snprintf(err, errcap, "huz build -O needs clang; install the command line tools with: xcode-select --install");
     return false;
   }
@@ -2721,9 +2729,9 @@ static bool load_tools(Tools *t, bool native, char *err, size_t errcap) {
   uint64_t state[3] = {0};
   char path[PATH_MAX], text[sizeof *t + 64];
   if (find_clang(path, sizeof path)) os_file_state(path, state);
-  snprintf(path, sizeof path, "%s/huz-clang-6-%u-%llx-%llx-%s", os_temp_folder(), os_user(),
-           (unsigned long long)state[0], (unsigned long long)state[2],
-           native ? "native" : target_is_named() ? g_target->name : "portable");
+  snprintf(path, sizeof path, "%s/huz-clang-7-%u-%llx-%llx-%s-%s", os_temp_folder(), os_user(),
+           (unsigned long long)state[0], (unsigned long long)state[2], g_target->name,
+           native ? "native" : target_is_named() ? "named" : "portable");
   int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
   if (fd >= 0) {
     // Only trust a file that nobody else can have written: it names a program that we will run.
@@ -3077,7 +3085,7 @@ static bool build_runtime(Pool *p, Bytes *obj, char *err, size_t errcap) {
       "-fPIE", "-fvisibility=hidden", "-fno-math-errno", "-fno-stack-protector", "-fno-asynchronous-unwind-tables",
       "-ffunction-sections", "-fdata-sections", // what a program does not use is left out of it
       "-x", "c", "-c", "-", "-o", "-", NULL};
-  if (!getenv("HUZ_LLVM_RUNTIME") && runtime_object(g_target->name, obj)) return true; // for tests: always the source
+  if (g_target->finished && !getenv("HUZ_LLVM_RUNTIME") && runtime_object(g_target->finished, obj)) return true;
   const char *argv[64] = {p->tools->clang};
   int n = 1 + put_target(argv + 1, false);
   for (int i = 0; g_target->runtime[i]; i++) argv[n++] = g_target->runtime[i];

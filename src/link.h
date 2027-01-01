@@ -1,7 +1,5 @@
 // link.h - part of llvm.c: what putting a program together has in common on all systems. link_macho.h and link_elf.h
 // do the rest for the system that huz runs on, linker.c for the others.
-#include "names.h"
-#include "place.h"
 
 // Write a file under a temporary name first: a running copy keeps its old content, and macOS never
 // sees new code behind a signature that it has already checked.

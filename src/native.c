@@ -196,7 +196,7 @@ bool native_link_exe(const NativeImage *im, const char *path, char *err, size_t 
   Bytes runtime, exe = {0};
   Shared sh = {.arm64 = for_arm64()};
   const uint8_t *p;
-  if (!runtime_object(g_target->name, &runtime) ||
+  if (!g_target->finished || !runtime_object(g_target->finished, &runtime) ||
       !link_between(&runtime, "_huz_image_code", "_huz_image_end", &sh.code, &sh.size) ||
       !link_between(&runtime, "_huz_image_code", "_huz_image_new", &p, &sh.new) ||
       !link_between(&runtime, "_huz_image_code", "_huz_image_grow", &p, &sh.grow))

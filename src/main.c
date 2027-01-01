@@ -367,6 +367,7 @@ int main(int argc, char **argv) {
   if (optimise && !build) die("-O goes with build");
   if (!target_runs_here() && (run || test))
     die("only programs for this system can be started here; use `huz build --target`");
+  optimise |= build && !target_is_instant();
   char name[1024];
   if (build && !out) { // hello.huz -> hello, in the current folder
     const char *b = os_file_name(file);

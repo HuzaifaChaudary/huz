@@ -11,7 +11,7 @@
 
 enum { ET_REL = 1, ET_EXEC = 2 };
 
-enum { EM_X86_64 = 62, EM_AARCH64 = 183 };
+enum { EM_X86_64 = 62, EM_AARCH64 = 183, EM_RISCV = 243 };
 
 enum { PT_LOAD = 1, PT_NOTE = 4, PT_GNU_STACK = 0x6474e551 };
 
@@ -97,5 +97,15 @@ enum { // x86-64
   R_X86_64_PC64 = 24,
   R_X86_64_GOTPCRELX = 41,
   R_X86_64_REX_GOTPCRELX = 42,
+};
+
+enum { // RISC-V
+  R_RISCV_64 = 2,
+  R_RISCV_CALL_PLT = 19,
+  R_RISCV_PCREL_HI20 = 23,
+  R_RISCV_PCREL_LO12_I = 24,
+  R_RISCV_PCREL_LO12_S = 25,
+  R_RISCV_ADD32 = 35,
+  R_RISCV_SUB32 = 39,
 };
 #endif

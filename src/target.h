@@ -7,7 +7,7 @@
 #pragma once
 #include <stdbool.h>
 
-typedef enum { ARCH_ARM64, ARCH_X64 } Arch;
+typedef enum { ARCH_ARM64, ARCH_X64, ARCH_RISCV64 } Arch;
 
 typedef enum { SYS_MACOS, SYS_LINUX, SYS_WINDOWS } System;
 
@@ -16,8 +16,9 @@ typedef struct {
   Arch arch;
   System system;
   const char *triple;     // as clang names it. Only the instructions and the calls count: see linker.h
-  const char *cpu[4];     // (NULL behind them) clang's flags for the oldest processor that runs the programs
+  const char *cpu[5];     // (NULL behind them) clang's flags for the oldest processor that runs the programs
   const char *runtime[6]; // and those that the runtime needs besides, as in runtime.mk
+  const char *finished;   // the name of the finished runtime inside this compiler (runtime.mk), if there is one
   const char *ending;     // of an executable
   const char *runs_on;
 } Target;
@@ -27,6 +28,7 @@ extern const Target *g_target; // of the program that is built. At first the sys
 bool target_is_named(void);           // with --target? Then linker.c makes the program, the same one on every system
 bool target_runs_here(void);          // can this computer start its programs?
 bool target_has_own_processor(void);  // perhaps with another system
+bool target_is_instant(void);         // does one of the two code generators know its processor, or has clang to do it?
 bool target_choose(const char *name); // false: there is none with this name
 void target_list(void);               // `huz targets`
 

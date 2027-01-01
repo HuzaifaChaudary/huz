@@ -6,7 +6,7 @@
 #include <stdint.h>
 
 // Compiled code calls functions the same way on every system with the same processor, also on Windows, which has its own.
-#ifdef _WIN32
+#if defined _WIN32 && defined __x86_64__
 #define HUZ_ABI __attribute__((sysv_abi))
 #else
 #define HUZ_ABI

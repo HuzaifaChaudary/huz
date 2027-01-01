@@ -1128,7 +1128,7 @@ void huz_rt_init(int argc, char **argv, const char *files) {
 
 #ifdef HUZ_LLVM_MAIN // programs built with -O link this file and provide huz_main and huz_files
 extern void huz_main(void);
-extern const char huz_files[];
+extern const char huz_files[] __attribute__((visibility("hidden")));
 
 #ifdef _WIN32
 #define main sys_main // rt_win.h calls it

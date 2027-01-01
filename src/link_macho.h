@@ -6,6 +6,8 @@
 // of that image, resolve its relocations against the known addresses, move __LINKEDIT behind it and
 // sign the result. That takes well under a millisecond; the system linker takes more than ten.
 // Whatever is not recognised here is not guessed at: the system linker does the whole job instead.
+#include "names.h"
+#include "place.h"
 #include "sign.h"
 #include <mach-o/arm64/reloc.h>
 #include <mach-o/loader.h>

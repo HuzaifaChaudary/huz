@@ -25,6 +25,11 @@ static inline int64_t kernel(int64_t nr, int64_t a, int64_t b, int64_t c, int64_
   register int64_t x3 __asm__("x3") = d, x4 __asm__("x4") = e, x5 __asm__("x5") = f;
   __asm__ volatile("svc 0" : "+r"(x0) : "r"(x8), "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x5) : "memory", "cc");
   return x0;
+#elif defined __riscv
+  register int64_t a7 __asm__("a7") = nr, a0 __asm__("a0") = a, a1 __asm__("a1") = b, a2 __asm__("a2") = c;
+  register int64_t a3 __asm__("a3") = d, a4 __asm__("a4") = e, a5 __asm__("a5") = f;
+  __asm__ volatile("ecall" : "+r"(a0) : "r"(a7), "r"(a1), "r"(a2), "r"(a3), "r"(a4), "r"(a5) : "memory");
+  return a0;
 #else
   register int64_t r10 __asm__("r10") = d, r8 __asm__("r8") = e, r9 __asm__("r9") = f;
   __asm__ volatile("syscall"
@@ -57,10 +62,10 @@ static int sys_open(const char *path, int64_t *size) {
   int fd = (int)kernel(__NR_openat, AT_FDCWD, (int64_t)path, O_RDONLY | O_CLOEXEC, 0, 0, 0);
   if (fd < 0) return fd;
   uint32_t st[64]; // struct stat of the kernel
-#ifdef __aarch64__
-  const int mode = 4;
-#else
+#ifdef __x86_64__
   const int mode = 6;
+#else
+  const int mode = 4;
 #endif
   if (kernel(__NR_fstat, fd, (int64_t)st, 0, 0, 0, 0) < 0 || (st[mode] & 0170000) == 0040000) // a folder
     return sys_close(fd), -1;
@@ -110,11 +115,13 @@ static void sys_on_fault(void (*handler)(void)) {
   struct {
     void (*handler)(void);
     unsigned long flags;
+#ifndef __riscv
     void (*restorer)(void); // where a handler returns to. Ours never does, but on x86-64 there has to be one
+#endif
     uint64_t mask;
-  } sa = {.handler = handler, .flags = 0x08000000, .restorer = handler}; // SA_ONSTACK
+  } sa = {.handler = handler, .flags = 0x08000000}; // SA_ONSTACK
 #ifdef __x86_64__
-  sa.flags |= 0x04000000; // SA_RESTORER
+  sa.flags |= 0x04000000, sa.restorer = handler; // SA_RESTORER
 #endif
   kernel(__NR_sigaltstack, (int64_t)&stack, 0, 0, 0, 0, 0);
   kernel(__NR_rt_sigaction, 11, (int64_t)&sa, 0, 8, 0, 0); // SIGSEGV
@@ -128,6 +135,8 @@ __attribute__((used)) static _Noreturn void start(int64_t *sp) { sys_exit(main((
 #ifdef __aarch64__
 __asm__(
     ".text\n.globl _start\n.type _start, %function\n_start:\n  mov x29, #0\n  mov x30, #0\n  mov x0, sp\n  b start\n");
+#elif defined __riscv
+__asm__(".text\n.globl _start\n.type _start, %function\n_start:\n  li fp, 0\n  li ra, 0\n  mv a0, sp\n  tail start\n");
 #else
 __asm__(".text\n.globl _start\n.type _start, @function\n_start:\n  xor %ebp, %ebp\n  mov %rsp, %rdi\n  and $-16, %rsp\n"
         "  call start\n");
