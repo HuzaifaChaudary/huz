@@ -22,6 +22,7 @@ LANGUAGES = {  # name: ending of the source file, build command or None, run com
     "Python": (".py", None, [sys.executable, "{source}"]),
 }
 SLOW = ["Python"]
+ARM_PARTS = {"0xd0c": "Neoverse N1", "0xd40": "Neoverse V1", "0xd49": "Neoverse N2", "0xd4f": "Neoverse V2", "0xd84": "Neoverse V3"}
 
 
 def build(name, language, folder):
@@ -57,6 +58,10 @@ def system():
             for line in open("/proc/cpuinfo"):
                 if line.startswith("model name"):
                     cpu = line.split(":")[1].strip()
+                    break
+                if line.startswith("CPU part"):  # ARM says a number only
+                    part = line.split(":")[1].strip()
+                    cpu = ARM_PARTS.get(part, cpu)
                     break
     clang = subprocess.run(["clang", "--version"], capture_output=True, text=True).stdout.splitlines()[0]
     return f"{cpu}, {name}, {clang}, Python {platform.python_version()}, {datetime.date.today()}"
