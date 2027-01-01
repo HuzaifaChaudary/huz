@@ -17,9 +17,7 @@
 #ifndef __linux__
 #error "not for this system"
 #endif
-#include <asm/unistd.h>
-#include <fcntl.h>
-#include <sys/mman.h>
+#include "rt_linux.h"
 
 static inline int64_t kernel(int64_t nr, int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f) {
 #ifdef __aarch64__

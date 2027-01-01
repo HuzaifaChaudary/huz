@@ -12,6 +12,7 @@
 // The second half of the file does the same for loops that pick their places with a number they step
 // themselves (early reads, below).
 #include "lower.h"
+#include "target.h"
 
 #define ROUNDS 32 // how far to look ahead
 // Bytes. Smaller maps stay in the 16 MB cache, where asking early costs more than it saves. Measured: a loss of
@@ -392,11 +393,7 @@ static bool early(Look *o, Node *n, Type *want, Early *v) {
 // Bytes of lists from which a look pays. Smaller lists are mostly in the cache, where a look costs more than it saves.
 // Measured with a union-find of 4 to 48 MB: ARM servers and Intel gain 10 to 20% from 4 MB on; AMD's Zen 3 and Apple's
 // M2 lose 1 to 6% below 16 MB, are level there and gain above. At 48 MB the loop is 1.2 to 1.7 times as fast on all.
-#if defined __aarch64__ && !defined __APPLE__
-#define LARGE (4 << 20)
-#else
-#define LARGE (16 << 20)
-#endif
+#define LARGE (for_arm64() && !for_apple() ? 4 << 20 : 16 << 20)
 #define STEPS 24 // statements of a round that a look follows
 
 static Room room(Look *o, Node *n) { // the list that a name stands for, also as an argument written xs!
@@ -543,11 +540,7 @@ static bool walks(void) {
   const char *how = getenv("HUZ_EARLY");
   if (how && !strcmp(how, "always")) return true;
 #endif
-#if defined __aarch64__ && !defined __APPLE__
-  return true;
-#else
-  return false;
-#endif
+  return for_arm64() && !for_apple();
 }
 
 // The condition of an `if` or a `while`. If it asks what stands at a far place, the round goes one way or another

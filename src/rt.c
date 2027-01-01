@@ -1,20 +1,22 @@
 // rt.c - the huz runtime: memory, buffered output, text, sorting and traps.
 #include "rt.h"
+#include "cpu.h"
 #include "ir.h"
+#include "rt_c.h"
 #include "simd.h"
-#include <setjmp.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
 #define LIKELY(x) __builtin_expect(!!(x), 1)
 #define UNLIKELY(x) __builtin_expect(!!(x), 0)
 
+#ifdef HUZ_CALLS_BY_NAME // the program calls these functions directly, and what it does not call is left out of it
+HuzCtx huz_ctx;
+#else
 HuzCtx huz_ctx = {.fn = {
 #define X(n, r, a) (void *)huz_##n,
                       HUZ_RT(X)
 #undef X
                   }};
+#endif
 #ifdef HUZ_NO_LIBC
 #include "rt_mem.h"
 #endif
@@ -1108,6 +1110,7 @@ extern void huz_main(void);
 extern const char huz_files[];
 
 int main(int argc, char **argv) {
+  if (!cpu_is_enough()) huz_rt_message(OLD_CPU);
   huz_rt_init(argc - 1, argv + 1, huz_files);
   huz_main();
   huz_rt_flush();

@@ -11,7 +11,7 @@ STUB_FLAGS += $(if $(WINDOWS),-lkernel32 -Wl$(,)-e$(,)sys_start -Xlinker --stack
 endif
 , := ,
 
-$(B)/stub$(EXE): src/stub.c src/rt.c src/rt_num.h src/rt_text.h src/pow10.h src/rt.h src/ir.h src/simd.h src/rt_mem.h src/rt_os.h src/rt_win.h src/cpu.h | $(B)
+$(B)/stub$(EXE): src/stub.c src/rt.c $(wildcard src/rt*.h) src/cpu.h src/ir.h src/pow10.h src/simd.h | $(B)
 	$(CC) -std=gnu17 -O2 $(if $(X86),-march=x86-64-v3) $(TARGET) $(CHECK_FLAGS) -fno-math-errno -Wno-initializer-overrides -o $@ src/stub.c src/rt.c $(STUB_FLAGS)
 
 $(B)/native.o: $(B)/stub$(EXE)

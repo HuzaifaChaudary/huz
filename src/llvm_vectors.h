@@ -556,11 +556,7 @@ static Val vl_second(Em *e, const VecLoop *V, const Ins *n, int ty) {
 
 // A word that is not 0 stands for a check that has failed. On x86-64 only its highest bit counts, because there is an
 // instruction that collects these bits from all lanes.
-#ifdef __x86_64__
-#define VL_FAILS "slt"
-#else
-#define VL_FAILS "ne"
-#endif
+#define VL_FAILS (for_x64() ? "slt" : "ne")
 
 static void vl_bad(Em *e, VecLoop *V, Val word) {
   const int k = width_ix(word.ty);
@@ -638,10 +634,10 @@ static Val vl_arith(Em *e, VecLoop *V, const Ins *n, int op, Val *over, bool *wo
     if (late && vl_later(e, V, op, swap, a, b, r, b.k == V_INT ? b : use_as(e, swap ? n->a : n->b, ty)))
       return *late = true, r;
     *over = vl_over(e, V, op, swap, a, b, r);
-  } else {
-#ifdef __x86_64__ // the sign of the sum differs from both; that of the difference from a, and a and b differ
+  } else if (for_x64()) { // the sign of the sum differs from both; that of the difference from a, and a and b differ
     *over = vl_two(e, V, "and", vl_two(e, V, "xor", a, r), vl_two(e, V, "xor", op ? a : b, op ? b : r));
-#else // there is an addition that stops at the largest number
+    *word = true;
+  } else { // there is an addition that stops at the largest number
     e->used.stop[op] |= 1u << vl_shape(V, ty);
     room(&e->t, 1024);
     const uint32_t q = ssa(e);
@@ -649,7 +645,6 @@ static Val vl_arith(Em *e, VecLoop *V, const Ins *n, int op, Val *over, bool *wo
         vl_type(e, V, ty);
     P(" "), vl_put(e, V, a), P(", "), vl_type(e, V, ty), P(" "), vl_put(e, V, b), P(")\n");
     *over = vl_two(e, V, "xor", r, v_ssa(q, ty));
-#endif
     *word = true;
   }
   return r;
@@ -805,7 +800,8 @@ static void vl_round(Em *e, VecLoop *V, bool dry) {
 
 // Is the highest bit set in one of the lanes?
 static Val vl_signs(Em *e, const VecLoop *V, Val word) {
-#ifdef __x86_64__ // has an instruction that collects the highest bits of a register
+  if (!for_x64()) return icmp(e, "slt", vl_reduce(e, V, VL_OR, word), v_int(0, word.ty));
+  // x86-64 has an instruction that collects the highest bits of a register.
   const int ty = word.ty;
   uint32_t lanes = V->lanes;
   while (lanes * (uint32_t)ty_size(ty) > 64) { // more than a register holds: the two halves together first
@@ -831,20 +827,14 @@ static Val vl_signs(Em *e, const VecLoop *V, Val word) {
   const uint32_t s = ssa(e);
   P("icmp ne i", lanes, " %", r, ", 0\n");
   return v_ssa(s, T_BOOL);
-#else
-  return icmp(e, "slt", vl_reduce(e, V, VL_OR, word), v_int(0, word.ty));
-#endif
 }
 
 static Val vl_failed(Em *e, const VecLoop *V) { // does a check fail in one of the rounds?
   Val all = v_int(0, T_BOOL);
   for (int k = 0; k < 4; k++) {
     if (!V->any[k]) continue;
-#ifdef __x86_64__
-    const Val bit = vl_signs(e, V, V->bad[k]);
-#else
-    const Val bit = icmp(e, VL_FAILS, vl_reduce(e, V, VL_OR, V->bad[k]), v_int(0, k * 2));
-#endif
+    const Val bit =
+        for_x64() ? vl_signs(e, V, V->bad[k]) : icmp(e, "ne", vl_reduce(e, V, VL_OR, V->bad[k]), v_int(0, k * 2));
     all = all.k == V_INT ? bit : bin(e, "or", all, bit);
   }
   for (uint32_t k = 0; k < V->nsum; k++) {

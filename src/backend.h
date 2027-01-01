@@ -104,7 +104,7 @@ bool exe_is_current(const char *path);
 
 // ---------------------------------------------------------------- LLVM (llvm.c)
 typedef struct {
-  const char *cpu;     // NULL = this machine
+  bool portable;       // for every processor that g_target names, not only for this model. Always so for other systems
   int opt;             // 1..3, default 3
   const char *emit_ll; // also write the LLVM IR here, or NULL
   bool verbose;        // print the commands and their time to stderr

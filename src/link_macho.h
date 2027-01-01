@@ -10,9 +10,6 @@
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
 #include <mach-o/reloc.h>
-#ifndef HUZ_RT_DIR
-#define HUZ_RT_DIR "build"
-#endif
 EMBED(huz_rt_image, HUZ_RT_DIR "/rt_llvm.image");
 EMBED(huz_rt_object, HUZ_RT_DIR "/rt_llvm.o");
 
@@ -518,7 +515,7 @@ static bool link_with_ld(const Pool *p, const char *path, char *err, size_t errc
   return ok;
 }
 
-static bool put_together(const Pool *p, const char *path, char *err, size_t errcap) {
+static bool put_together(Pool *p, const char *path, char *err, size_t errcap) {
   Bytes exe = {0};
   const double t = now_ms();
   bool ok;

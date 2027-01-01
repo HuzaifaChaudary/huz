@@ -5,18 +5,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// What `huz build -O --portable` makes code for: every processor that huz itself runs on.
-#ifdef __x86_64__
-#define PORTABLE_CPU "x86-64-v3"
-#define PORTABLE_ON "every Intel or AMD processor with AVX2"
-#elif defined __APPLE__
-#define PORTABLE_CPU "apple-m1"
-#define PORTABLE_ON "every Apple silicon Mac"
-#else
-#define PORTABLE_CPU "generic"
-#define PORTABLE_ON "every 64-bit ARM processor"
-#endif
-
 // Where results are remembered, for the help text.
 #ifdef __APPLE__
 #define CACHE_FOLDER "~/Library/Caches/huz"

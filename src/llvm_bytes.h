@@ -22,11 +22,8 @@
 // after the loop, and a vector may read a few bytes further than its rounds do: they lie in front of a byte that a
 // later round reads.
 
-#if defined __aarch64__
-enum { BY_LANES = 16, BY_INDEX = 8 }; // rounds at once; a table has up to 2^BY_INDEX bytes
-#else
-enum { BY_LANES = 32, BY_INDEX = 6 };
-#endif
+#define BY_LANES (for_x64() ? 32 : 16) // rounds at once
+#define BY_INDEX (for_x64() ? 6 : 8)   // a table has up to 2^BY_INDEX bytes
 
 enum {
   BY_MOST = 160,   // instructions of a loop
@@ -84,7 +81,6 @@ typedef struct { // a vector of bytes: a register, or the number k in each of th
   uint32_t reg;
 } ByReg;
 
-#if defined __aarch64__ || defined __x86_64__
 static inline bool by_is(ByBit a, int k) { return !a.src && a.bit == k; }
 
 static inline bool by_same(ByBit a, ByBit b) { return a.src == b.src && a.bit == b.bit; }
@@ -383,10 +379,9 @@ static ByReg by_byte(Em *e, const ByLoop *B, const ByBit bit[8]) {
   return !any ? ones : ones.k ? by_op(e, "or", all, ones) : all;
 }
 
-#if defined __aarch64__
-// TBL gives 0 for a place that is not in its table. So a table of more than 64 bytes is looked up in parts of 64,
-// each with the place counted from its own start, and the results are joined.
-static ByReg by_lookup(Em *e, const BySource *s, ByReg index) {
+// TBL of arm64 gives 0 for a place that is not in its table. So a table of more than 64 bytes is looked up in parts of
+// 64, each with the place counted from its own start, and the results are joined.
+static ByReg by_lookup_arm64(Em *e, const BySource *s, ByReg index) {
   const uint8_t *bytes = e->mod->m->data + s->at;
   const uint32_t entries = 1u << s->bits;
   ByReg all = {0};
@@ -410,11 +405,11 @@ static ByReg by_lookup(Em *e, const BySource *s, ByReg index) {
   }
   return all;
 }
-#else
-// PSHUFB takes the low four bits of a place, and gives 0 if its bit 7 is set. A table of more than 16 bytes is
+
+// PSHUFB of x86-64 takes the low four bits of a place, and gives 0 if its bit 7 is set. A table of more than 16 bytes is
 // looked up in parts of 16: the place counted from the start of a part is below 16 only inside that part, and
 // 0x70 added to it, without going round at 255, sets bit 7 everywhere else. The results are joined.
-static ByReg by_lookup(Em *e, const BySource *s, ByReg index) {
+static ByReg by_lookup_x64(Em *e, const BySource *s, ByReg index) {
   const uint8_t *bytes = e->mod->m->data + s->at;
   const uint32_t entries = 1u << s->bits;
   ByReg all = {0};
@@ -440,7 +435,6 @@ static ByReg by_lookup(Em *e, const BySource *s, ByReg index) {
   }
   return all;
 }
-#endif
 
 static uint32_t by_address(Em *e, Val base, Val i, int64_t by, int64_t off) { // base + i * by + off
   Val x = i;
@@ -503,7 +497,7 @@ static void put_byte_loop(Em *e, uint32_t loop) {
     BySource *s = &B.src[k];
     room(&e->t, 4096);
     if (s->table) {
-      s->reg = by_lookup(e, s, by_byte(e, &B, s->index)).reg;
+      s->reg = (for_x64() ? by_lookup_x64 : by_lookup_arm64)(e, s, by_byte(e, &B, s->index)).reg;
       continue;
     }
     uint32_t w = 0;
@@ -563,6 +557,3 @@ static void put_byte_loop(Em *e, uint32_t loop) {
   P("  br i1 ", more, ", label %B", loop, ".go, label %B", loop, ".out, !llvm.loop !", rules, "\nB", loop, ".out:\n");
   e->epoch++;
 }
-#else
-static void put_byte_loop(Em *e, uint32_t loop) { (void)e, (void)loop; } // no such instruction is known here
-#endif

@@ -9,19 +9,21 @@
 #define ELFMAG "\177ELF"
 #define SELFMAG 4
 
-enum { ET_REL = 1 };
+enum { ET_REL = 1, ET_EXEC = 2 };
 
-enum { PT_LOAD = 1, PT_NOTE = 4 };
+enum { EM_X86_64 = 62, EM_AARCH64 = 183 };
+
+enum { PT_LOAD = 1, PT_NOTE = 4, PT_GNU_STACK = 0x6474e551 };
 
 enum { PF_X = 1, PF_W = 2, PF_R = 4 };
 
-enum { SHT_PROGBITS = 1, SHT_SYMTAB = 2, SHT_STRTAB = 3, SHT_RELA = 4, SHT_NOTE = 7 };
+enum { SHT_PROGBITS = 1, SHT_SYMTAB = 2, SHT_STRTAB = 3, SHT_RELA = 4, SHT_NOTE = 7, SHT_NOBITS = 8 };
 
 enum { SHF_WRITE = 1, SHF_ALLOC = 2, SHF_EXECINSTR = 4, SHF_TLS = 1 << 10 };
 
-enum { SHN_UNDEF = 0, SHN_LORESERVE = 0xff00 };
+enum { SHN_UNDEF = 0, SHN_LORESERVE = 0xff00, SHN_ABS = 0xfff1 };
 
-enum { STB_LOCAL = 0, STB_GLOBAL = 1 };
+enum { STB_LOCAL = 0, STB_GLOBAL = 1, STB_WEAK = 2 };
 
 enum { STT_OBJECT = 1, STT_FUNC = 2, STT_SECTION = 3 };
 

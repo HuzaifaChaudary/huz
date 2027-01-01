@@ -64,14 +64,6 @@
 // goes the same way until the bottom of the heap, and the element must not be loaded where it fails.
 enum { PICK_BACK = 32, PICKS = 32, PICK_X86 = 4 << 20, PICK_ARM = 8 << 20, PICK_N2 = 2 << 20 };
 
-// The fence that keeps the old jump a jump (see pick_steps): for whole numbers on ARM. Where a long list had a jump
-// before, it keeps the code that it had.
-#ifdef __x86_64__
-#define PICK_FENCE false
-#else
-#define PICK_FENCE true
-#endif
-
 typedef struct {
   uint32_t test, step; // the jump, and the step that it skips
   uint32_t end;        // the first instruction behind the labels that follow the step

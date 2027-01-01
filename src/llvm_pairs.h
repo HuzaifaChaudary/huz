@@ -29,11 +29,6 @@
 // one. Other processors have more of it and lose by the moves between vectors and single numbers: AMD EPYC 7763
 // 220 -> 228 ms, 9V74 164 -> 176, 9V45 135 -> 147 and two ARM servers 250 -> 270 with clang 18, AMD Zen 3 and 4 and
 // an Intel Xeon 8573C 224 -> 246, 201 -> 224 and 189 -> 203 with clang 20 on Windows. So the rule is for Apple's.
-#if defined __APPLE__ && defined __aarch64__
-#define PAIR_HERE true
-#else
-#define PAIR_HERE false
-#endif
 
 enum { PAIR_MOST = 96, PAIR_STORES = 16 };
 

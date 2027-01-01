@@ -45,14 +45,8 @@
 // filling a list from another one, changing it with another one, changing it with itself) on AMD Zen 3, 4 and 5 and on
 // three kinds of Intel Xeon: at a line for all of them, with one exception on Zen 4 (see line_up). On an Intel Xeon
 // 8573C the loop that fills a list walking down takes 50 ms from a line and 128 ms from any other place.
-#if defined __x86_64__
-enum { LINE = 64, LINE_LEAST = 6144 };
-#elif defined __aarch64__ && defined __APPLE__
-enum { LINE = 16, LINE_LEAST = 3072 };
-#else
-enum { LINE = 32, LINE_LEAST = 6144 };
-#endif
-#if defined __x86_64__ || defined __aarch64__
+#define LINE (for_x64() ? 64 : for_apple() ? 16 : 32)
+#define LINE_LEAST (for_apple() ? 3072 : 6144)
 enum { LINE_LOOPS = 64, LINE_STEPS = 512 };
 #define LINE_UNKNOWN INT64_MIN
 
@@ -312,6 +306,3 @@ static IrFunc *line_up(const Em *e, const IrFunc *f) {
 #endif
   return &c->f;
 }
-#else
-static IrFunc *line_up(const Em *e, const IrFunc *f) { return (void)e, (void)f, NULL; } // not measured on other processors
-#endif

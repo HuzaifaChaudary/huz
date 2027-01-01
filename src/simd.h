@@ -4,8 +4,7 @@
 // same meaning, with instructions that every processor of level x86-64-v3 has (AVX2, 2013 and later). Where the two
 // differ too much for that, there is a function of our own: nibbles, equal64, all_zero.
 #pragma once
-#include <stdint.h>
-#include <string.h>
+#include "rt_c.h"
 
 #ifdef __aarch64__
 #include <arm_neon.h>
@@ -54,6 +53,9 @@ static inline uint8x16_t xor3(uint8x16_t a, uint8x16_t b, uint8x16_t c) {
 }
 
 #elif defined __x86_64__
+#ifdef HUZ_NO_LIBC
+#define __MM_MALLOC_H // clang's header would include one that asks for C's library
+#endif
 #include <immintrin.h>
 
 #ifndef __AVX2__

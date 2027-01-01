@@ -31,7 +31,7 @@ CHECK_FLAGS = $(if $(CHECK),-DHUZ_IR_CHECK $(if $(CHECK:ir=),-DHUZ_SMALL_MAX=0 -
 CFLAGS = -std=gnu17 $(OPT) $(TARGET) $(CHECK_FLAGS) -Wall -Wextra -Wno-initializer-overrides -fno-math-errno
 # There is no optimising back end for Intel Macs.
 LLVM = $(if $(and $(X86),$(MAC)),no_llvm,llvm)
-SRC = main decl lex parse types lower expr math glue ahead ranges ir ir_check os $(if $(X86),x64,a64) native $(LLVM) rt
+SRC = main decl lex parse types lower expr math glue ahead ranges ir ir_check os target $(if $(X86),x64,a64) native $(LLVM) linker rt
 OBJ = $(SRC:%=$(B)/%.o) $(B)/library.o
 SEED = 1
 COUNT = 400

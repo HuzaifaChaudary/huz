@@ -34,16 +34,6 @@
 // Measured with queens in C, clang 20 -O3, by hand: AMD EPYC 9V45 155 -> 135 ms, EPYC 9V74 157 -> 146, EPYC 7763
 // 186 -> 178, Intel Xeon 8370C 210 -> 193, Xeon 6975P 163 -> 156, ARM Neoverse-N2 155 -> 143. With the tests in front
 // of the call and the function as it was, so that it makes them again, a third of that.
-#if defined __APPLE__ && defined __aarch64__
-#define END_WITH_COPIES false
-#else
-#define END_WITH_COPIES true
-#endif
-#ifdef __x86_64__
-#define END_AGAIN true // see end_after
-#else
-#define END_AGAIN false
-#endif
 
 enum { END_STEPS = 24, END_WAYS = 4, END_OUT = 8, END_WALK = 96, END_LIVE = 8, END_RESULTS = 16, END_AFTER = 4 };
 
@@ -460,7 +450,7 @@ static EndSplit *split_ends(const IrModule *m, bool unroll, bool again) {
       if (end_call(f, fi, &f->code[i])) calls++, inside += loops > 0;
     }
     // Without a loop the copies of unroll do the same, and share what they compute (see order_calls).
-    if (!calls || (unroll && !(inside && END_WITH_COPIES) && recursion_levels(f, fi))) continue;
+    if (!calls || (unroll && !(inside && !for_apple()) && recursion_levels(f, fi))) continue;
     Ends E = {.f = f, .label_at = xzalloc((f->nlabels + 1) * sizeof *E.label_at), .again = again};
     E.reach = xzalloc(f->ncode + 1), E.set = xzalloc(f->nvreg + 1);
     for (uint32_t i = 0; i < f->ncode; i++)

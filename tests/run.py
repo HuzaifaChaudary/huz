@@ -38,6 +38,9 @@
   --memory [PATH]         run the programs with the checking runtime (default build/debug/huz), which
                           reports leaks, double frees and writes to freed memory
   --under PROGRAM         start everything with this program, for example wine
+  --target NAME --out FOLDER   build the programs of tests/lang for another system, and run nothing
+  --built FOLDER          run the programs in this folder, which were built so, instead of building them: on the other
+                          system, or with --under. Only this file and tests/lang are needed there
   -j N                    processes at once, default 6
 
 Names select tests: every test whose path contains one of them. Only failures are printed.
@@ -99,7 +102,10 @@ def program(o, name, backend, tmp):
     if not any(os.path.exists(base + e) for e in (".out", ".err", ".cases")):
         return f"there is no {name}.out"
     exe = os.path.join(tmp, backend + "-" + name + o.ending)
-    starts = [("", [exe] if backend == "llvm" else [o.memory if backend == "memory" else o.compiler, "run", name + ".huz"])]
+    if o.target:
+        code, out, err = run([o.compiler, "build", "--target", o.target, name + ".huz", "-o", os.path.join(o.out, name)], folder, timeout=120)
+        return f"it does not compile (exit code {code})\n    " + err.strip()[:1500].replace("\n", "\n    ") if code != 0 or err else None
+    starts = [("", [exe] if backend == "llvm" else [os.path.join(o.built, name + o.ending)] if o.built else [o.memory if backend == "memory" else o.compiler, "run", name + ".huz"])]
     if backend == "llvm":
         code, out, err = run([o.compiler, "build", "-O", name + ".huz", "-o", exe], folder, timeout=60)
         if code != 0 or err:
@@ -330,6 +336,9 @@ def main():
     ap.add_argument("--backend", choices=["native", "llvm", "both"], default="native")
     ap.add_argument("--memory", nargs="?", const=os.path.join(ROOT, "build", "debug", "huz"))
     ap.add_argument("--under", metavar="PROGRAM")
+    ap.add_argument("--target", metavar="NAME")
+    ap.add_argument("--out", metavar="FOLDER")
+    ap.add_argument("--built", metavar="FOLDER")
     ap.add_argument("-j", type=int, default=6)
     o = ap.parse_args()
     if o.under:
@@ -339,6 +348,14 @@ def main():
     o.compiler = os.path.abspath(o.compiler)
     os.environ["HUZ_LLVM_VERIFY"] = "1"  # LLVM checks what it gets, and huz may not fall back to the slower way to call clang
     o.ending = ".exe" if o.compiler.endswith(".exe") else ""  # of executables
+    if o.target and not o.out:
+        ap.error("--target needs --out")
+    if o.out:
+        o.out = os.path.abspath(o.out)
+        os.makedirs(o.out, exist_ok=True)
+    if o.built:
+        o.built = os.path.abspath(o.built)
+        o.ending = ".exe" if any(f.endswith(".exe") for f in os.listdir(o.built)) else ""
     if o.memory:
         os.environ["HUZ_EARLY"] = "always"  # the checking compiler then lets every loop that can look ahead do so (ahead.c)
         o.memory = os.path.abspath(o.memory + (".exe" if os.name == "nt" and not o.memory.endswith(".exe") else ""))
@@ -347,7 +364,7 @@ def main():
     jobs = []
     for n in names_in("lang"):
         jobs += [(f"lang/{n} ({b})", program, (o, n, b, tmp)) for b in backends]
-    if not o.memory:
+    if not o.memory and not o.target and not o.built:
         jobs += [(f"rebuild ({b})", rebuilds, (o, b, tmp)) for b in backends]
         jobs += [(f"errors/{n}", mistake, (o, n)) for n in names_in("errors")]
         if "native" in backends:

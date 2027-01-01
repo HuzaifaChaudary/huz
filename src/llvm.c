@@ -10,6 +10,7 @@
 //   cache      object files by the hash of what they were made from
 //   compiling  the parts of the program, several at a time
 //   linking    patching the program into a prelinked runtime image, or the system linker
+//   elsewhere  programs for other systems: the runtime is compiled for them, linker.c does the rest
 //   parts      how a large program is cut
 //
 // The text of a part must depend on nothing but its functions, or the cache would be useless: function
@@ -36,9 +37,12 @@ __asm__(".section __HUZ,__text,regular,pure_instructions\n"
 #include "backend.h"
 #include "cpu.h"
 #include "embed.h"
+#include "linker.h"
+#include "mem.h"
 #include "os.h"
 #include "rt.h"
 #include "sha256.h"
+#include "target.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -53,23 +57,6 @@ __asm__(".section __HUZ,__text,regular,pure_instructions\n"
 #define LIKELY(x) __builtin_expect(!!(x), 1)
 #define UNLIKELY(x) __builtin_expect(!!(x), 0)
 #define NONE UINT32_MAX
-
-static void *xrealloc(void *p, size_t n) {
-  p = realloc(p, n ? n : 1);
-  if (!p) {
-    fputs("huz: out of memory\n", stderr);
-    exit(1);
-  }
-  return p;
-}
-
-static void *xzalloc(size_t n) { return memset(xrealloc(NULL, n), 0, n); }
-
-static uint64_t hash_bytes(const void *p, size_t n) {
-  uint64_t h = 14695981039346656037ull;
-  for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t *)p)[i]) * 1099511628211ull;
-  return h ^ h >> 32;
-}
 
 // ================================================================ text
 typedef struct {
@@ -1122,11 +1109,11 @@ static bool writes_whole_records(const IrFunc *f, uint32_t i) {
 // as in text[i] = digits[data[i] >> 2]? The vectors of x86-64 have an instruction for that, but it reads one element
 // after the other and is slower than plain code on most processors. LLVM thinks well of it. Measured with base64: 74 ms
 // without vectors and 99 ms with them on an Intel Xeon 8573C, 58 and 67 on an AMD EPYC 9V74.
-#ifdef __x86_64__
 static bool looks_up(const IrFunc *f, uint32_t i) {
   enum { OUTSIDE, INSIDE, SAME, READ }; // where a value comes from; SAME: inside, but it is the same in every round
 
   uint32_t end = i + 1, loads = 0;
+  if (!for_x64()) return false; // others have no such instruction
   for (; f->code[end].op != IR_ENDLOOP; end++) {
     if (f->code[end].op == IR_LOOP) return false;
     loads += f->code[end].op == IR_LD || f->code[end].op == IR_LDX;
@@ -1148,9 +1135,6 @@ static bool looks_up(const IrFunc *f, uint32_t i) {
   free(from);
   return found;
 }
-#else
-static bool looks_up(const IrFunc *f, uint32_t i) { return (void)f, (void)i, false; } // others have no such instruction
-#endif
 
 // Metadata with what LLVM shall do with one loop; returns its number.
 static uint32_t loop_rules(Em *e, const char *rules) {
@@ -2093,9 +2077,8 @@ static bool only_counts(const Em *e, uint32_t loop) {
 // C, with clang told how many copies to make: 55, 50, 56 and 61 ms with 1, 2, 4 and 8. With two places to read, as
 // in lu, four copies are as fast or faster. Processors of AMD and Intel do not care (Zen 3 and 4, Xeon 8573C), and
 // on ARM's Neoverse N2 jacobi is 4% faster with four copies than with two.
-#if defined __APPLE__ && defined __aarch64__
 static bool reads_streams(const Em *e, uint32_t loop) {
-  if (!only_counts(e, loop)) return false;
+  if (!for_apple() || !only_counts(e, loop)) return false;
   const Ins *c = e->f->code;
   uint32_t end = loop_end(e->f, loop), loads = 0, stores = 0;
   for (uint32_t i = loop + 1; i < end; i++) {
@@ -2104,9 +2087,6 @@ static bool reads_streams(const Em *e, uint32_t loop) {
   }
   return stores == 1 && loads >= 3 && loads <= 5;
 }
-#else
-static bool reads_streams(const Em *e, uint32_t loop) { return (void)e, (void)loop, false; }
-#endif
 
 // A loop of a few instructions that writes or reads places all over a list, such as xs[(i * 7) & 4095] = i. The
 // processor takes one round of a loop per cycle at most, and such a round fills less than half of a cycle. Vectors
@@ -2416,17 +2396,14 @@ static void put_declarations(Em *e) {
   if (u->mem[MEM_MOVE]) P("declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n");
   if (u->mem[MEM_FILL]) P("declare void @llvm.memset.p0.i64(ptr, i8, i64, i1 immarg)\n");
   if (u->prefetch) P("declare void @llvm.prefetch.p0(ptr, i32 immarg, i32 immarg, i32 immarg)\n");
-#ifdef __x86_64__
-  if (u->tbl & 1) P("declare <32 x i8> @llvm.x86.avx2.pshuf.b(<32 x i8>, <32 x i8>)\n");
-  if (u->tbl & 2) P("declare <32 x i8> @llvm.uadd.sat.v32i8(<32 x i8>, <32 x i8>)\n");
-#else
+  if (for_x64() && u->tbl & 1) P("declare <32 x i8> @llvm.x86.avx2.pshuf.b(<32 x i8>, <32 x i8>)\n");
+  if (for_x64() && u->tbl & 2) P("declare <32 x i8> @llvm.uadd.sat.v32i8(<32 x i8>, <32 x i8>)\n");
   for (uint32_t k = 1; k <= 4; k++) {
-    if (!(u->tbl >> (k - 1) & 1)) continue;
+    if (!for_arm64() || !(u->tbl >> (k - 1) & 1)) continue;
     P("declare <16 x i8> @llvm.aarch64.neon.tbl", k, ".v16i8(");
     for (uint32_t t = 0; t < k; t++) P("<16 x i8>, ");
     P("<16 x i8>)\n");
   }
-#endif
   bool merge = enabled(e->mod, OPT_merge);
   if (u->traps) {
     P("define internal void @trap.at(i64 %0, ptr nocapture readonly %1)", merge ? " memory(none)" : "", " #1 {\n");
@@ -2468,11 +2445,7 @@ static bool worth_copying(const IrFunc *f, bool near) {
 // On ARM servers the instructions of the very processor are used, but in the order that suits most of them. LLVM's order
 // for the Neoverse N2 made nbody 24% and dijkstra 22% slower (clang 18), and none of 21 programs more than 3% faster.
 // Clang ignores -mtune for code that is LLVM's already.
-#if defined __linux__ && defined __aarch64__
-#define TUNING " \"tune-cpu\"=\"generic\""
-#else
-#define TUNING ""
-#endif
+static const char *tuning(void) { return for_arm64() && !for_apple() ? " \"tune-cpu\"=\"generic\"" : ""; }
 
 static void emit_module(Em *e) {
   const Mod *mod = e->mod;
@@ -2522,7 +2495,7 @@ static void emit_module(Em *e) {
   }
   size_t n = (size_t)(e->md.p - e->md.base);
   room(&e->t, 256 + sizeof MD_FIXED + n);
-  P("attributes #0 = { nounwind" TUNING " }\nattributes #1 = { cold noinline noreturn nounwind }\n");
+  P("attributes #0 = { nounwind", tuning(), " }\nattributes #1 = { cold noinline noreturn nounwind }\n");
   P(MD_FIXED);
   put(&e->t, e->md.base, n);
 }
@@ -2603,20 +2576,22 @@ static bool parse_driver_line(char *s, Tools *t) {
 // Apple's clang moves "cold" code into functions of its own and compiles those for size. Everything from
 // which a cold call is always reached counts as cold, and that is often the hot loop itself: one that
 // ends with huz_grow or huz_trap. Only -cc1 of Apple's clang knows the flag against it.
+static const char WHOLE[] = "-fno-split-cold-code";
 #ifdef _WIN32
 #define NO_FILE "NUL"
-#define TARGET_FLAG "-target", "x86_64-unknown-linux-gnu", // see link_elf.h
 #else
 #define NO_FILE "/dev/null"
-#define TARGET_FLAG
-#endif
-#ifdef __aarch64__
-#define CPU_FLAG "-mcpu="
-#else
-#define CPU_FLAG "-march="
 #endif
 
-static const char WHOLE[] = "-fno-split-cold-code";
+// What clang's driver has to know about the target: for which system (on Windows, too, where the objects are ELF files,
+// see link_elf.h) and for which processor. Gives how many words these are: at most 5.
+static int put_target(const char **argv, bool native) {
+  int n = 0;
+  if (!target_is_own() || g_target->system == SYS_WINDOWS) argv[n++] = "-target", argv[n++] = g_target->triple;
+  if (native) argv[n++] = for_x64() ? "-march=native" : "-mcpu=native";
+  for (int i = 0; !native && i < 3 && g_target->cpu[i]; i++) argv[n++] = g_target->cpu[i];
+  return n;
+}
 
 // Where is clang? On macOS this is a small program that knows where the real one is.
 static bool find_clang(char *path, size_t cap) {
@@ -2656,7 +2631,7 @@ static bool ask(char *const argv[], char *to, size_t cap) {
 }
 #endif
 
-static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
+static bool discover(Tools *t, bool native, char *err, size_t errcap) {
 #ifdef __APPLE__
   const char *forced = getenv("HUZ_CLANG");
   if (forced)
@@ -2678,16 +2653,16 @@ static bool discover(Tools *t, const char *cpu, char *err, size_t errcap) {
     return false;
   }
 #endif
-  char mcpu[128];
-  snprintf(mcpu, sizeof mcpu, CPU_FLAG "%s", cpu ? cpu : "native");
+  static const char *const PROBE[] = {"-###", "-O3", "-x", "ir", "-c", NO_FILE, "-o", NO_FILE, NULL};
+  const char *ask_driver[16] = {t->clang};
+  memcpy(ask_driver + 1 + put_target(ask_driver + 1, native), PROBE, sizeof PROBE);
   Bytes out = {0}, msg = {0};
-  bool ok =
-      os_run((char *[]){t->clang, TARGET_FLAG "-###", "-O3", mcpu, "-x", "ir", "-c", NO_FILE, "-o", NO_FILE, NULL},
-             NULL, 0, &out, &msg);
+  bool ok = os_run((char **)ask_driver, NULL, 0, &out, &msg);
   trim(&msg);
   ok = ok && parse_driver_line((char *)msg.p, t);
   if (!ok)
-    snprintf(err, errcap, "%s does not accept " CPU_FLAG "%s: %.300s", t->clang, cpu ? cpu : "native", (char *)msg.p);
+    snprintf(err, errcap, "%s cannot make programs for %s%s: %.300s", t->clang, g_target->name,
+             native ? " and this processor" : "", (char *)msg.p);
   out.n = msg.n = 0;
   size_t n = strlen(t->flags);
   if (ok && n + sizeof WHOLE + 1 < sizeof t->flags &&
@@ -2723,13 +2698,13 @@ uint64_t llvm_clang_id(void) {
   return hash_bytes(state, sizeof state);
 }
 
-static bool load_tools(Tools *t, const char *cpu, char *err, size_t errcap) {
+static bool load_tools(Tools *t, bool native, char *err, size_t errcap) {
   memset(t, 0, sizeof *t);
   uint64_t state[3] = {0};
   char path[PATH_MAX], text[sizeof *t + 64];
   if (find_clang(path, sizeof path)) os_file_state(path, state);
-  snprintf(path, sizeof path, "%s/huz-clang-5-%u-%llx-%llx-%s", os_temp_folder(), os_user(),
-           (unsigned long long)state[0], (unsigned long long)state[2], cpu ? cpu : "native");
+  snprintf(path, sizeof path, "%s/huz-clang-6-%u-%llx-%llx-%s", os_temp_folder(), os_user(),
+           (unsigned long long)state[0], (unsigned long long)state[2], native ? "native" : g_target->name);
   int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
   if (fd >= 0) {
     // Only trust a file that nobody else can have written: it names a program that we will run.
@@ -2752,7 +2727,7 @@ static bool load_tools(Tools *t, const char *cpu, char *err, size_t errcap) {
       memset(t, 0, sizeof *t);
     }
   }
-  if (!discover(t, cpu, err, errcap)) return false;
+  if (!discover(t, native, err, errcap)) return false;
   int n = snprintf(text, sizeof text, "%s\n%s\n%s\n%s\n%s\n%s\nend\n", t->clang, t->sdk, t->triple, t->layout, t->old,
                    t->flags);
   char fresh[PATH_MAX + 16];
@@ -2903,6 +2878,14 @@ typedef struct {
   _Atomic uint32_t next;
 } Pool;
 
+// Only the system linker and link_macho.h, which puts programs for the Mac that it runs on together, want objects of
+// another kind.
+#ifdef __APPLE__
+#define OBJECTS_ARE_ELF (!target_is_own())
+#else
+#define OBJECTS_ARE_ELF true
+#endif
+
 // clang -cc1 is the compiler behind the driver; calling it directly saves the driver's own time.
 static void set_command(Pool *p) {
   const Tools *t = p->tools;
@@ -2934,22 +2917,17 @@ static void set_command(Pool *p) {
       // Moving repeated instructions out into functions of their own helps size, not speed.
       "-mllvm",
       "-enable-machine-outliner=never",
-#ifndef __x86_64__
-      // A loop whose number of steps is not known gets no copies of its body: most such loops are short,
-      // and then the test for the rest costs more than the copies save. Not so on Intel's processors, where
-      // fannkuch takes 150 ms with copies and 176 without; on AMD's it makes no difference.
-      "-mllvm",
-      "-unroll-runtime=false",
-#endif
-#ifndef __APPLE__
-      "-ffunction-sections", // so that the linker can put each function where it wants (link.h)
-#endif
   };
   enum { COUNT = sizeof FIXED / sizeof *FIXED };
 
   p->argv = xzalloc((COUNT + lines + 16) * sizeof *p->argv);
   p->argv[n++] = (char *)t->clang;
   for (size_t i = 0; i < COUNT; i++) p->argv[n++] = (char *)FIXED[i];
+  // A loop whose number of steps is not known gets no copies of its body: most such loops are short,
+  // and then the test for the rest costs more than the copies save. Not so on Intel's processors, where
+  // fannkuch takes 150 ms with copies and 176 without; on AMD's it makes no difference.
+  if (!for_x64()) p->argv[n++] = "-mllvm", p->argv[n++] = "-unroll-runtime=false";
+  if (OBJECTS_ARE_ELF) p->argv[n++] = "-ffunction-sections"; // so that the linker can put each one where it wants
   snprintf(p->level, sizeof p->level, "-O%d", p->opt->opt);
   p->argv[n++] = "-triple", p->argv[n++] = (char *)t->triple, p->argv[n++] = p->level;
   if (p->opt->opt > 1) p->argv[n++] = "-vectorize-loops", p->argv[n++] = "-vectorize-slp";
@@ -2973,7 +2951,7 @@ static void set_command(Pool *p) {
   // to 63 where it did not, on Windows and on Linux, built by huz or by clang from C (15 builds on each of four
   // machines, no exception). So the innermost loops start at a line there. On Zen 3, Zen 4 and Intel's processors
   // the same crossing costs nothing or up to 2%.
-  if (cpu_is_zen5()) p->argv[n++] = "-mllvm", p->argv[n++] = "-x86-experimental-pref-innermost-loop-alignment=6";
+  if (target_is_own() && cpu_is_zen5()) p->argv[n++] = "-mllvm", p->argv[n++] = "-x86-experimental-pref-innermost-loop-alignment=6";
   // For ARM's Neoverse N2 LLVM makes at most two copies of a loop on vectors. With four, lu is 6% faster and jacobi
   // 3% (clang 18), and none of the other benchmark programs is slower.
   if (n2) p->argv[n++] = "-mllvm", p->argv[n++] = "-force-target-max-vector-interleave=4";
@@ -2994,25 +2972,13 @@ static bool compile_text(const Pool *p, const char *text, size_t n, Bytes *obj, 
   if (getenv("HUZ_LLVM_VERIFY")) return false;
   if (p->opt->verbose)
     fprintf(stderr, "huz: clang -cc1 failed: %.*s\n", msg->n > 200 ? 200 : (int)msg->n, (char *)msg->p);
-  char mcpu[128];
-  snprintf(mcpu, sizeof mcpu, CPU_FLAG "%s", p->opt->cpu ? p->opt->cpu : "native");
-  bool whole = strstr(p->tools->flags, WHOLE);
-  char *drv[] = {(char *)p->tools->clang,
-                 TARGET_FLAG(char *) p->level,
-                 mcpu,
-                 "-w",
-                 "-x",
-                 "ir",
-                 "-c",
-                 "-",
-                 "-o",
-                 "-",
-                 whole ? "-Xclang" : NULL,
-                 (char *)WHOLE,
-                 NULL};
+  const char *const rest[] = {p->level, "-w", "-x", "ir", "-c", "-", "-o", "-",
+                              strstr(p->tools->flags, WHOLE) ? "-Xclang" : NULL, WHOLE, NULL};
+  const char *drv[24] = {p->tools->clang};
+  memcpy(drv + 1 + put_target(drv + 1, !p->opt->portable), rest, sizeof rest);
   Bytes said = {0};
   obj->n = 0;
-  bool ok = os_run(drv, text, n, obj, &said) && obj->n;
+  bool ok = os_run((char **)drv, text, n, obj, &said) && obj->n;
   if (said.n)
     free(msg->p), *msg = said;
   else
@@ -3070,12 +3036,78 @@ static void compile_all(Pool *p) {
 }
 
 // ================================================================ linking
+#ifndef HUZ_RT_DIR
+#define HUZ_RT_DIR "build"
+#endif
 #include "link.h"
 #ifdef __APPLE__
 #include "link_macho.h"
 #else
 #include "link_elf.h"
 #endif
+
+// ================================================================ elsewhere
+// The runtime for another system: its text is part of this compiler, and clang knows how to compile it for all of them.
+// That takes a third of a second and happens once, since the object is kept in the cache like every other one.
+EMBED(runtime_text, HUZ_RT_DIR "/runtime.c");
+
+static bool build_runtime(Pool *p, Bytes *obj, char *err, size_t errcap) {
+  static const char *const FLAGS[] = {
+      "-std=gnu17", "-O3", "-w", "-nostdlibinc", // it needs no header that does not belong to clang
+      "-DHUZ_NO_LIBC", "-DHUZ_LLVM_MAIN", "-DHUZ_CALLS_BY_NAME",
+#ifdef HUZ_RT_DEBUG
+      "-DHUZ_RT_DEBUG", "-DHUZ_SMALL_MAX=0",
+#endif
+      "-fPIE", "-fvisibility=hidden", "-fno-math-errno", "-fno-stack-protector", "-fno-asynchronous-unwind-tables",
+      "-ffunction-sections", "-fdata-sections", // what a program does not use is left out of it
+      "-x", "c", "-c", "-", "-o", "-", NULL};
+  const char *argv[40] = {p->tools->clang};
+  memcpy(argv + 1 + put_target(argv + 1, false), FLAGS, sizeof FLAGS);
+  const size_t size = (size_t)(runtime_text_end - runtime_text);
+  uint8_t key[HASH];
+  Sha c;
+  sha_start(&c);
+  sha_add(&c, p->how, HASH);
+  for (int i = 1; argv[i]; i++) sha_add(&c, argv[i], strlen(argv[i]) + 1);
+  sha_add(&c, runtime_text, size);
+  sha_end(&c, key);
+  if (p->cache.dir[0] && cache_get(&p->cache, key, obj)) return true;
+  const double t = now_ms();
+  Bytes msg = {0};
+  const bool ok = os_run((char **)argv, runtime_text, size, obj, &msg) && obj->n;
+  if (!ok) snprintf(err, errcap, "clang cannot compile huz's runtime for %s: %.*s", g_target->name, (int)msg.n, (char *)msg.p);
+  if (ok && p->cache.dir[0]) cache_put(&p->cache, key, obj, NONE), cache_trim(&p->cache);
+  if (ok && p->opt->verbose) fprintf(stderr, "huz: runtime for %s compiled in %.1f ms\n", g_target->name, now_ms() - t);
+  free(msg.p);
+  return ok;
+}
+
+static bool build_elsewhere(Pool *p, const char *path, char *err, size_t errcap) {
+  const Mod *mod = &p->mod;
+  Bytes runtime = {0}, exe = {0};
+  if (!build_runtime(p, &runtime, err, errcap)) return free(runtime.p), false;
+  const double t = now_ms();
+  const Bytes **obj = xzalloc((mod->nparts + 1ull) * sizeof *obj);
+  for (uint32_t k = 0; k < mod->nparts; k++) obj[k] = &p->job[k].obj;
+  obj[mod->nparts] = &runtime;
+  // The line tables and the names of the files are not in the parts, see the top of this file.
+  LinkTable *table = xzalloc((mod->n + 1ull) * sizeof *table);
+  uint32_t n = 0;
+  char *names = xrealloc(NULL, mod->symbols_size + mod->n * 8ull), *to = names;
+  table[n++] = (LinkTable){"huz_files", mod->m->data, file_names_size(mod->m) + 1};
+  for (uint32_t k = 0; k < mod->n; k++) {
+    const uint32_t f = mod->order[k], lines = mod->line_at[f + 1] - mod->line_at[f];
+    if (!lines) continue;
+    table[n++] = (LinkTable){to, mod->line + mod->line_at[f], lines * sizeof *mod->line};
+    to += sprintf(to, "huz:%s", mod->symbol[f]) + 1;
+  }
+  const LinkInput in = {.obj = obj, .nobj = mod->nparts + 1, .nplaced = enabled(mod, OPT_place) ? mod->nparts : 0,
+                        .table = table, .ntable = n};
+  const bool ok = link_program(&in, &exe, err, errcap) && write_exe(path, &exe, err, errcap);
+  if (ok && p->opt->verbose) fprintf(stderr, "huz: linked for %s in %.1f ms\n", g_target->name, now_ms() - t);
+  free(obj), free(table), free(names), free(runtime.p), free(exe.p);
+  return ok;
+}
 
 // ================================================================ parts
 // Names get a prefix, so that no function of the program is mistaken for one of the C library, and a
@@ -3121,12 +3153,6 @@ static void make_names(Mod *mod) {
 // Returns the number of levels that fit the budget; tail calls become loops anyway.
 // x86-64 has half as many registers. There, a copy in a loop costs more than its call: what both loops need no longer
 // fits. (queens on an AMD EPYC 7763: 184 ms without copies, 204 ms with them. On an Apple M5 they save 2%.)
-#ifdef __x86_64__
-#define COPIES_IN_LOOPS false
-#else
-#define COPIES_IN_LOOPS true
-#endif
-
 static uint32_t recursion_levels(const IrFunc *f, uint32_t fi) {
   enum { BUDGET = 170, MOST = 3 };
 
@@ -3136,7 +3162,7 @@ static uint32_t recursion_levels(const IrFunc *f, uint32_t fi) {
     const Ins *n = &f->code[i], *r = n + 1;
     loops += n->op == IR_LOOP, loops -= n->op == IR_ENDLOOP;
     if (n->op != IR_CALL || n->a != fi) continue;
-    if (loops && !COPIES_IN_LOOPS) return 0;
+    if (loops && for_x64()) return 0;
     calls++;
     tail += i + 1 < f->ncode && r->op == IR_RET && r->c == n->c >> 16 &&
             !memcmp(&f->extra[r->b], &f->extra[n->b + (n->c & 0xffff)], r->c * 4);
@@ -3353,26 +3379,23 @@ static void find_kept(Mod *mod) {
 
 static void prepare(Mod *mod, const IrModule *m) {
   mod->off = switched_off();
-  const bool again = END_AGAIN || getenv("HUZ_LLVM_ENDS") != NULL; // for tests: on every processor
+  const bool again = for_x64() || getenv("HUZ_LLVM_ENDS") != NULL; // see end_after. For tests: on every processor
   if (enabled(mod, OPT_ends) && (mod->ends = split_ends(m, enabled(mod, OPT_unroll), again))) m = &mod->ends->m;
   uint32_t nf = m->nfuncs, sp = 0;
   mod->m = m, mod->any_nest = getenv("HUZ_LLVM_NESTS") != NULL;
   mod->line_least = getenv("HUZ_LLVM_LINES") ? (uint32_t)atoi(getenv("HUZ_LLVM_LINES")) : LINE_LEAST; // for tests
-#if defined __x86_64__
-  mod->pick_small = mod->pick_small_f = PICK_X86;
-#elif defined __APPLE__
-  mod->pick_small = mod->pick_small_f = PICK_ARM;
-#else
-  mod->pick_small = mod->n2 ? PICK_N2 : PICK_ARM, mod->pick_small_f = PICK_N2;
-#endif
-  mod->pick_fence = PICK_FENCE, mod->pick_fence_f = false;
-  mod->pairs = PAIR_HERE || getenv("HUZ_LLVM_PAIRS") != NULL; // for tests: on every processor
+  mod->pick_small = for_x64() ? PICK_X86 : mod->n2 ? PICK_N2 : PICK_ARM;
+  mod->pick_small_f = for_x64() ? PICK_X86 : for_apple() ? PICK_ARM : PICK_N2;
+  // The fence keeps the old jump a jump (see pick_steps): for whole numbers on ARM. Where a long list had a jump
+  // before, it keeps the code that it had.
+  mod->pick_fence = !for_x64(), mod->pick_fence_f = false;
+  mod->pairs = for_apple() || getenv("HUZ_LLVM_PAIRS") != NULL; // see llvm_pairs.h. For tests: on every processor
   if (getenv("HUZ_LLVM_PICKS")) { // for tests: the same on every processor
     mod->pick_small = mod->pick_small_f = (uint32_t)strtoul(getenv("HUZ_LLVM_PICKS"), NULL, 10) & INT32_MAX;
     mod->pick_fence = mod->pick_fence_f = true;
   }
   if (mod->any_nest) mod->more_lanes = !strcmp(getenv("HUZ_LLVM_NESTS"), "16") ? 16 : !strcmp(getenv("HUZ_LLVM_NESTS"), "12") ? 12 : 0;
-  mod->scan_one = mod->triple && !strncmp(mod->triple, "aarch64", 7) ? SCAN_ONE_ARM_SERVER : SCAN_ONE; // Apple: arm64
+  mod->scan_one = for_arm64() && !for_apple() ? SCAN_ONE_ARM_SERVER : SCAN_ONE;
   mod->scan_bytes = SCAN_BYTES;
   if (getenv("HUZ_LLVM_SCANS")) {
     unsigned one = 0, bytes = 0;
@@ -3454,15 +3477,11 @@ static bool has_flag(const char *flags, const char *line) {
 static bool pool_run(Pool *p, const IrModule *m, const LlvmOptions *opt, char *err, size_t errcap) {
   Tools *tools = xrealloc(NULL, sizeof *tools);
   p->tools = tools, p->opt = opt;
-  if (!load_tools(tools, opt->cpu, err, errcap)) return false;
+  if (!load_tools(tools, !opt->portable, err, errcap)) return false;
   p->mod.triple = tools->triple, p->mod.layout = tools->layout, p->mod.old = !strcmp(tools->old, "old");
   p->mod.wide512 = has_flag(tools->flags, "+avx512f"), p->mod.zen4 = has_flag(tools->flags, "znver4");
   p->mod.n2 = has_flag(tools->flags, "neoverse-n2");
-#ifdef __x86_64__
-  p->mod.tables = has_flag(tools->flags, "+avx2");
-#else
-  p->mod.tables = true;
-#endif
+  p->mod.tables = for_arm64() || has_flag(tools->flags, "+avx2");
   prepare(&p->mod, m);
   m = p->mod.m; // with the functions that `ends` cut in two
   uint32_t n = p->mod.nparts;
@@ -3504,12 +3523,13 @@ static void pool_free(Pool *p) {
 bool llvm_build(const IrModule *m, const char *path, const LlvmOptions *o, char *err, size_t errcap) {
   LlvmOptions opt = o ? *o : (LlvmOptions){0};
   if (opt.opt < 1 || opt.opt > 3) opt.opt = 3;
+  opt.portable |= !target_is_own();
   double t0 = now_ms();
   Pool *p = xzalloc(sizeof *p);
   bool ok = pool_run(p, m, &opt, err, errcap);
   for (uint32_t k = 0; opt.emit_ll && p->job && k < p->mod.nparts; k++)
     if (!write_text(opt.emit_ll, k, &p->job[k].em.t, err, errcap)) ok = false;
-  ok = ok && put_together(p, path, err, errcap);
+  ok = ok && (target_is_own() ? put_together : build_elsewhere)(p, path, err, errcap);
   if (opt.verbose) fprintf(stderr, "huz: optimised build in %.1f ms\n", now_ms() - t0);
   pool_free(p);
   return ok;

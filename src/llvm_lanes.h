@@ -1583,7 +1583,6 @@ static bool pays(Nest *N) {
   return hard;
 }
 
-#ifdef __x86_64__
 // The longest way, in cycles, from a value that the loop changes to the same value one step later: no step can be
 // faster than that, however many units compute. Ways over two values that change each other are not looked for.
 static int recurrence(const Nest *N, const Inner *l) {
@@ -1611,7 +1610,6 @@ static int recurrence(const Nest *N, const Inner *l) {
   free(late);
   return most;
 }
-#endif
 
 // Sixteen rounds at a time? In mandelbrot's z = z * z + c a step waits ten cycles for the one before, and eight
 // rounds of it are work for six: half of the vector units stand still. A second eight rounds fill them, and as many
@@ -1623,7 +1621,6 @@ static int recurrence(const Nest *N, const Inner *l) {
 // apart into single numbers. With registers of 16 bytes (arm64) eight rounds keep the units busy already (Apple M5:
 // 39.4 ms, and 39.9 with sixteen).
 static bool more_pays(const Nest *N) {
-#ifdef __x86_64__
   if (!enabled(N->e->mod, OPT_sixteen) || !N->e->mod->wide512) return false;
   bool any = false;
   for (uint32_t k = 0; k < N->ninner; k++) {
@@ -1633,9 +1630,6 @@ static bool more_pays(const Nest *N) {
     any = true;
   }
   return any;
-#else
-  return (void)N, false;
-#endif
 }
 
 static void free_nest(Nest *N) {

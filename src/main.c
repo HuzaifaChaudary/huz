@@ -1,6 +1,8 @@
 // main.c - the huz command: compile on all cores, then run, write or test the program.
 #include "lower.h"
+#include "linker.h"
 #include "sha256.h"
+#include "target.h"
 #include <fcntl.h>
 #include <limits.h>
 #include <sched.h>
@@ -168,6 +170,7 @@ static void hash_inputs(bool optimise, bool portable) {
   if (!os_own_id(id)) return; // cannot tell compilers apart, so always build
   ADD(id, 16);
   ADD(((char[]){optimise, portable}), 2);
+  ADD(g_target->name, strlen(g_target->name));
   ADD(&g_off, sizeof g_off);
   if (optimise) {
     u64 cpu = os_cpu(), clang = llvm_clang_id();
@@ -222,21 +225,24 @@ static void passed_now(u32 tests) {
 // ---------------------------------------------------------------- command line
 static NORETURN void usage(int code) {
   FILE *f = code ? stderr : stdout;
-  fputs("huz " HUZ_VERSION "\n"
-        "\n"
-        "  huz run FILE [ARGS...]       compile in memory and run\n"
-        "  huz build FILE [-o OUT]      write an executable in milliseconds\n"
-        "  huz build -O FILE [-o OUT]   write a fully optimised executable (LLVM)\n"
-        "  huz check FILE               report mistakes only\n"
-        "  huz test FILE                run the tests in FILE and in the files it uses\n"
-        "\n"
-        "  --time          show where the time goes\n"
-        "  --portable      with -O: run on " PORTABLE_ON ", not only on this model\n"
-        "  --emit-ir       show the intermediate code\n"
-        "  --emit-ll FILE  with -O: also write the LLVM code\n"
-        "  HUZ_JOBS=N      use N threads\n"
-        "  HUZ_CACHE=DIR   where to remember results; empty for nowhere (" CACHE_FOLDER ")\n",
-        f);
+  fprintf(f,
+          "huz " HUZ_VERSION "\n"
+          "\n"
+          "  huz run FILE [ARGS...]       compile in memory and run\n"
+          "  huz build FILE [-o OUT]      write an executable in milliseconds\n"
+          "  huz build -O FILE [-o OUT]   write a fully optimised executable (LLVM)\n"
+          "  huz build --target NAME FILE [-o OUT]   the same for another system\n"
+          "  huz targets                  the systems that huz builds programs for\n"
+          "  huz check FILE               report mistakes only\n"
+          "  huz test FILE                run the tests in FILE and in the files it uses\n"
+          "\n"
+          "  --time          show where the time goes\n"
+          "  --portable      with -O: run on %s, not only on this model\n"
+          "  --emit-ir       show the intermediate code\n"
+          "  --emit-ll FILE  with -O: also write the LLVM code\n"
+          "  HUZ_JOBS=N      use N threads\n"
+          "  HUZ_CACHE=DIR   where to remember results; empty for nowhere (" CACHE_FOLDER ")\n",
+          g_target->runs_on);
   exit(code);
 }
 
@@ -304,6 +310,7 @@ int main(int argc, char **argv) {
     puts("huz " HUZ_VERSION);
     return 0;
   }
+  if (!strcmp(cmd, "targets")) return target_list(), 0;
   size_t cl = strlen(cmd);
   if (cl > 4 && !strcmp(cmd + cl - 4, ".huz")) {
     cmd = "run";
@@ -336,7 +343,13 @@ int main(int argc, char **argv) {
       verbose = true;
     else if (!strcmp(a, "--portable"))
       portable = true;
-    else if (!strcmp(a, "--emit-ir"))
+    else if (!strcmp(a, "--target") && i + 1 < argc) {
+      if (!target_choose(argv[++i])) {
+        fprintf(stderr, "huz: there is no target %s; `huz targets` lists them\n", argv[i]);
+        return 1;
+      }
+      portable = true;
+    } else if (!strcmp(a, "--emit-ir"))
       g_dump = true;
     else if (!strcmp(a, "--emit-ll") && i + 1 < argc) {
       ll = argv[++i];
@@ -348,6 +361,10 @@ int main(int argc, char **argv) {
   }
   if (!file) die("no file given");
   if (optimise && !build) die("-O goes with build");
+  if (!target_is_own()) {
+    if (run || test) die("only programs for this system can be started here; use `huz build --target`");
+    optimise = build; // the instant back end knows this system only
+  }
   char name[1024];
   if (build && !out) { // hello.huz -> hello, in the current folder
     const char *b = os_file_name(file);
@@ -356,13 +373,12 @@ int main(int argc, char **argv) {
       n -= 4;
     else
       die("name the output with -o");
-    snprintf(name, sizeof name, "%.*s" PROGRAM_ENDING, (int)n, b);
+    snprintf(name, sizeof name, "%.*s%s", (int)n, b, g_target->ending);
     out = name;
   }
-#ifdef _WIN32 // only programs with an ending can be started by name
-  if (out && !strchr(os_file_name(out), '.') && strlen(out) < sizeof name - 4)
-    out = strcat(strcpy(name, out), PROGRAM_ENDING);
-#endif
+  // Windows starts only programs with an ending by name.
+  if (out && !strchr(os_file_name(out), '.') && strlen(out) + strlen(g_target->ending) < sizeof name)
+    out = strcat(out == name ? name : strcpy(name, out), g_target->ending);
   g_backend = check ? M_CHECK : optimise ? M_LLVM : M_NATIVE;
   g_test_mode = test;
   g_check_only = check;
@@ -386,7 +402,7 @@ int main(int argc, char **argv) {
   if (!run && !ll && !g_dump && modules_follow()) {
     hash_inputs(optimise, portable);
     u32 tests = 0;
-    if (build ? exe_is_current(out) : passed_before(check ? "checked" : "tested", &tests)) {
+    if (build ? (target_is_own() ? exe_is_current : link_is_current)(out) : passed_before(check ? "checked" : "tested", &tests)) {
       if (test) fprintf(stderr, "%u passed, 0 failed (as before, nothing has changed)\n", tests);
       if (timing) fprintf(stderr, "unchanged %.2f ms\n", now_ms() - t0);
       return 0;
@@ -450,7 +466,7 @@ int main(int argc, char **argv) {
   } else if (build) {
     if (optimise) {
       IrModule mod = {.funcs = fs, .nfuncs = img.nfns, .entry = 0, .data = g_data, .ndata = img.ndata};
-      LlvmOptions o = {.cpu = portable ? PORTABLE_CPU : NULL, .opt = 3, .emit_ll = ll, .verbose = verbose};
+      LlvmOptions o = {.portable = portable, .opt = 3, .emit_ll = ll, .verbose = verbose};
       if (!llvm_build(&mod, out, &o, err, sizeof err)) die(err);
     } else if (!native_write_exe(&img, out, err, sizeof err))
       die(err);
