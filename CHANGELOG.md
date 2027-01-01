@@ -24,6 +24,10 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
   comes out of a list, as in `i = parent[i]`, is not checked if every number stored there fits. A union-find has no
   index check left
 - `build -O` learns from `if i % width > 0` that `i - 1` is a good index, and from `< width - 1` that `i + 1` is one
+- `build -O`: a loop that picks its places in large lists with a number it steps itself, and goes one way or another
+  with what it finds there, reads those places early. A union-find that joins random pairs is 1.15 to 1.7 times as fast
+- `build -O`: a function that calls itself in a loop tests first whether the call would return at once, and otherwise
+  calls only the rest of itself. A search that tries every way, as for queens on a board, is up to 1.1 times as fast
 
 ## 0.2.0
 
