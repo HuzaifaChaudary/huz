@@ -12,7 +12,7 @@
 #include <sys/sysctl.h>
 #endif
 
-__attribute__((target("arch=x86-64"), noinline)) static bool cpu_is_enough(void) {
+__attribute__((target("arch=x86-64"), noinline, unused)) static bool cpu_is_enough(void) {
 #ifdef __APPLE__ // Rosetta runs all of it, but does not say so
   int translated = 0;
   size_t size = sizeof translated;
