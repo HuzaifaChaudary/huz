@@ -2,20 +2,23 @@
 //
 //     while a[i] < pivot: i += 1
 //
-// One round after the other, the jump at the end of such a loop is a coin that the processor has to guess: in a
+// One round after the other, the jump at the end of such a loop is a coin that the processor has to guess. In a
 // quicksort it guesses wrong about every second time, and each wrong guess costs as much as 15 to 20 additions. But
-// the compiler knows how long the list is, so the loop may read ahead. In front of the old loop a new one takes 64
-// bytes of the list at once:
+// the compiler knows how long the list is, so the loop may read ahead, and that gives two things:
 //
-//     load a[i .. i + 7]; compare all with pivot; i += the number of elements in front of the first that stops the loop
+//   * A look, in front of the loop: the next SCAN_ONE elements are compared one by one, with no jump between them, and
+//     the counter moves to the first that stops the loop. That is straight code without a guess. Then the old loop
+//     starts there: it makes its index check, loads a[i] and stops at once; or there was no such element, or no room
+//     to read ahead, and it goes on round by round as ever.
+//   * Vectors, for a search that turns out to be long: each time the counter of the old loop comes to a multiple of
+//     SCAN_EVERY, a loop takes SCAN_BYTES of the list a round, until it finds an element that stops, and gives the
+//     counter back to the old loop at that element. A short search never gets there, so it does not pay for it.
 //
-// That is straight code without a guess. Then the old loop starts at the new i: it makes the index check again,
-// loads a[i], and stops at once, or it does the rounds for which the list was too short to read 64 bytes. A loop that
-// walks down (j -= 1) reads the 64 bytes below j. What a loop needs:
-//   * Its round is: step the counter by one, check the index, load the element, compare it with a number that is
-//     the same in all rounds. Nothing else.
-//   * The same load stands in front of the loop, so doing it again changes nothing.
-enum { SCAN_ONE = 4, SCAN_BYTES = 64, SCAN_TWO = 8 }; // tests set others with HUZ_LLVM_SCANS=ONE,BYTES,TWO
+// A loop that walks down (j -= 1) reads below j. A search that finds nothing walks out of the list in the old loop, so
+// that mistake is reported as ever. Measured on a quicksort of 3 million numbers, in ms, without and with: Zen 3 263 and
+// 184, Zen 4 227 and 160, Intel Xeon 6975P 247 and 158, Neoverse N2 171 and 143, Apple M5 155 and 109. A search through
+// 2000 elements: three to four times as fast on x86-64 and the M5, 1.6 times on Neoverse N2.
+enum { SCAN_ONE = 4, SCAN_BYTES = 64, SCAN_EVERY = 16 }; // tests set others with HUZ_LLVM_SCANS=ONE,BYTES
 
 typedef struct {
   const Ins *step, *bound, *load, *test, *number;
@@ -80,33 +83,30 @@ static void find_scans(Em *e) {
       e->scan[e->nscan++] = i;
 }
 
-// A register, or a number for all lanes.
-static void scan_all(Em *e, uint32_t lanes, Val a) {
-  if (a.k != V_INT) return P(a);
-  for (uint32_t i = 0; i < lanes; i++) P(i ? ", " : "<", TV(a));
-  P(">");
-}
-
-// May `count` elements be read from the counter on, on the way of the loop? Jumps to S<k>.<yes> or to S<k>.out, and
+// May `count` elements be read from the counter on, on the way of the loop? Jumps to S<k>.<yes> or to S<k>.<no>, and
 // gives the place of the lowest of them.
-static Val scan_room(Em *e, const Scan *s, uint32_t k, Val at, uint32_t count, const char *yes) {
+static Val scan_room(Em *e, const Scan *s, uint32_t k, Val at, uint32_t count, const char *yes, const char *no) {
   const Val len = s->bound->fl & F_IMM ? v_int((int32_t)s->bound->b, T_I64) : use64(e, s->bound->b),
             lim = bin(e, "sub", len, v_int(count, T_I64)), // the last place to start reading
             first = s->up ? at : bin(e, "sub", at, v_int(count - 1, T_I64)), some = icmp(e, "sge", lim, v_int(0, T_I64)),
             go = bin(e, "and", some, icmp(e, "ule", first, lim));
-  P("  br i1 ", go, ", label %S", k, ".", yes, ", label %S", k, ".out\nS", k, ".", yes, ":\n");
+  P("  br i1 ", go, ", label %S", k, ".", yes, ", label %S", k, ".", no, "\nS", k, ".", yes, ":\n");
   return first;
 }
 
-// A look: the next `count` elements are compared one by one, without a jump between them, and the counter moves to
-// the first that stops the loop, or behind them all. If there was none, the code goes on at S<k>.<more>.
-static void scan_look(Em *e, const Scan *s, uint32_t k, uint32_t count, const char *name, const char *more) {
-  const Ins *test = s->test;
+// The look, in front of the old loop, which starts at instruction k.
+static void put_scan(Em *e, uint32_t k) {
+  Scan s;
+  const uint32_t count = e->mod->scan_one;
+  if (!count || !plan_scan(e->f, k, &s)) return;
+  const Ins *test = s.test;
   const int ty = test->ty, size = ty_size(ty);
-  const uint32_t i = s->step->dst;
-  const bool flip = !(test->fl & F_IMM) && test->b == s->load->dst; // the element stands on the right
+  const uint32_t i = s.step->dst;
+  const bool flip = !(test->fl & F_IMM) && test->b == s.load->dst; // the element stands on the right
   room(&e->t, 4096);
-  const Val at = use64(e, i), first = scan_room(e, s, k, at, count, name), base = use_as(e, s->load->a, T_PTR),
+  P("  ; a search looks at ", count, " elements\n");
+  if (s.number) emit_ins(e, s.number);
+  const Val at = use64(e, i), first = scan_room(e, &s, k, at, count, "one", "out"), base = use_as(e, s.load->a, T_PTR),
             other = test->fl & F_IMM ? imm(test, ty) : use_as(e, flip ? test->a : test->b, ty);
   const uint32_t p = ssa(e);
   P("getelementptr inbounds [", (uint32_t)size, " x i8], ptr ", base, ", i64 ", first, "\n");
@@ -115,10 +115,11 @@ static void scan_look(Em *e, const Scan *s, uint32_t k, uint32_t count, const ch
   for (uint32_t t = count; t-- > 0;) {
     room(&e->t, 2048);
     // These loads are `volatile` only to keep them as they are. Else LLVM's SLP pass, on processors with AVX-512,
-    // makes one vector compare of them and then moves every bit of the mask out on its own, which takes longer.
-    const Val q = address(e, v_ssa(p, T_PTR), (int64_t)(s->up ? t : count - 1 - t) * size);
+    // makes one vector compare of them and then moves every bit of the mask out on its own, which takes longer
+    // (quicksort on a Xeon 6975P: 226 ms instead of 158).
+    const Val q = address(e, v_ssa(p, T_PTR), (int64_t)(s.up ? t : count - 1 - t) * size);
     const uint32_t x = ssa(e);
-    P("load volatile ", TY(ty), ", ptr ", q, ", align 1, !tbaa " MD_HEAP), put_alias(e, s->load->x), P("\n");
+    P("load volatile ", TY(ty), ", ptr ", q, ", align 1, !tbaa " MD_HEAP), put_alias(e, s.load->x), P("\n");
     const uint32_t c = ssa(e);
     P(ty_is_float(ty) ? "fcmp " : "icmp ", ty_is_float(ty) ? FCC[test->x] : ICC[ty_is_signed(ty)][test->x], " ", TY(ty));
     if (flip)
@@ -132,100 +133,70 @@ static void scan_look(Em *e, const Scan *s, uint32_t k, uint32_t count, const ch
       P("select i1 %", c, ", i64 ", n, ", i64 ", t, "\n");
     n = v_ssa(r, T_I64);
   }
-  def(e, i, bin(e, s->up ? "add" : "sub", at, n));
-  if (more) {
-    const Val none = icmp(e, "eq", n, v_int(count, T_I64));
-    P("  br i1 ", none, ", label %S", k, ".", more, ", label %S", k, ".out, !prof " MD_NEVER "\n");
-  } else {
-    P("  br label %S", k, ".out\n");
-  }
-}
-
-// The loop on vectors for a search that has shown to be long: `lanes` elements a round.
-static void scan_long(Em *e, const Scan *s, uint32_t k, uint32_t lanes) {
-  const Ins *test = s->test;
-  const int ty = test->ty, size = ty_size(ty);
-  const uint32_t i = s->step->dst;
-  const bool flip = !(test->fl & F_IMM) && test->b == s->load->dst;
-  room(&e->t, 8192);
-  const Val base = use_as(e, s->load->a, T_PTR),
-            other = test->fl & F_IMM ? imm(test, ty) : use_as(e, flip ? test->a : test->b, ty);
-  Val all = other; // the same for all lanes
-  if (other.k != V_INT) {
-    const uint32_t r = ssa(e);
-    P("insertelement <", lanes, " x ", TY(ty), "> poison, ", TV(other), ", i64 0\n");
-    const uint32_t v = ssa(e);
-    P("shufflevector <", lanes, " x ", TY(ty), "> %", r, ", <", lanes, " x ", TY(ty), "> poison, <", lanes,
-      " x i32> zeroinitializer\n");
-    all = v_ssa(v, ty);
-  }
-  P("  br label %S", k, ".head\nS", k, ".head:\n");
-  e->epoch++;
-  const Val at = use64(e, i), first = scan_room(e, s, k, at, lanes, "look");
-  const uint32_t p = ssa(e);
-  P("getelementptr inbounds [", (uint32_t)size, " x i8], ptr ", base, ", i64 ", first, "\n");
-  const uint32_t v = ssa(e);
-  P("load <", lanes, " x ", TY(ty), ">, ptr %", p, ", align 1, !tbaa " MD_HEAP), put_alias(e, s->load->x), P("\n");
-  const uint32_t c = ssa(e);
-  P(ty_is_float(ty) ? "fcmp " : "icmp ", ty_is_float(ty) ? FCC[test->x] : ICC[ty_is_signed(ty)][test->x], " <", lanes,
-    " x ", TY(ty), "> ");
-  if (flip)
-    scan_all(e, lanes, all), P(", %", v, "\n");
-  else
-    P("%", v, ", "), scan_all(e, lanes, all), P("\n");
-  uint32_t m = ssa(e); // one bit for each element: does it stop the loop?
-  P("bitcast <", lanes, " x i1> %", c, " to i", lanes, "\n");
-  if (!(test->fl & F_NOT)) {
-    const uint32_t r = ssa(e);
-    P("xor i", lanes, " %", m, ", -1\n");
-    m = r;
-  }
-  const uint32_t z = ssa(e);
-  P("icmp eq i", lanes, " %", m, ", 0\n");
-  P("  br i1 %", z, ", label %S", k, ".more, label %S", k, ".found\nS", k, ".more:\n");
-  // The long way only adds to the counter: the next round does not wait for the place of a bit.
-  def(e, i, bin(e, s->up ? "add" : "sub", at, v_int(lanes, T_I64)));
-  P("  br label %S", k, ".head\nS", k, ".found:\n");
-  e->epoch++;
-  const uint32_t n = ssa(e); // how many elements stand in front of the first that stops, on the way of the loop
-  P("call i", lanes, " @llvm.", BITOP[s->up], ".i", lanes, "(i", lanes, " %", m, ", i1 true)\n");
-  if (lanes == 64)
-    e->used.bitop[s->up][width_ix(T_U64)] = true;
-  else
-    e->used.scan[s->up] |= (uint8_t)lanes; // a power of two
-  Val by = v_ssa(n, T_I64);
-  if (lanes < 64) {
-    const uint32_t w = ssa(e);
-    P("zext i", lanes, " %", n, " to i64\n");
-    by = v_ssa(w, T_I64);
-  }
-  def(e, i, bin(e, s->up ? "add" : "sub", at, by));
-  P("  br label %S", k, ".out\n");
-}
-
-// The new code in front of the old loop, which starts at instruction k.
-static void put_scan(Em *e, uint32_t k) {
-  Scan s;
-  if (!plan_scan(e->f, k, &s)) return; // cannot be
-  const uint32_t one = e->mod->scan_one, two = one ? e->mod->scan_two : 0,
-                 lanes = e->mod->scan_bytes / (uint32_t)ty_size(s.test->ty);
-  const bool vec = lanes > 1;
-  if (!one && !vec) return;
-  room(&e->t, 1024);
-  P("  ; a search: ", one, " and ", two, " elements one by one, then ", vec ? lanes : 0, " at once\n");
-  if (s.number) emit_ins(e, s.number);
-  if (one) scan_look(e, &s, k, one, "one", two ? "two" : vec ? "long" : NULL);
-  if (two) {
-    P("S", k, ".two:\n");
-    e->epoch++;
-    scan_look(e, &s, k, two, "next", vec ? "long" : NULL);
-  }
-  if (vec) {
-    if (one) P("S", k, ".long:\n"), e->epoch++;
-    scan_long(e, &s, k, lanes);
-  }
-  room(&e->t, 1024);
-  P("S", k, ".out:\n");
+  def(e, i, bin(e, s.up ? "add" : "sub", at, n));
+  P("  br label %S", k, ".out\nS", k, ".out:\n");
   e->epoch++;
   if (s.kept) emit_ins(e, s.bound), emit_ins(e, s.load); // from here the old loop goes on as ever
+}
+
+// The vectors, in the old loop behind the step of its counter. The loop on vectors is a function of its own, one for
+// each kind of search in a part: inside the old loop it took registers from the short searches, which never use it
+// (quicksort on an Apple M5: 116 ms with it inside, 109 with a call).
+static void put_long_scan(Em *e, uint32_t k) {
+  Scan s;
+  if (e->mod->scan_bytes < 2 || !plan_scan(e->f, k, &s)) return;
+  const Ins *test = s.test;
+  const int ty = test->ty;
+  const uint32_t i = s.step->dst, lanes = e->mod->scan_bytes / (uint32_t)ty_size(ty);
+  const bool flip = !(test->fl & F_IMM) && test->b == s.load->dst; // the element stands on the right
+  const ScanKind kind = {(uint8_t)ty, (uint8_t)test->x, (uint8_t)lanes, s.up, (test->fl & F_NOT) != 0, flip};
+  Used *u = &e->used;
+  uint32_t id = 0;
+  while (id < u->nscans && memcmp(&u->scans[id], &kind, sizeof kind)) id++;
+  if (lanes < 2 || id == sizeof u->scans / sizeof *u->scans) return;
+  if (id == u->nscans) u->scans[u->nscans++] = kind;
+  room(&e->t, 4096);
+  if (s.number) emit_ins(e, s.number);
+  const Val here = use64(e, i), turn = icmp(e, "eq", bin(e, "and", here, v_int(SCAN_EVERY - 1, T_I64)), v_int(0, T_I64));
+  P("  br i1 ", turn, ", label %S", k, ".long, label %S", k, ".back, !prof " MD_NEVER "\nS", k, ".long:\n");
+  const Val base = use_as(e, s.load->a, T_PTR),
+            len = s.bound->fl & F_IMM ? v_int((int32_t)s.bound->b, T_I64) : use64(e, s.bound->b),
+            other = test->fl & F_IMM ? imm(test, ty) : use_as(e, flip ? test->a : test->b, ty);
+  const uint32_t r = ssa(e);
+  P("call fastcc i64 @scan.", id, "(ptr ", base, ", ", TV(len), ", ", TV(here), ", ", TV(other), ")\n");
+  def(e, i, v_ssa(r, T_I64));
+  P("  br label %S", k, ".back\nS", k, ".back:\n");
+  e->epoch++;
+}
+
+// i64 @scan.N(list, its length, the counter, what the elements are compared with): the counter at the first element
+// from there on that stops the search, or where the list has no room for another vector. Only the long way adds to
+// the counter, so a round does not wait for the place of a bit in the round before.
+static void put_scan_functions(Em *e) {
+  const Used *u = &e->used;
+  for (uint32_t id = 0; id < u->nscans; id++) {
+    const ScanKind *s = &u->scans[id];
+    const uint32_t lanes = s->lanes, size = (uint32_t)ty_size(s->ty);
+    const bool real = ty_is_float(s->ty);
+    room(&e->t, 4096);
+    P("define internal fastcc i64 @scan.", id, "(ptr nocapture readonly %a, i64 %len, i64 %i, ", TY(s->ty),
+      " %key) noinline nounwind memory(argmem: read) #0 {\ne:\n  %lim = sub i64 %len, ", lanes, "\n");
+    P("  %some = icmp sge i64 %lim, 0\n  %one = insertelement <", lanes, " x ", TY(s->ty), "> poison, ", TY(s->ty),
+      " %key, i64 0\n");
+    P("  %all = shufflevector <", lanes, " x ", TY(s->ty), "> %one, <", lanes, " x ", TY(s->ty), "> poison, <", lanes,
+      " x i32> zeroinitializer\n  br label %head\nhead:\n  %at = phi i64 [ %i, %e ], [ %next, %look ]\n");
+    P("  %first = sub i64 %at, ", s->up ? 0 : lanes - 1, "\n  %in = icmp ule i64 %first, %lim\n");
+    P("  %go = and i1 %some, %in\n  br i1 %go, label %look, label %out\nlook:\n");
+    P("  %p = getelementptr inbounds [", size, " x i8], ptr %a, i64 %first\n  %v = load <", lanes, " x ", TY(s->ty),
+      ">, ptr %p, align 1\n");
+    P("  %c = ", real ? "fcmp " : "icmp ", real ? FCC[s->cc] : ICC[ty_is_signed(s->ty)][s->cc], " <", lanes, " x ",
+      TY(s->ty), s->flip ? "> %all, %v\n" : "> %v, %all\n");
+    // one bit for each element: does it stop the loop? With `not` the jump back is taken if the comparison is false.
+    P("  %bits = bitcast <", lanes, " x i1> %c to i", lanes, "\n  %m = xor i", lanes, " %bits, ", s->not ? "0\n" : "-1\n");
+    P("  %none = icmp eq i", lanes, " %m, 0\n  %next = ", s->up ? "add" : "sub", " i64 %at, ", lanes,
+      "\n  br i1 %none, label %head, label %found\nfound:\n");
+    P("  %n = call i", lanes, " @llvm.", BITOP[s->up], ".i", lanes, "(i", lanes, " %m, i1 true)\n");
+    P("  %by = zext i", lanes, " %n to i65\n  %steps = trunc i65 %by to i64\n  %r = ", s->up ? "add" : "sub",
+      " i64 %at, %steps\n  ret i64 %r\nout:\n  ret i64 %at\n}\n");
+  }
 }

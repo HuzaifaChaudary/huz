@@ -291,7 +291,7 @@ static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id ==
   X(tables)  /* x86-64: a loop that looks up what it has just read is not run in vectors */              \
   X(lines)   /* x86-64: a loop that fills a list starts its writes at a 64-byte line, see llvm_lines.h */ \
   X(vectors) /* loops over lists run on vectors although they have checks, see llvm_vectors.h */         \
-  X(scans)   /* a loop that looks for an element reads 64 bytes of the list at once, see llvm_scans.h */ \
+  X(scans)   /* a loop that looks for an element reads ahead in the list, see llvm_scans.h */            \
   X(kept)    /* what a function gives back as it got it, the caller does not take from the result */  \
   X(small)   /* LLVM is told to inline small functions, see looks_large() */
 
@@ -335,12 +335,18 @@ static const char *const FW[2] = {"f64", "f32"};
 
 enum { MEM_COPY, MEM_MOVE, MEM_FILL };
 
+typedef struct { // a search on vectors: the type of the elements, the comparison, and which way the loop walks
+  uint8_t ty, cc, lanes;
+  bool up, not, flip;
+} ScanKind;
+
 typedef struct {
   bool ovf[6][4], bitop[3][4], fun1[5][2], fuse[2][2], sat[2][4][2], mem[3], prefetch, rt[RT_COUNT];
   bool assume;
   uint8_t lanes_any, lanes_ovf[6][4], lanes_fun1[5][2], lanes_fuse[2][2]; // the same on vectors: see LANE_BIT
   uint16_t reduce[8], stop[2];                                                 // see vl_shape()
-  uint8_t scan[2];                                                             // see put_scan(): widths of ctlz, cttz
+  ScanKind scans[24];                                                          // see put_long_scan()
+  uint8_t nscans;
   bool minus0[2], fence[2];                                                    // see find_sums()
   bool traps, fails; // the functions that look up the line and call huz_trap or huz_check_fail
   bool frees;        // the function that releases a block of unknown size
@@ -376,7 +382,7 @@ typedef struct { // facts about the module, shared by the parts it is split into
   uint32_t off;  // optimisations that are switched off, one bit per OPT_*
   bool any_nest; // for tests: run nests in step even if that does not pay
   uint8_t more_lanes; // for tests: and so many rounds at a time (12 or 16)
-  uint8_t scan_one, scan_bytes, scan_two; // a search: so many elements one by one, then so many bytes at once, see llvm_scans.h
+  uint8_t scan_one, scan_bytes; // a search: a look at so many elements, vectors of so many bytes, see llvm_scans.h
   bool fuses;    // there are sums of products with one rounding
   const char *triple, *layout;
   bool old; // LLVM 16 to 18: no range(...) in signatures, no trunc nuw
@@ -2128,6 +2134,8 @@ static void emit_code(Em *e, uint32_t from, uint32_t to) {
           if (e->vloop[q].end == i) end_vectors(e, q);
       } else if (k->order) {
         emit_ins(e, n);
+        for (uint32_t q = 0; q < e->nscan && e->prefix[0] == 'L'; q++)
+          if (e->scan[q] + 3 == i) put_long_scan(e, e->scan[q]); // behind the step of a search
       }
     }
   }
@@ -2256,10 +2264,13 @@ static void put_declarations(Em *e) {
       if (u->sat[k >> 1][w][k & 1])
         P("declare ", t, " @llvm.", SAT[k >> 1], ".sat.", t, ".", FW[k & 1], "(", TY(T_F64 + (k & 1)), ")\n");
   }
-  for (uint32_t k = 0; k < 2; k++)
-    for (uint32_t w = 2; w < 64; w *= 2) // a search on vectors counts the bits of a mask of this width
-      if (u->scan[k] & w && !(w >= 8 && u->bitop[k][w == 8 ? 3 : w == 16 ? 2 : 1]))
-        P("declare i", w, " @llvm.", BITOP[k], ".i", w, "(i", w, ", i1 immarg)\n");
+  for (uint32_t k = 0; k < 2; k++) // a search on vectors counts the bits of a mask
+    for (uint32_t w = 2; w <= 64; w *= 2) {
+      bool need = false, have = w >= 8 && u->bitop[k][w == 8 ? 3 : w == 16 ? 2 : w == 32 ? 1 : 0];
+      for (uint32_t s = 0; s < u->nscans; s++) need |= u->scans[s].lanes == w && u->scans[s].up == (k == 1);
+      if (need && !have) P("declare i", w, " @llvm.", BITOP[k], ".i", w, "(i", w, ", i1 immarg)\n");
+    }
+  put_scan_functions(e);
   for (int s = 0; s < 2; s++) {
     TyArg t = TY(T_F64 + s);
     for (int k = 0; k < 5; k++) {
@@ -3224,12 +3235,11 @@ static void prepare(Mod *mod, const IrModule *m) {
   uint32_t nf = m->nfuncs, sp = 0;
   mod->m = m, mod->off = switched_off(), mod->any_nest = getenv("HUZ_LLVM_NESTS") != NULL;
   if (mod->any_nest) mod->more_lanes = !strcmp(getenv("HUZ_LLVM_NESTS"), "16") ? 16 : !strcmp(getenv("HUZ_LLVM_NESTS"), "12") ? 12 : 0;
-  mod->scan_one = SCAN_ONE, mod->scan_bytes = SCAN_BYTES, mod->scan_two = SCAN_TWO;
+  mod->scan_one = SCAN_ONE, mod->scan_bytes = SCAN_BYTES;
   if (getenv("HUZ_LLVM_SCANS")) {
-    unsigned one = 0, bytes = 0, two = 0;
-    sscanf(getenv("HUZ_LLVM_SCANS"), "%u,%u,%u", &one, &bytes, &two);
+    unsigned one = 0, bytes = 0;
+    sscanf(getenv("HUZ_LLVM_SCANS"), "%u,%u", &one, &bytes);
     mod->scan_one = (uint8_t)(one > 32 ? 32 : one), mod->scan_bytes = (uint8_t)(bytes > 64 ? 64 : bytes);
-    mod->scan_two = (uint8_t)(two > 32 ? 32 : two);
   }
   mod->name = xzalloc(nf * sizeof *mod->name), mod->symbol = xzalloc(nf * sizeof *mod->symbol);
   mod->reach = xzalloc(nf), mod->addr_taken = xzalloc(nf), mod->shared = xzalloc(nf);
