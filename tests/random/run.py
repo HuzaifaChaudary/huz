@@ -5,7 +5,7 @@
 
 Every file holds many tests: a bit of everything (gen.py), or mostly maps (maps.py), limits of numbers (ranges.py),
 loops over lists (lists.py), lists of indexes (links.py), loops that jump about in lists (jumps.py), functions that call themselves (calls.py), bytes that go through
-small tables (byteloops.py) or loops that go on with one of two neighbours (picks.py). The four ways are
+small tables (byteloops.py), loops that go on with one of two neighbours (picks.py) or loops whose rounds compute a root before they store (pairs.py). The four ways are
 the native back end and LLVM (-O), each
 with all optimisations and with HUZ_NO=all; on Intel and AMD processors there is a fifth, see WAYS. Output, exit code, message and line must be the same. A
 difference is made as small as possible and printed. The same seed and count give the same programs.
@@ -14,10 +14,11 @@ import argparse, multiprocessing, os, platform, re, shutil, subprocess, sys, tem
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import blocks, byteloops, calls, chains, gen, jumps, links, lists, maps, picks, ranges, rows, steps
+import blocks, byteloops, calls, chains, gen, jumps, links, lists, maps, pairs, picks, ranges, rows, steps
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PICKS = "-O, HUZ_LLVM_PICKS=128"
+PAIRS = "-O, HUZ_LLVM_PAIRS=1"
 WAYS = {  # options and environment. One thread for LLVM, whose work is heavy; four for the native back end, to test that
     "native": ([], {"HUZ_JOBS": "4"}),
     "native, HUZ_NO=all": ([], {"HUZ_JOBS": "4", "HUZ_NO": "all"}),
@@ -39,9 +40,10 @@ WAYS = {  # options and environment. One thread for LLVM, whose work is heavy; f
     "-O, HUZ_LLVM_LINES=1": (["-O"], {"HUZ_JOBS": "1", "HUZ_LLVM_LINES": "1"}),  # Intel, AMD and ARM: short loops line up their writes too (llvm_lines.h)
     "-O, HUZ_NO=unroll, HUZ_LLVM_ENDS=1": (["-O"], {"HUZ_JOBS": "1", "HUZ_NO": "unroll", "HUZ_LLVM_ENDS": "1"}),  # and what follows its calls is done again where a call is left out
     PICKS: (["-O"], {"HUZ_JOBS": "1", "HUZ_LLVM_PICKS": "128"}),  # on every processor: a choice between neighbours without a jump in lists under 128 bytes (llvm_picks.h)
+    PAIRS: (["-O"], {"HUZ_JOBS": "1", "HUZ_LLVM_PAIRS": "1"}),  # on every processor: two rounds of a loop compute side by side (llvm_pairs.h)
 }
 MEMORY = 1 << 30
-KINDS = {"mixed": gen.Gen, "maps": maps.Maps, "blocks": blocks.Blocks, "ranges": ranges.Ranges, "chains": chains.Chains, "rows": rows.Rows, "lists": lists.Lists, "steps": steps.Steps, "links": links.Links, "jumps": jumps.Jumps, "calls": calls.Calls, "bytes": byteloops.Bytes, "picks": picks.Picks}
+KINDS = {"mixed": gen.Gen, "maps": maps.Maps, "blocks": blocks.Blocks, "ranges": ranges.Ranges, "chains": chains.Chains, "rows": rows.Rows, "lists": lists.Lists, "steps": steps.Steps, "links": links.Links, "jumps": jumps.Jumps, "calls": calls.Calls, "bytes": byteloops.Bytes, "picks": picks.Picks, "pairs": pairs.Pairs}
 
 
 def sh(cmd, folder, more=None, timeout=60, cpu=20, output=20):
@@ -157,7 +159,7 @@ def test_file(kind, seed, tests, o, folder):
     if slow:
         b.write(gen.source(g, skip=slow)[0])
     bad, problems = {}, []
-    for way in o.ways + [PICKS] * (kind == "picks" and PICKS not in o.ways):  # that kind is always tried with its rule
+    for way in o.ways + [PICKS] * (kind == "picks" and PICKS not in o.ways) + [PAIRS] * (kind == "pairs" and PAIRS not in o.ways):  # these kinds are always tried with their rule
         exe, err = b.build(way)
         if exe is None:
             problems.append(f"{kind} {seed}: huz build fails ({way}): {err[:1500]}")
@@ -367,7 +369,7 @@ def main():
     jobs, left = [], o.count
     while left > 0:
         i = len(jobs)
-        kind = o.only or ("maps" if i % 4 == 3 else "ranges" if i % 4 == 1 else "bytes" if i % 16 == 12 else "lists" if i % 8 == 4 else "links" if i % 8 == 6 else "jumps" if i % 8 == 2 else "calls" if i % 16 == 8 else "picks" if i % 16 == 0 and i else "mixed")
+        kind = o.only or ("pairs" if i % 16 == 13 else "maps" if i % 4 == 3 else "ranges" if i % 4 == 1 else "bytes" if i % 16 == 12 else "lists" if i % 8 == 4 else "links" if i % 8 == 6 else "jumps" if i % 8 == 2 else "calls" if i % 16 == 8 else "picks" if i % 16 == 0 and i else "mixed")
         n = min(left, max(1, o.size // 5) if kind == "maps" else o.size)
         jobs.append((kind, o.seed + i, n, o))
         left -= n

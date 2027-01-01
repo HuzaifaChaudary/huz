@@ -1,0 +1,153 @@
+# Two rounds of a loop compute side by side before they store (rule `pairs`, src/llvm_pairs.h). The first five
+# functions have such a loop. The others only look like it: there a round needs what the round before has stored
+# or computed, or the loop counts in another way. Every build has to give the same bits.
+rec Body(x, y, z, vx, vy, vz, mass: f64)
+rec Small(x, y, v, w: f32)
+
+fun mix(h: u64, v: u64) u64 = (h ^ v) *% 0x100000001b3
+
+# Every body pulls every later one: b[i] is changed in every round, b[j] in its own.
+fun pull(b!: [Body], dt: f64)
+  n := b.len
+  for i in 0..n
+    for j in i + 1..n
+      dx := b[i].x - b[j].x
+      dy := b[i].y - b[j].y
+      dz := b[i].z - b[j].z
+      d2 := dx * dx + dy * dy + dz * dz
+      mag := dt / (d2 * sqrt(d2))
+      mi := b[i].mass * mag
+      mj := b[j].mass * mag
+      b[i].vx = b[i].vx - dx * mj
+      b[i].vy = b[i].vy - dy * mj
+      b[i].vz = b[i].vz - dz * mj
+      b[j].vx = b[j].vx + dx * mi
+      b[j].vy = b[j].vy + dy * mi
+      b[j].vz = b[j].vz + dz * mi
+
+# The same with all bodies, also the body itself: then both places of a round are the same one.
+fun pull_all(b!: [Body], dt: f64, from, to: int)
+  for i in 0..b.len
+    for j in from..to
+      dx := b[i].x - b[j].x
+      dy := b[i].y - b[j].y
+      d2 := dx * dx + dy * dy + 0.125
+      mag := dt / (d2 * sqrt(d2))
+      b[i].vx -= dx * mag * b[j].mass
+      b[j].vy += dy * mag
+      b[i].vz = b[j].vz * 0.5 + mag
+
+# Single precision, and the last quotient is wanted after the loop.
+fun narrow(s!: [Small], k: int, dt: f32) f32
+  last: f32 = 0.0
+  for j in 0..s.len
+    dx := s[k].x - s[j].x
+    dy := s[k].y - s[j].y
+    q := dt / sqrt(dx * dx + dy * dy + 1.0)
+    last = q
+    s[k].v = s[k].v - dx * q
+    s[j].v = s[j].v + abs(dy) * q
+  ret last
+
+# The counter is part of what a round computes.
+fun counted(b!: [Body], k, from, to: int) int
+  rounds := 0
+  for j in from..to
+    d := b[k].x - b[j].x + f64(j)
+    q := b[j].mass / sqrt(d * d + b[k].y * b[k].y)
+    b[k].vx = b[k].vx + q
+    b[j].vx = b[j].vx - q * b[j].z
+    rounds += 1
+  ret rounds
+
+# A division alone is enough, and a sign.
+fun shares(b!: [Body], k: int)
+  for j in 0..b.len
+    q := -b[k].mass / (b[j].mass + 2.0)
+    b[k].vz = b[k].vz + q
+    b[j].vz = b[j].vz * q
+
+# Not such a loop: a round loads the field that the round before may have stored.
+fun chained(b!: [Body], k: int, dt: f64)
+  for j in 0..b.len
+    d := b[k].x - b[j].x
+    q := dt / sqrt(d * d + 1.0)
+    b[k].x = b[k].x - q
+    b[j].x = b[j].x + q * 0.5
+
+# Not such a loop: the two places of a round are never the same one, and LLVM sees that itself.
+fun apart(b!: [Body], k: int)
+  for j in 0..b.len
+    q := 1.0 / sqrt(b[j].x * b[j].x + 1.0)
+    b[k].vx = b[k].vx + q
+    b[j].vy = b[j].vy - q
+
+# Not such a loop: a round needs the sum of the rounds before it.
+fun carried(b!: [Body], k: int) f64
+  sum := 1.0
+  for j in 0..b.len
+    q := sum / sqrt(b[j].x * b[j].x + 1.0)
+    b[k].vx = b[k].vx + q
+    b[j].vy = b[j].vy - q
+    sum += q * 0.125
+  ret sum
+
+# Not such loops: they count down, or in steps of two.
+fun other_ways(b!: [Body], k: int)
+  for j in rev 0..b.len
+    q := 1.0 / sqrt(b[j].y * b[j].y + 2.0)
+    b[k].vx = b[k].vx + q
+    b[j].vy = b[j].vy - q
+  for j in 0..b.len by 2
+    q := 1.0 / sqrt(b[j].z * b[j].z + 2.0)
+    b[k].vy = b[k].vy + q
+    b[j].vz = b[j].vz - q
+
+# Not such a loop: a round may stop the program, and no round after it may have run by then.
+fun checked(b!: [Body], k: int, at: [int])
+  for j in 0..at.len
+    q := 1.0 / sqrt(b[at[j]].y * b[at[j]].y + 2.0)
+    b[k].vx = b[k].vx + q
+    b[at[j]].vy = b[at[j]].vy - q
+
+fun some(n: int, seed: u64) [Body]
+  b: [Body] = []
+  s := seed
+  for i in 0..n
+    s = s *% 6364136223846793005 +% 1442695040888963407
+    x := f64(int((s >> 33) % 4001)) / 64.0 - 31.0
+    s = s *% 6364136223846793005 +% 1442695040888963407
+    y := f64(int((s >> 33) % 4001)) / 128.0 - 15.0
+    b.push(Body(x, y, x * 0.25 - y, y * 0.01, 0.5 - x * 0.01, 0.125, 1.0 + f64(i % 3) * 0.75))
+  ret b
+
+fun sum(h: u64, b: [Body]) u64
+  r := h
+  for p in b
+    r = mix(mix(mix(mix(mix(mix(r, bits(p.x)), bits(p.y)), bits(p.z)), bits(p.vx)), bits(p.vy)), bits(p.vz))
+  ret r
+
+for n in 0..=11
+  h: u64 = 14695981039346656037
+  b := some(n, u64(n) + 7)
+  pull(b!, 0.01)
+  pull(b!, 0.25)
+  h = sum(h, b)
+  pull_all(b!, 0.01, 0, n)
+  pull_all(b!, 0.01, n / 2, n)
+  pull_all(b!, 0.01, 1, n / 2)
+  pull_all(b!, 0.01, n, n / 2)
+  h = sum(h, b)
+  s := [Small(f32(p.x), f32(p.y), f32(p.vx), f32(p.vy)) for p in b]
+  for k in 0..n
+    h = mix(h, bits(f64(narrow(s!, k, 0.5))))
+    h = mix(h, u64(counted(b!, k, k / 2, n)))
+    h = mix(h, u64(counted(b!, k, n - 1, n)))
+    shares(b!, k)
+    chained(b!, k, 0.125)
+    apart(b!, k)
+    h = mix(h, bits(carried(b!, k)))
+    other_ways(b!, k)
+    checked(b!, k, [j * 7 % n for j in 0..n + 3])
+  for p in s: h = mix(mix(h, bits(f64(p.v))), bits(f64(p.w)))
+  say "{n}: {sum(h, b)}"

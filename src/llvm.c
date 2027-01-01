@@ -298,7 +298,8 @@ static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id ==
   X(small)   /* LLVM is told to inline small functions, see looks_large() */                            \
   X(streams) /* Apple: a loop that reads three to five places and writes one gets two copies */         \
   X(bytes)   /* a loop that moves bits of bytes and looks them up in a small table, see llvm_bytes.h */ \
-  X(picks)   /* a short list: the smaller of two neighbours is chosen without a jump, see llvm_picks.h */
+  X(picks)   /* a short list: the smaller of two neighbours is chosen without a jump, see llvm_picks.h */ \
+  X(pairs)   /* Apple: two rounds of a loop compute side by side before they store, see llvm_pairs.h */
 
 enum {
 
@@ -350,6 +351,7 @@ typedef struct {
   bool assume;
   bool scopes; // llvm.experimental.noalias.scope.decl
   uint8_t lanes_any, lanes_ovf[6][4], lanes_fun1[5][2], lanes_fuse[2][2]; // the same on vectors: see LANE_BIT
+  bool two_fun1[2][2], two_fuse[2];                                           // on vectors of two: llvm_pairs.h
   uint16_t reduce[8], stop[2];                                                 // see vl_shape()
   ScanKind scans[24];                                                          // see put_long_scan()
   uint8_t nscans;
@@ -389,6 +391,7 @@ typedef struct { // facts about the module, shared by the parts it is split into
   uint32_t nparts;
   uint32_t off;  // optimisations that are switched off, one bit per OPT_*
   bool any_nest; // for tests: run nests in step even if that does not pay
+  bool pairs;    // llvm_pairs.h: on this processor two rounds of a loop compute side by side
   uint32_t line_least; // LINE_LEAST, or what a test has set: see llvm_lines.h
   uint32_t pick_small, pick_small_f; // llvm_picks.h: from so many bytes on a list is a long one; _f: of floats
   bool pick_fence, pick_fence_f, n2; // llvm_picks.h; n2: the processor is a Neoverse N2
@@ -421,7 +424,7 @@ typedef struct { // a constant
   uint32_t at, n; // n = 0: free entry
 } Item;
 
-enum { MAX_NESTS = 16, MAX_VLOOPS = 64, MAX_SCANS = 64 };
+enum { MAX_NESTS = 16, MAX_VLOOPS = 64, MAX_SCANS = 64, MAX_PAIRS = 8 };
 
 enum {           // what is known about a vreg
   IS_SUM = 1,    // it may hold a float sum with one rounding or something made of it, see find_sums()
@@ -475,6 +478,13 @@ typedef struct {
 
   uint32_t nvloop;
   uint32_t scan[MAX_SCANS], nscan; // loops of the current function that search, see llvm_scans.h
+
+  struct {
+    uint32_t loop, end, commit, stop; // the second part of a round is what stands from commit to stop
+    uint32_t outer;                   // the label at the head of the loop around it, or NONE
+  } pair[MAX_PAIRS];            // loops of the current function that run two rounds at a time, see llvm_pairs.h
+
+  uint32_t npair;
   uint8_t mask; // the nest that is printed: type of the elements of masks
   uint8_t lanes; // how many rounds it runs at a time
   bool word;    // and whether they are whole numbers
@@ -617,7 +627,7 @@ static void p_val(Em *e, Val o) {
 #define LENGTH "i64 0, i64 140737488355329"
 _Static_assert(HUZ_LENGTH_MAX == 140737488355328, "LENGTH in llvm.c");
 
-enum { MD_FIRST = 17 }; // the first number that functions may use
+enum { MD_FIRST = 18 }; // the first number that functions may use
 
 static const char MD_FIXED[] = "!0 = !{!\"huz\"}\n"
                                "!1 = !{!\"heap\", !0, i64 0}\n!2 = !{!1, !1, i64 0}\n"
@@ -633,7 +643,8 @@ static const char MD_FIXED[] = "!0 = !{!\"huz\"}\n"
                                "!13 = !{}\n"
                                "!14 = !{" LENGTH "}\n"
                                "!15 = !{!\"llvm.loop.unroll.count\", i32 4}\n"
-                               "!16 = !{!\"llvm.loop.interleave.count\", i32 2}\n";
+                               "!16 = !{!\"llvm.loop.interleave.count\", i32 2}\n"
+                               "!17 = !{!\"llvm.loop.unroll.enable\"}\n";
 
 // ================================================================ analysis
 static bool ends_block(const Ins *n) {
@@ -1153,16 +1164,29 @@ static uint32_t loop_rules(Em *e, const char *rules) {
   return id;
 }
 
+// Is l the head of a loop around one that runs two rounds at a time (llvm_pairs.h)? The loop inside has grown.
+// With a few rounds that LLVM can count, it laid the loop around it out flat before, and shall do so again: then
+// the list elements of the rounds stay in registers.
+static bool around_pair(const Em *e, uint32_t l) {
+  for (uint32_t q = 0; q < e->npair; q++)
+    if (e->pair[q].outer == l) return true;
+  return false;
+}
+
 // For the back edge of a loop that LLVM should leave as it is. Of a cold one it should not even make copies.
 static void put_latch(Em *e, uint32_t l) {
   if (!e->labmd[l])
-    e->labmd[l] = loop_rules(e, e->cold_loops ? ", !8, !9" : e->tiny ? ", !15, !9" : e->whole ? ", !9" : ", !16");
+    e->labmd[l] = loop_rules(e, e->cold_loops        ? ", !8, !9"
+                                : around_pair(e, l) ? ", !17"
+                                : e->tiny           ? ", !15, !9"
+                                : e->whole          ? ", !9"
+                                                    : ", !16");
   P(", !llvm.loop !", e->labmd[l]);
 }
 
 static void jump(Em *e, uint32_t l) {
   P("  br label %", e->prefix, l);
-  if ((e->cold_loops || e->whole || e->tiny || e->streams) && e->lab[l] <= e->cur) put_latch(e, l);
+  if ((e->cold_loops || e->whole || e->tiny || e->streams || around_pair(e, l)) && e->lab[l] <= e->cur) put_latch(e, l);
   P("\n");
   e->open = false;
 }
@@ -1179,7 +1203,8 @@ static void branch(Em *e, const Ins *n, Val cond, bool want) {
   else
     P("  br i1 ", cond, ", label %", other, go, ", label %", prefix, n->c);
   if (likely) P((likely > 0) == want ? ", !prof " MD_OFTEN : ", !prof " MD_RARE);
-  if ((e->cold_loops || e->whole || e->tiny || e->streams) && e->lab[n->c] <= e->cur) put_latch(e, n->c);
+  if ((e->cold_loops || e->whole || e->tiny || e->streams || around_pair(e, n->c)) && e->lab[n->c] <= e->cur)
+    put_latch(e, n->c);
   P("\n");
   e->open = next == NONE;
   if (e->open) P(go, ":\n");
@@ -2047,6 +2072,7 @@ static void alias_metadata(Em *e, const uint32_t *classes) {
 #include "llvm_scans.h"
 #include "llvm_bytes.h"
 #include "llvm_picks.h"
+#include "llvm_pairs.h"
 
 // Might LLVM make this loop work on vectors: it holds no other loop, and only its counter ends it?
 static bool only_counts(const Em *e, uint32_t loop) {
@@ -2177,12 +2203,16 @@ static void emit_code(Em *e, uint32_t from, uint32_t to) {
         for (uint32_t q = 0; q < e->nscan && e->prefix[0] == 'L'; q++)
           if (e->scan[q] == i) put_scan(e, i);
         if (e->prefix[0] == 'L' && enabled(e->mod, OPT_bytes)) put_byte_loop(e, i);
+        for (uint32_t q = 0; q < e->npair && e->prefix[0] == 'L'; q++)
+          if (e->pair[q].loop == i) put_pair(e, q);
       } else if (n->op == IR_ENDLOOP) {
         e->whole = e->tiny = e->streams = false, e->cold_loops -= cold_bits & 1, cold_bits >>= 1, e->counts = false;
         for (uint32_t q = 0; q < e->nnest; q++)
           if (e->nest[q]->end == i) end_nest(e, e->nest[q]);
         for (uint32_t q = 0; q < e->nvloop && e->prefix[0] == 'L'; q++)
           if (e->vloop[q].end == i) end_vectors(e, q);
+        for (uint32_t q = 0; q < e->npair && e->prefix[0] == 'L'; q++)
+          if (e->pair[q].end == i) end_pair(e, q);
       } else if (k->order) {
         emit_ins(e, n);
         for (uint32_t q = 0; q < e->nscan && e->prefix[0] == 'L'; q++)
@@ -2249,6 +2279,8 @@ static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, u
   if (enabled(e->mod, OPT_vectors)) find_vectors(e);
   e->nscan = 0;
   if (enabled(e->mod, OPT_scans)) find_scans(e);
+  e->npair = 0;
+  if (e->mod->pairs && enabled(e->mod, OPT_pairs)) find_pairs(e);
   memset(e->is, 0, f->nvreg);
   for (uint32_t k = 0; k < f->nlens; k++) e->is[f->lens[k]] = IS_LENGTH;
   for (uint32_t i = 0; i < f->ncode; i++)
@@ -2346,7 +2378,10 @@ static void put_declarations(Em *e) {
       for (uint32_t n = 8; n <= 16; n += 4)
         if (u->lanes_fun1[k][s] >> (n - 8) / 4 & 1)
           P("declare <", n, " x ", t, "> @llvm.", FUN1[k], ".v", n, FW[s], "(<", n, " x ", t, ">)\n");
+      if (k < 2 && u->two_fun1[k][s]) P("declare <2 x ", t, "> @llvm.", FUN1[k], ".v2", FW[s], "(<2 x ", t, ">)\n");
     }
+    if (u->two_fuse[s])
+      P("declare <2 x ", t, "> @llvm.", FUSE[0], ".v2", FW[s], "(<2 x ", t, ">, <2 x ", t, ">, <2 x ", t, ">)\n");
     for (int k = 0; k < 2; k++) {
       if (u->fuse[k][s]) P("declare ", t, " @llvm.", FUSE[k], ".", FW[s], "(", t, ", ", t, ", ", t, ")\n");
       for (uint32_t n = 8; n <= 16; n += 4)
@@ -3331,6 +3366,7 @@ static void prepare(Mod *mod, const IrModule *m) {
   mod->pick_small = mod->n2 ? PICK_N2 : PICK_ARM, mod->pick_small_f = PICK_N2;
 #endif
   mod->pick_fence = PICK_FENCE, mod->pick_fence_f = false;
+  mod->pairs = PAIR_HERE || getenv("HUZ_LLVM_PAIRS") != NULL; // for tests: on every processor
   if (getenv("HUZ_LLVM_PICKS")) { // for tests: the same on every processor
     mod->pick_small = mod->pick_small_f = (uint32_t)strtoul(getenv("HUZ_LLVM_PICKS"), NULL, 10) & INT32_MAX;
     mod->pick_fence = mod->pick_fence_f = true;
