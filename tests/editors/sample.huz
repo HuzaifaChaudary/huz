@@ -1,0 +1,32 @@
+# a comment
+use shapes, other # more
+extern "sqlite3"
+  fun sqlite3_open(path: str, db!: ptr?) i32
+  fun version() str? = "sqlite3_libversion"
+extern "c" fun getpid() i32
+const LIMIT: u8 = 0xff
+rec Stack[T]
+  items: [T] = []
+kind Shape: Circle(f64) | Box(w: f64, h: f64) | Empty
+inline fun biggest[T, U](own xs: [T], ys!: {str: int}, f: fun(int, T) bool, at: int = LIMIT, t: (int, str)) ^T?
+  for i, x! in rev xs: x *= 2
+  for i in 0..=10 by -5: say "{i:.2} {names.join(", ")} \n {"{x}"} \q"
+  par for x in xs: total +~= x
+  ys := [work(x) par for x in xs if x % 2 == 0]
+  job := spawn render(copy scene)
+  a := xs.map(fun(x, y) = x * 2)
+  b := u8%(n >> 3) +% 1_000
+  c := if a != b and not (x in '0'..='9') then 1.5e-9 else t.0.1
+  v := f()?
+  pick s
+    Circle(r): ret 3.14159 * r * r
+    _ if n < 0: "negative"
+  m[i, j] = Kind.Red
+  swap(xs[k]!, left[i]!)
+  by := head.index(column) else ret none
+  xs.test(1).len
+test "broken text
+  check spawn in xs, "x"
+  say "{a
+  y := '\''
+  ret by - 1..n

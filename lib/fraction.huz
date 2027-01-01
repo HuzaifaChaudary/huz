@@ -1,0 +1,146 @@
+# Exact fractions: 1/3 + 1/6 is 1/2, not 0.49999999999999994.
+#
+#     use fraction
+#     third := fraction.new(1, 3)
+#     half := third.add(fraction.new(1, 6))
+#     say half.format()                                     # 1/2
+#     say fraction.near(3.14159, 1000).format()             # 355/113
+#
+# Both numbers are of type int; a result that does not fit stops the program, as with int. Two fractions are equal
+# (==) if they have the same value. For their order use less, min and max: < would compare the numbers above the line.
+
+# In lowest terms, and what is below the line is above 0. Make one with new, so that both hold.
+rec Fraction(num, den: int)
+
+# The fraction num/den in lowest terms. Stops the program if den is 0.
+fun new(num: int, den: int = 1) Fraction
+  if den == 0: panic("fraction.new: a fraction with 0 below the line")
+  g := _common(num, den)
+  ret if den < 0 then Fraction(-(num / g), -(den / g)) else Fraction(num / g, den / g)
+
+# The sum of both.
+fun add(a, b: Fraction) Fraction
+  g := _common(a.den, b.den)
+  ret new(a.num * (b.den / g) + b.num * (a.den / g), a.den / g * b.den)
+
+# a less b.
+fun sub(a, b: Fraction) Fraction = add(a, neg(b))
+
+# The product of both.
+fun mul(a, b: Fraction) Fraction
+  g := _common(a.num, b.den)
+  h := _common(b.num, a.den)
+  ret Fraction(a.num / g * (b.num / h), a.den / h * (b.den / g))
+
+# a divided by b. Stops the program if b is 0.
+fun div(a, b: Fraction) Fraction
+  if b.num == 0: panic("fraction.div: division by zero")
+  ret mul(a, new(b.den, b.num))
+
+# The fraction with the other sign.
+fun neg(a: Fraction) Fraction = Fraction(-a.num, a.den)
+
+# The fraction without its sign.
+fun abs(a: Fraction) Fraction = if a.num < 0 then neg(a) else a
+
+# The sum of all of them, 0 for an empty list.
+fun sum(xs: [Fraction]) Fraction
+  t := Fraction(0, 1)
+  for x in xs
+    t = add(t, x)
+  ret t
+
+# Whether a is smaller than b. Needs no product that could be too large.
+fun less(a, b: Fraction) bool
+  p := a
+  q := b
+  while true
+    x := _floor(p)
+    y := _floor(q)
+    if x != y: ret x < y
+    r := Fraction(p.num - x * p.den, p.den) # what is left of both is in 0..1
+    s := Fraction(q.num - y * q.den, q.den)
+    if s.num == 0: ret false
+    if r.num == 0: ret true
+    p = Fraction(s.den, s.num) # 1/s < 1/r if r < s
+    q = Fraction(r.den, r.num)
+
+# The smaller of both.
+fun min(a, b: Fraction) Fraction = if less(b, a) then b else a
+
+# The larger of both.
+fun max(a, b: Fraction) Fraction = if less(a, b) then b else a
+
+# The nearest floating point number.
+fun to_f64(a: Fraction) f64 = f64(a.num) / f64(a.den)
+
+# A fraction close to x whose number below the line is at most `most`: 0.75 gives 3/4. Stops the program if x is not
+# a number, or above 2^62.
+fun near(x: f64, most: int = 1000000) Fraction
+  if not (x >= -4.0e18 and x <= 4.0e18): panic("fraction.near: {x} has no fraction that fits")
+  if most < 1: panic("fraction.near: the number below the line must be allowed to be 1")
+  n0, d0, n1, d1 := 0, 1, 1, 0
+  left := x
+  for _ in 0..64
+    whole := floor(left)
+    if whole > 4.0e18: break
+    a := int(whole)
+    if d1 > 0 and a > (most - d0) / d1: break
+    n0, n1 = n1, a * n1 + n0
+    d0, d1 = d1, a * d1 + d0
+    left = left - whole
+    if left < 1.0e-12: break
+    left = 1.0 / left
+  ret Fraction(n1, d1)
+
+# "3/4", or "3" if it is a whole number.
+fun format(a: Fraction) str = if a.den == 1 then "{a.num}" else "{a.num}/{a.den}"
+
+# The fraction that a text like "3/4", "-6/8" or "5" stands for, or none.
+fun parse(text: str) Fraction?
+  at := text.find("/") or text.len
+  num := text[..at].to_int() else ret none
+  if at == text.len: ret Fraction(num, 1)
+  den := text[at + 1..].to_int() else ret none
+  ret if den > 0 and num > -9223372036854775807 - 1 then new(num, den) else none
+
+fun _common(a, b: int) int # the greatest number that divides both, above 0
+  x := a
+  y := b
+  while y != 0
+    x, y = y, if y == -1 then 0 else x % y
+  ret if x < 0 then -x elif x == 0 then 1 else x
+
+fun _floor(a: Fraction) int = if a.num < 0 and a.num % a.den != 0 then a.num / a.den - 1 else a.num / a.den
+
+test "the example"
+  third := new(1, 3)
+  check format(add(third, new(1, 6))) == "1/2"
+  check format(near(3.14159, 1000)) == "355/113"
+
+test "lowest terms and signs"
+  check new(6, -8) == Fraction(-3, 4) and new(0, -5) == Fraction(0, 1)
+  check sub(new(1, 2), new(1, 3)) == new(1, 6)
+  check mul(new(2, 3), new(3, 2)) == new(1) and div(new(1, 2), new(-1, 4)) == new(-2)
+  check abs(new(-1, 2)) == new(1, 2) and neg(new(-1, 2)) == new(1, 2)
+  check sum([new(1, 2), new(1, 3), new(1, 6)]) == new(1) and sum([]) == new(0)
+
+test "order, also where the products would not fit"
+  check less(new(1, 3), new(1, 2)) and not less(new(1, 2), new(1, 3)) and not less(new(2, 4), new(1, 2))
+  check less(new(-1, 2), new(-1, 3)) and less(new(-1), new(1, 1000000007))
+  check less(new(9223372036854775806, 9223372036854775807), new(1))
+  check less(new(4611686018427387903, 4611686018427387904), new(9223372036854775806, 9223372036854775807))
+  check max(new(1, 3), new(2, 5)) == new(2, 5) and min(new(1, 3), new(2, 5)) == new(1, 3)
+
+test "text"
+  for t in ["1/2", "-3/4", "7", "0", "9223372036854775807/2"]
+    f := must(parse(t))
+    check format(f) == t, t
+  check must(parse("6/8")) == new(3, 4)
+  for t in ["", "/", "1/", "/2", "1/0", "1/-2", "1/2/3", "a", " 1/2", "1.5"]
+    check parse(t) == none, t
+
+test "near"
+  check near(0.75) == new(3, 4) and near(-0.5) == new(-1, 2) and near(2.0, 1) == new(2)
+  check near(0.3333333333) == new(1, 3) and near(0.1) == new(1, 10)
+  check to_f64(new(1, 8)) == 0.125
