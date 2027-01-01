@@ -18,6 +18,16 @@ static HANDLE open_about(const wchar_t *path, DWORD access, bool link) {
                      FILE_FLAG_BACKUP_SEMANTICS | (link ? FILE_FLAG_OPEN_REPARSE_POINT : 0), NULL);
 }
 
+static DWORD attributes_of(const wchar_t *path) { // of what a link leads to. INVALID_FILE_ATTRIBUTES: nothing is there
+  const DWORD a = GetFileAttributesW(path);
+  if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_REPARSE_POINT)) return a;
+  BY_HANDLE_FILE_INFORMATION all;
+  const HANDLE h = open_about(path, 0, false);
+  const bool ok = h != INVALID_HANDLE_VALUE && GetFileInformationByHandle(h, &all);
+  shut(h);
+  return ok ? all.dwFileAttributes : INVALID_FILE_ATTRIBUTES;
+}
+
 // ---------------------------------------------------------------- open files
 static HANDLE open_file(const wchar_t *path, int64_t how) { // INVALID_HANDLE_VALUE with the reason in GetLastError
   static const DWORD ACCESS[] = {GENERIC_READ, GENERIC_WRITE, FILE_GENERIC_WRITE & ~(DWORD)FILE_WRITE_DATA,
@@ -30,7 +40,7 @@ static HANDLE open_file(const wchar_t *path, int64_t how) { // INVALID_HANDLE_VA
 
 static int64_t open_error(const wchar_t *path) { // Windows says of a folder only that it is not allowed
   const int64_t r = win_error();
-  return r == -EACCES && is_folder(GetFileAttributesW(path)) ? -EISDIR : r;
+  return r == -EACCES && is_folder(attributes_of(path)) ? -EISDIR : r;
 }
 
 HUZ_ABI int64_t huz_file_open(const char *p, int64_t n, int64_t how) {
@@ -190,7 +200,7 @@ static int64_t names_in(Path *path, int64_t n, Grow *to) {
   int64_t r = h == INVALID_HANDLE_VALUE ? win_error() : 0;
   path->s[n] = 0;
   if (r < 0) {
-    const DWORD a = GetFileAttributesW(path->s);
+    const DWORD a = attributes_of(path->s);
     return r == -ENOENT && a != INVALID_FILE_ATTRIBUTES && !is_folder(a) ? -ENOTDIR : r;
   }
   do {
@@ -262,7 +272,7 @@ HUZ_ABI int64_t huz_file_space(const char *p, int64_t n) { // bytes that are fre
   ULARGE_INTEGER some;
   if (!path_of(&path, p, n, WHAT)) return -1;
   const int64_t units = wide_len(path.s);
-  if (!is_folder(GetFileAttributesW(path.s))) // a file: its folder
+  if (!is_folder(attributes_of(path.s))) // a file: its folder
     for (int64_t i = units; i-- > 0;)
       if (path.s[i] == '\\' || !i) {
         if (GetFileAttributesW(path.s) == INVALID_FILE_ATTRIBUTES) return failed(WHAT, p, n, win_error());
@@ -278,11 +288,18 @@ HUZ_ABI int64_t huz_file_mode(const char *p, int64_t n,
   huz_outside = 1;
   Path path;
   if (!path_of(&path, p, n, WHAT)) return -1;
-  const DWORD a = GetFileAttributesW(path.s),
-              now = mode & 0200 ? a & ~(DWORD)FILE_ATTRIBUTE_READONLY : a | FILE_ATTRIBUTE_READONLY;
-  if (a == INVALID_FILE_ATTRIBUTES) return failed(WHAT, p, n, win_error());
-  if (now == a || (a & FILE_ATTRIBUTE_DIRECTORY)) return 1; // for a folder it has another meaning
-  return SetFileAttributesW(path.s, now ? now : FILE_ATTRIBUTE_NORMAL) ? 1 : failed(WHAT, p, n, win_error());
+  const HANDLE h = open_about(path.s, FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES, false);
+  FILE_BASIC_INFO all;
+  bool ok = h != INVALID_HANDLE_VALUE && GetFileInformationByHandleEx(h, FileBasicInfo, &all, sizeof all);
+  if (ok && !is_folder(all.FileAttributes)) { // for a folder it has another meaning
+    const DWORD rest = all.FileAttributes & ~(DWORD)FILE_ATTRIBUTE_READONLY;
+    all = (FILE_BASIC_INFO){.FileAttributes =
+                                mode & 0200 ? rest ? rest : FILE_ATTRIBUTE_NORMAL : rest | FILE_ATTRIBUTE_READONLY};
+    ok = SetFileInformationByHandle(h, FileBasicInfo, &all, sizeof all); // times of 0 stay as they are
+  }
+  const int64_t r = ok ? 1 : win_error();
+  shut(h);
+  return ok ? 1 : failed(WHAT, p, n, r);
 }
 
 static bool touch(const wchar_t *path, int64_t steps) { // steps of 100 ns since 1601
@@ -307,7 +324,7 @@ HUZ_ABI int64_t huz_file_touch(const char *p, int64_t n, int64_t ns) { // when i
 static int64_t make_folder(const wchar_t *path) { // 1, or 0 if it was there already
   if (CreateDirectoryW(path, NULL)) return 1;
   const int64_t r = win_error();
-  return is_folder(GetFileAttributesW(path)) ? 0 : r;
+  return is_folder(attributes_of(path)) ? 0 : r;
 }
 
 HUZ_ABI int64_t huz_file_folder(const char *p, int64_t n) { // with those above it. 1, or 0 if it was there already
@@ -448,7 +465,7 @@ HUZ_ABI int64_t huz_file_copy(const char *p, int64_t n, const char *to,
   huz_outside = 1;
   Path a, b;
   if (!path_of(&a, p, n, WHAT) || !path_of(&b, to, m, WHERE)) return -1;
-  const DWORD is = GetFileAttributesW(a.s), there = GetFileAttributesW(b.s);
+  const DWORD is = attributes_of(a.s), there = attributes_of(b.s);
   if (is == INVALID_FILE_ATTRIBUTES) return failed(WHAT, p, n, win_error());
   if (is_folder(is)) return failed(WHAT, p, n, -EISDIR);
   if (is_folder(there)) return failed(WHERE, to, m, -EISDIR);
@@ -490,7 +507,7 @@ HUZ_ABI int64_t huz_file_link(const char *p, int64_t n, const char *at, int64_t 
   }
   memcpy(full + k, a.s, (size_t)(na + 1) * sizeof *full);
   const DWORD how =
-      (is_folder(GetFileAttributesW(full)) ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0) | 2 /* also without special rights */;
+      (is_folder(attributes_of(full)) ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0) | 2 /* also without special rights */;
   if (CreateSymbolicLinkW(b.s, a.s, how) ||
       (GetLastError() == ERROR_INVALID_PARAMETER && CreateSymbolicLinkW(b.s, a.s, how & 1)))
     return 1;

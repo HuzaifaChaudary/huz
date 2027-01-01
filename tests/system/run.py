@@ -147,7 +147,7 @@ def in_python(root, op, a):
     elif op == "real":
         return [os.fsencode(os.path.realpath(path[0], strict=True)).replace(os.fsencode(os.path.realpath(root)), b"")]
     elif op == "set_mode":
-        os.chmod(path[0], a[1])
+        os.chmod(os.path.realpath(path[0], strict=True), a[1])  # without this Python changes the link on Windows
     elif op == "set_changed":
         os.utime(path[0], ns=(0, a[1]))
     return []
@@ -161,6 +161,13 @@ def copy_file(a, b):
     with open(b, "wb") as f:
         f.write(data)
     os.chmod(b, stat.S_IMODE(os.stat(a).st_mode))
+
+
+def real(path):
+    try:
+        return os.path.realpath(path)
+    except OSError:  # Windows, if a part of it is a file
+        return path
 
 
 def any_path(rng):
@@ -189,7 +196,7 @@ def files_part(w, o, folder):
             args.append(rng.choice(["", "link"]))
         elif op in ("rename", "copy"):
             args.append(any_path(rng))
-            if op == "copy" and (os.path.realpath(f"{b}/{args[1]}") + "/").startswith(os.path.realpath(f"{b}/{args[0]}") + "/"):
+            if op == "copy" and (real(f"{b}/{args[1]}") + "/").startswith(real(f"{b}/{args[0]}") + "/"):
                 continue  # into itself: Python copies a part of the copy, too
         elif op == "link":
             args += [any_path(rng), rng.choice(["hard", "soft"])]
@@ -211,7 +218,8 @@ def files_part(w, o, folder):
         if ok != want[0]:
             fail(f"{what}: huz {'worked' if ok else got}, Python {want}")
         elif not ok:
-            if want[1] and not got.endswith(": " + want[1]) and op != "make":  # Python tries in another order
+            vague = WINDOWS and want[1] in (WHY[errno.EACCES], WHY[errno.EINVAL])  # often it knows no more there
+            if want[1] and not got.endswith(": " + want[1]) and op != "make" and not vague:  # make: Python tries in another order
                 fail(f"{what}: huz says '{got}', Python '{want[1]}'")
         else:
             if op == "real":
