@@ -2482,7 +2482,7 @@ static void emit_module(Em *e) {
   room(&e->t, 1024);
   if (mod->layout[0]) P("target datalayout = \"", mod->layout, "\"\n");
   P("target triple = \"", mod->triple, "\"\n");
-  P("@huz_ctx = external hidden global [", (uint32_t)sizeof(HuzCtx), " x i8], align 8\n");
+  P("@huz_ctx = external hidden global [", (uint32_t)HUZ_OFF_MORE, " x i8], align 8\n");
   for (uint32_t k = 0; k < mod->n; k++) {
     uint32_t i = mod->order[k];
     if (mod->part[i] != e->part) continue;

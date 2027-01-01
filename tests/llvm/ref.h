@@ -132,13 +132,14 @@ static void ref_rt(uint32_t id, const uint64_t *arg, uint64_t *res) {
     else
       i[ni++] = *arg;
   }
+  void *fn = ((void **)&huz_ctx)[HUZ_SLOT(id)];
   if (RES[id][0] == 'd') {
-    double r = ((double (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, double, double))huz_ctx.fn[id])(
+    double r = ((double (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, double, double))fn)(
         i[0], i[1], i[2], i[3], i[4], d[0], d[1]);
     memcpy(res, &r, 8);
     return;
   }
-  HuzII r = ((HuzII (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, double, double))huz_ctx.fn[id])(
+  HuzII r = ((HuzII (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, double, double))fn)(
       i[0], i[1], i[2], i[3], i[4], d[0], d[1]);
   res[0] = (uint64_t)r.a, res[1] = (uint64_t)r.b;
 }

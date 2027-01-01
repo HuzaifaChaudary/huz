@@ -1,15 +1,18 @@
 // exe_macho.h - part of native.c: writes an image as a signed executable for macOS.
 //
 // The file is a copy of the embedded stub program whose __HUZ segment holds the image. That segment
-// is the last one before __LINKEDIT, so growing it only moves __LINKEDIT.
+// is the last one before __LINKEDIT, so growing it only moves __LINKEDIT. There are two stubs: without and with
+// HUZ_RT_MORE.
 #include "sha256.h"
 #include <libkern/OSByteOrder.h>
 #include <mach-o/loader.h>
 #include <sys/mman.h>
 #ifndef HUZ_STUB
 #define HUZ_STUB "build/stub"
+#define HUZ_STUB_MORE "build/stub_more"
 #endif
 EMBED(stub_file, HUZ_STUB);
+EMBED(stub_more, HUZ_STUB_MORE);
 
 #define SEG_ALIGN 16384u // page size of arm64 Macs
 #define SIGN_SHIFT 14    // hash the file in pieces of 16 KB
@@ -64,7 +67,7 @@ static void sign(uint8_t *file, size_t limit, const char *name, uint64_t text_si
 }
 
 bool native_write_exe(const NativeImage *im, const char *path, char *err, size_t errcap) {
-  const uint8_t *stub = stub_file;
+  const uint8_t *stub = g_more ? stub_more : stub_file, *stub_end = g_more ? stub_more_end : stub_file_end;
   const struct mach_header_64 *mh = (const void *)stub;
   uint64_t huz_at = 0, huz_size = 0, link_at = 0, sig_at = 0, text_size = 0;
   const uint8_t *lc = stub + sizeof *mh;
@@ -82,7 +85,7 @@ bool native_write_exe(const NativeImage *im, const char *path, char *err, size_t
       sig_at = ((const struct linkedit_data_command *)cmd)->dataoff;
     }
   }
-  if (!huz_at || !sig_at || huz_at + huz_size != link_at || sig_at > (uint64_t)(stub_file_end - stub_file))
+  if (!huz_at || !sig_at || huz_at + huz_size != link_at || sig_at > (uint64_t)(stub_end - stub))
     return fail(err, errcap, "huz was built with a broken stub program", NULL);
 
   Layout l;

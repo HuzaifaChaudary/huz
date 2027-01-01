@@ -28,6 +28,7 @@ source ──► lexer, parser ──► checks and lowering ──► IR ──
 | `stub.c`, `exe*.h` | that executable, for macOS, Linux and Windows |
 | `llvm.c`, `llvm_*.h`, `link*.h` | the optimising back end: IR to LLVM's language, clang, linking. `no_llvm.c` takes its place on Intel Macs |
 | `rt.c`, `rt_*.h` | the runtime that every program contains: memory, output, text, sorting |
+| `rt_proc.h` | the part of the runtime that only some programs contain |
 | `os.c`, `os_*.h` | what the compiler needs from the operating system |
 | `simd.h` | vectors of 16 bytes under one name for both kinds of processor |
 | `ir.c`, `ir_check.c` | printing and checking IR |
@@ -46,7 +47,9 @@ the instant build profits as well.
 On macOS that also avoids the check of an executable that starts for the first time, 0.35 to 0.42 s on our machine.
 
 **The runtime is part of the compiler.** It was compiled when huz itself was built. An executable is a copy
-of it with the program put in.
+of it with the program put in. There are two of them: programs that call a function of the list `HUZ_RT_MORE` in `rt.h`
+get the larger one, so that the others do not carry what they do not use. A new function of the runtime that not
+every program needs is a line in that list and its code in a file `rt_*.h`.
 
 **One declaration, one job.** A line that starts at the left edge starts a declaration, so finding all of
 them means finding line starts. Each function is parsed, checked, lowered and turned into machine code in

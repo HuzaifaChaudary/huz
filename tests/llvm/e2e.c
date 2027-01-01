@@ -1,5 +1,6 @@
 // e2e.c - whole programs through llvm_build: output, exit code and trap message of the executable
 // against the interpreter in ref.h. Usage: e2e <folder for the executables> [only this program]
+#define HUZ_MORE
 #include "build.h"
 #include "../../src/backend.h"
 #include "../../src/rt.c"
@@ -318,6 +319,12 @@ static void p_exit(Fn *f) {
   rt0(f, RT_exit, ARGS(iconst(f, T_I64, 7)));
 }
 
+static void p_more(Fn *f) { // a function that only the larger runtime has
+  uint32_t now = rt1(f, RT_os_now, T_I64, NOARGS), late = vreg(f, T_BOOL);
+  with_x(ins(f, IR_CMP, T_I64, late, now, iconst(f, T_I64, 1700000000000000000), 0), CC_GT);
+  show(f, late);
+}
+
 static void p_stack(Fn *f) { // endless recursion that is not a loop in disguise
   Fn *g = fn_new(mb, "deep", T_I64, -1);
   uint32_t n = param(g, T_I64), a = vreg(g, T_I64), b = vreg(g, T_I64), gi = fn_index(mb, g);
@@ -532,6 +539,7 @@ static const struct {
     OK(order1),
     OK(order2),
     OK(recursion),
+    OK(more),
     {"check", p_check_fail, 101, "huz: check failed: a == b at test.huz:42\n"},
     {"exit", p_exit, 7, ""},
     {"stack", p_stack, 101, "huz: stack overflow or invalid memory access\n"},
@@ -603,6 +611,7 @@ int main(int argc, char **argv) {
     ret1(odd, param(odd, T_I64));
     PROGS[i].make(f);
     done(f, NOARGS);
+    g_more = PROGS[i].make == p_more;
 
     if (argc > 4 && !strcmp(argv[3], "time")) { // e2e <folder> <program> time <rounds>
       int rounds = atoi(argv[4]);
