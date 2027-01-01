@@ -1,0 +1,2 @@
+extern "c" fun open(path: ptr, .., flags: i32, .., mode: u16) i32
+# error: 1: expected a parameter name, found '..'

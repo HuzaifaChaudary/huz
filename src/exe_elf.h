@@ -5,10 +5,15 @@
 // symbol table, so that profilers and debuggers can name them.
 #include "elf64.h"
 
+#include "exe_libc.h"
+
 #define SEG_ALIGN 65536u // the largest page size of Linux on arm64
 
 static bool open_stub(Stub *s) {
-  const uint8_t *file = g_more ? stub_more : stub_file;
+  const uint8_t *file = g_calls_c ? with_libc(stub_more, (size_t)(stub_more_end - stub_more))
+                        : g_more  ? stub_more
+                                  : stub_file;
+  if (!file) return false;
   const Elf64_Ehdr *eh = (const Elf64_Ehdr *)(const void *)file;
   const Elf64_Phdr *ph = (const Elf64_Phdr *)(const void *)(file + eh->e_phoff);
   const Elf64_Shdr *sh = (const Elf64_Shdr *)(const void *)(file + eh->e_shoff);
@@ -32,8 +37,8 @@ static bool open_stub(Stub *s) {
     if (!(s->sym = calloc(n + 1, sizeof *s->sym))) return false;
     for (uint32_t k = 0; k < n; k++)
       if (ELF64_ST_BIND(y[k].st_info) != STB_LOCAL && y[k].st_shndx != SHN_UNDEF && y[k].st_shndx < SHN_LORESERVE)
-        s->sym[s->nsym++] = (ExeSym){(const char *)file + sh[sh[i].sh_link].sh_offset + y[k].st_name,
-                                     y[k].st_value, y[k].st_size, ELF64_ST_TYPE(y[k].st_info) == STT_OBJECT};
+        s->sym[s->nsym++] = (ExeSym){(const char *)file + sh[sh[i].sh_link].sh_offset + y[k].st_name, y[k].st_value,
+                                     y[k].st_size, ELF64_ST_TYPE(y[k].st_info) == STT_OBJECT};
   }
   return true;
 }

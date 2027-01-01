@@ -1,0 +1,2 @@
+extern "js" fun alert(text: str)
+# error: 1: functions of a web page can only be called by programs that run in one

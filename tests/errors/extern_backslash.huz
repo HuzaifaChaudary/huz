@@ -1,0 +1,2 @@
+extern "libs\\zlib" fun crc32(crc: u64, at: ptr?, size: u32) u64
+# error: 1: write / between the folders, on every system

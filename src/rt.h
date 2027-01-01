@@ -124,9 +124,9 @@ void huz_rt_message(const char *text) __attribute__((noreturn)); // to the stand
 void huz_rt_flush(void);                                         // write buffered output
 int huz_rt_leaks(void); // -DHUZ_RT_DEBUG only: report blocks still in use, give the exit code
 
-// Programs that call functions of other libraries. On Linux those have the C library of the system and the others have
-// none, so there the compiler itself, which needs nothing to run, cannot do it either.
-#if defined HUZ_MORE && (!defined __linux__ || defined HUZ_C_START)
+// Programs that call functions of other libraries. On Linux they need the C library of the system. The compiler itself
+// has none there: it is one file that runs on every Linux (outside.h).
+#if defined HUZ_MORE && (!defined __linux__ || defined HUZ_NO_LIBC)
 #define HUZ_CFUNS
 void huz_find_cfuns(const char *list); // fills huz_ctx.cfun, or ends the program and says what is missing
 void huz_rt_flush_c(void);             // write what C functions have printed

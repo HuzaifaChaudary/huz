@@ -1,0 +1,2 @@
+extern "c" fun f(own a: ptr)
+# error: 1: C cannot take ptr, because C does not know how to release it; leave out own

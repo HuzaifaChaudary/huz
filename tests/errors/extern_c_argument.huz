@@ -1,0 +1,3 @@
+# A map has no place in memory that C would understand
+extern "c" fun f(a: i32, b: {str: int}) i32
+# error: 2: C cannot take {str: int}; numbers, bool, ptr and ptr? can cross

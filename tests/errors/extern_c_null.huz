@@ -1,0 +1,3 @@
+# A ptr is never null, and C could write one there
+extern "c" fun f(a!: ptr)
+# error: 2: C cannot take ptr, because C could put a null there; write ptr?

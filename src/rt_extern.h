@@ -6,8 +6,15 @@
 // as seen from the folder of the program, or from the root on if the program runs inside the compiler; and the function.
 // An empty library, and nothing behind it: the program does not call this function.
 //
-// Programs for Linux that need this have the C library of the system, all others for Linux have none (see native.mk).
-#ifndef _WIN32
+// Programs for Linux that need this get the C library of the system, all others for Linux have none (see exe_libc.h).
+#if defined __linux__
+enum { RTLD_LAZY = 1, RTLD_LOCAL = 0 };
+
+#define RTLD_DEFAULT NULL
+#define dlopen huz_libc.open
+#define dlsym huz_libc.find
+#define dlerror huz_libc.why
+#elif !defined _WIN32
 #include <dlfcn.h>
 #endif
 
@@ -81,10 +88,9 @@ static bool own_path(char *to, size_t cap) {
   return cap >= sizeof path && !_NSGetExecutablePath(path, &(uint32_t){sizeof path}) && realpath(path, to);
 }
 #else
-ssize_t readlink(const char *path, char *buf, size_t size);
-
 static bool own_path(char *to, size_t cap) {
-  const ssize_t n = readlink("/proc/self/exe", to, cap - 1);
+  const int64_t n =
+      kernel(__NR_readlinkat, AT_FDCWD, (int64_t)(uintptr_t)"/proc/self/exe", (int64_t)to, (int64_t)cap - 1, 0, 0);
   if (n <= 0) return false;
   to[n] = 0;
   return true;

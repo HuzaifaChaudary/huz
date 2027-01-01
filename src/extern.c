@@ -441,6 +441,7 @@ u64 extern_list(const char *out, u64 *size) {
   }
   memcpy(b, &g_ncfuns, 4);
   const u64 at = any ? data_add(b, n, 1) : 0;
+  g_calls_c = any;
   *size = at ? n : 0;
   free(b);
   return at;

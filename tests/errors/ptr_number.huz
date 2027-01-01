@@ -1,0 +1,3 @@
+extern "c" fun malloc(size: u64) ptr
+say malloc(1) + 1
+# error: 2: + does not work between ptr and int

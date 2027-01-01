@@ -1,0 +1,3 @@
+# A call takes at most 32 arguments
+extern "c" fun f(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, a1, b1, c1, d1, e1, f1, g1: int)
+# error: 2: a function of another library has at most 32 parameters

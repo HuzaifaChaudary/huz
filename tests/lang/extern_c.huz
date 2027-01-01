@@ -1,0 +1,55 @@
+# Functions of the C library, which every system has: numbers of several sizes, pointers, variables that C changes
+extern "c"
+  fun abs(n: i32) i32
+  fun sixty_four(n: i64) i64 = "llabs"
+  fun toupper(letter: i32) i32
+  fun pow(x: f64, y: f64) f64
+  fun frexp(x: f64, exponent!: i32) f64
+  fun modff(x: f32, whole!: f32) f32
+  fun malloc(size: u64) ptr
+  fun calloc(count, size: u64) ptr?
+  fun memset(
+    at: ptr,
+    value: i32, # one byte
+    size: u64
+  ) ptr
+  fun memcmp(a, b: ptr, size: u64 = 8) i32
+  fun free(at: ptr?)
+
+extern "c" fun labs_again(n: i64) i64 = "llabs" # one alone
+
+rec Block
+  at: ptr
+  next: ptr?
+
+say abs(-5)
+say sixty_four(-5_000_000_000) + labs_again(-1)
+say u8(toupper('q')) == 'Q'
+say pow(2.0, 10.0)
+
+exponent: i32 = 0
+say frexp(48.0, exponent!)
+say exponent
+parts: [f32] = [0.0, 0.0]
+say modff(-3.75, parts[1]!)
+say parts
+
+# A pointer can be passed, stored and compared
+a := malloc(16)
+b := calloc(1, 16) else panic("no memory")
+say memset(a, 0, 16) == a
+say memcmp(a, b)
+memset(b, 1, 16)
+say memcmp(size: 16, a: a, b: b) < 0
+say a == b
+blocks := [Block(a, none), Block(b, a)]
+say blocks
+say blocks[1].next == blocks[0].at
+say blocks[0] == Block(a, none)
+maybe: ptr? = none
+say maybe or b
+seen: {ptr: int} = {a: 1}
+seen[b] = 2
+say (seen[a] or 0) + (seen[b] or 0)
+for block in blocks: free(block.at)
+free(maybe)

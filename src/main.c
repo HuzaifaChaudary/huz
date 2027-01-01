@@ -278,6 +278,10 @@ static int run_tests(NativeCode *code) {
   return fail ? 1 : 0;
 }
 
+#ifndef HUZ_CFUNS
+#include "outside.h"
+#endif
+
 uint32_t g_off;
 
 static void read_switches(void) { // llvm.c complains about unknown names
@@ -436,6 +440,14 @@ int main(int argc, char **argv) {
                      .data = g_data,
                      .ndata = atomic_load(&g_ndata),
                      .cfuns = cfuns};
+#ifndef HUZ_CFUNS
+  if (cfuns && run) run_outside(&img, argv + i);
+  if (cfuns && test) {
+    code = tests_outside(&img);
+    fflush(stdout);
+    _exit(code);
+  }
+#endif
   if (run || test) {
     NativeCode *c = native_load(&img, err, sizeof err);
     if (!c) die(err);

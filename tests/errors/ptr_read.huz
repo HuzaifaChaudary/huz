@@ -1,0 +1,4 @@
+# The bytes behind a pointer belong to other code
+extern "c" fun malloc(size: u64) ptr
+say malloc(5)[0]
+# error: 3: ptr cannot be indexed

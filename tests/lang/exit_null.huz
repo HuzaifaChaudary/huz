@@ -1,0 +1,4 @@
+# A function of another library says that it never gives back null, and does
+extern "c" fun malloc(size: u64) ptr
+say malloc(1) == malloc(1)
+say malloc(18_446_744_073_709_551_615) == malloc(1)

@@ -1,0 +1,7 @@
+FAIL a wrong answer
+     C says 3 at extern_c.huz:13
+FAIL an index that does not exist
+     index out of range at extern_c.huz:17
+FAIL no memory where there must be some
+     a function of another library gave null; write ptr? as its result at extern_c.huz:20
+2 passed, 3 failed (ms)

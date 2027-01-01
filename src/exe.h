@@ -30,7 +30,7 @@ typedef struct {
 
 static const char TRAILER_MAGIC[8] = "huz-exe";
 
-extern const uint8_t stub_file[], stub_more[]; // native.c embeds them: without and with HUZ_RT_MORE
+extern const uint8_t stub_file[], stub_more[], stub_more_end[]; // native.c embeds them: without and with HUZ_RT_MORE
 
 static void put_trailer(uint8_t *file, uint64_t total) {
   Trailer t = {.size = total};
@@ -46,22 +46,58 @@ static void put_trailer(uint8_t *file, uint64_t total) {
 #endif
 
 #ifdef HUZ_STUB // in native.c
+#ifdef __linux__
+#include <sys/mman.h>
+#endif
 EMBED(stub_file, HUZ_STUB);
 EMBED(stub_more, HUZ_STUB_MORE);
 
-bool native_write_exe(const NativeImage *im, const char *path, char *err, size_t errcap) {
+static uint8_t *whole_exe(const NativeImage *im, uint64_t *total, char *err, size_t errcap) {
   Stub stub;
   Layout l;
+  if (!open_stub(&stub)) return fail(err, errcap, "huz was built with a broken stub program", NULL), NULL;
+  if (!layout(im, &l, err, errcap)) return free(stub.sym), NULL;
+  uint8_t *f = exe_new(&stub, l.size, NULL, 0, total);
+  if (f)
+    write_image(im, &l, f + stub.at);
+  else
+    fail(err, errcap, "out of memory", NULL);
+  free(l.buf), free(stub.sym);
+  return f;
+}
+
+bool native_write_exe(const NativeImage *im, const char *path, char *err, size_t errcap) {
   uint64_t total;
-  if (!open_stub(&stub)) return fail(err, errcap, "huz was built with a broken stub program", NULL);
-  if (!layout(im, &l, err, errcap)) return free(stub.sym), false;
-  uint8_t *f = exe_new(&stub, l.size, NULL, 0, &total);
-  if (!f) return free(l.buf), free(stub.sym), fail(err, errcap, "out of memory", NULL);
-  write_image(im, &l, f + stub.at);
-  bool ok = write_file(path, f, total, err, errcap);
-  free(f), free(l.buf), free(stub.sym);
+  uint8_t *f = whole_exe(im, &total, err, errcap);
+  const bool ok = f && write_file(path, f, total, err, errcap);
+  free(f);
   return ok;
 }
+
+#ifdef __linux__
+int native_hidden_exe(const NativeImage *im, char *err, size_t errcap) {
+  uint64_t total;
+  uint8_t *f = whole_exe(im, &total, err, errcap);
+  if (!f) return -1;
+  int fd = memfd_create("huz", MFD_CLOEXEC);
+  bool ok = fd >= 0 && write_bytes(fd, f, total);
+  // Some systems do not start such files. An ordinary one that has lost its name again does as well.
+  if (ok && faccessat(fd, "", X_OK, AT_EMPTY_PATH)) ok = false;
+  if (!ok) {
+    char path[4096];
+    if (fd >= 0) close(fd);
+    snprintf(path, sizeof path, "%s/huz-XXXXXX", os_temp_folder());
+    const int to = mkstemp(path);
+    ok = to >= 0 && write_bytes(to, f, total) && fchmod(to, 0700) == 0;
+    if (to >= 0) ok = close(to) == 0 && ok;
+    fd = ok ? open(path, O_RDONLY | O_CLOEXEC) : -1;
+    if (to >= 0) unlink(path);
+    if (fd < 0) fail(err, errcap, "write a program to", os_temp_folder());
+  }
+  free(f);
+  return fd;
+}
+#endif
 
 #ifdef _WIN32
 #define MAY_RUN(st) true // the name decides

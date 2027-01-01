@@ -126,6 +126,31 @@ static void sys_on_fault(void (*handler)(void)) {
 // The kernel starts a program here: the stack holds the number of arguments, then their addresses.
 int main(int argc, char **argv);
 
+#ifdef HUZ_MORE
+// Functions of the C library of the system. Programs that call functions of other libraries ask for them (exe_libc.h),
+// and they are here before the program starts. In all others this stays empty.
+typedef struct {
+  int (*start)(int (*main)(int, char **), int, char **, void *, void *, void *end, void *stack);
+  void *(*open)(const char *path, int how);
+  void *(*find)(void *library, const char *name);
+  char *(*why)(void);
+} HuzLibc;
+
+HuzLibc huz_libc;
+
+// end: what the dynamic linker wants to do at the end, if there is one
+__attribute__((used)) static _Noreturn void start(int64_t *sp, void *end) {
+  if (huz_libc.start) huz_libc.start(main, (int)sp[0], (char **)(sp + 1), NULL, NULL, end, sp);
+  sys_exit(main((int)sp[0], (char **)(sp + 1)));
+}
+#ifdef __aarch64__
+__asm__(".text\n.globl _start\n.type _start, %function\n_start:\n  mov x29, #0\n  mov x30, #0\n  mov x1, x0\n"
+        "  mov x0, sp\n  b start\n");
+#else
+__asm__(".text\n.globl _start\n.type _start, @function\n_start:\n  xor %ebp, %ebp\n  mov %rsp, %rdi\n"
+        "  mov %rdx, %rsi\n  and $-16, %rsp\n  call start\n");
+#endif
+#else
 __attribute__((used)) static _Noreturn void start(int64_t *sp) { sys_exit(main((int)sp[0], (char **)(sp + 1))); }
 #ifdef __aarch64__
 __asm__(
@@ -133,6 +158,7 @@ __asm__(
 #else
 __asm__(".text\n.globl _start\n.type _start, @function\n_start:\n  xor %ebp, %ebp\n  mov %rsp, %rdi\n  and $-16, %rsp\n"
         "  call start\n");
+#endif
 #endif
 
 #else // with a C library

@@ -1,0 +1,25 @@
+# Tests that call functions of the C library. On Linux each of them is a program of its own, with the same report.
+extern "c"
+  fun abs(n: i32) i32
+  fun malloc(size: u64) ptr
+  fun calloc(count, size: u64) ptr?
+  fun free(at: ptr?)
+
+test "C computes"
+  say "printed by a test"
+  check abs(-3) == 3
+
+test "a wrong answer"
+  check abs(-3) == -3, "C says {abs(-3)}"
+
+test "an index that does not exist"
+  xs := [1, 2, 3]
+  check xs[int(abs(-3))] == 0
+
+test "no memory where there must be some"
+  free(malloc(18_446_744_073_709_551_615))
+
+test "no memory where there may be none"
+  block := calloc(9_223_372_036_854_775_807, 16)
+  check block == none
+  free(block)

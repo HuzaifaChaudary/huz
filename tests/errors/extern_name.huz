@@ -1,0 +1,2 @@
+extern "c" fun f() = "two words"
+# error: 1: expected the name of a function in quotes

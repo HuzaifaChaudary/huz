@@ -1,0 +1,2 @@
+p: ptr = none
+# error: 1: none only fits optional types, but ptr is needed here

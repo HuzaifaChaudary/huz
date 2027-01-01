@@ -1,0 +1,4 @@
+extern "c"
+  fun abs(n: i32) i32
+  fun f() (int, int)
+# error: 3: C cannot give back (int, int); nothing, a number, bool, ptr and ptr? can come back

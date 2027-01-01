@@ -38,6 +38,7 @@ static bool fail(char *err, size_t cap, const char *what, const char *path) {
 static uint64_t round_up(uint64_t x, uint64_t to) { return (x + to - 1) & ~(to - 1); }
 
 _Atomic bool g_more;
+bool g_calls_c;
 
 #define SHARED_AT 32 // behind the header
 
@@ -131,6 +132,16 @@ void native_unload(NativeCode *c) {
 }
 
 // ---------------------------------------------------------------- write an executable
+static bool write_bytes(int fd, const uint8_t *p, size_t n) {
+  while (n > 0) {
+    ssize_t k = write(fd, p, n < 1 << 30 ? n : 1 << 30);
+    if (k <= 0) return false;
+    p += k;
+    n -= (size_t)k;
+  }
+  return true;
+}
+
 static bool write_file(const char *path, const uint8_t *p, size_t n, char *err, size_t errcap) {
   char tmp[4096];
   if (snprintf(tmp, sizeof tmp, "%s.%d.XXXXXX", path, (int)getpid()) >= (int)sizeof tmp) {
@@ -139,17 +150,7 @@ static bool write_file(const char *path, const uint8_t *p, size_t n, char *err, 
   }
   int fd = mkstemp(tmp);
   if (fd < 0) return fail(err, errcap, "write", path);
-  bool ok = true;
-  while (ok && n > 0) {
-    ssize_t k = write(fd, p, n < 1 << 30 ? n : 1 << 30);
-    if (k <= 0) {
-      ok = false;
-      break;
-    }
-    p += k;
-    n -= (size_t)k;
-  }
-  ok = ok && os_make_executable(fd);
+  bool ok = write_bytes(fd, p, n) && os_make_executable(fd);
   ok = close(fd) == 0 && ok;
   // A running program keeps its old file: overwriting a signed file in place would kill it.
   ok = ok && os_replace(tmp, path);

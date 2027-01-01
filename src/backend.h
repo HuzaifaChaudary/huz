@@ -8,6 +8,7 @@ extern uint8_t g_build_id[16];
 
 // Does the program call a runtime function of HUZ_RT_MORE (rt.h)? Then both back ends give it the larger runtime.
 extern _Atomic bool g_more;
+extern bool g_calls_c; // it calls functions of other libraries: extern_list has found some
 
 // HUZ_NO=name,name turns single optimisations off, to measure and test them. These are the front end's
 // own; llvm.c has more.
@@ -102,6 +103,8 @@ void native_call(NativeCode *c, uint32_t fn);
 void native_unload(NativeCode *c);
 // Write a standalone executable. Replaces `path` atomically.
 bool native_write_exe(const NativeImage *img, const char *path, char *err, size_t errcap);
+// Linux: the same as a file that has no name and can be started. Gives its number, or -1.
+int native_hidden_exe(const NativeImage *img, char *err, size_t errcap);
 // Is there a whole executable at `path` that was made from what g_build_id stands for? Both back ends.
 bool exe_is_current(const char *path);
 

@@ -1,0 +1,3 @@
+# On some processors the arguments behind the named ones travel in another way
+extern "c" fun open(path: ptr, flags: i32, mode: u16) i32
+# error: 2: open takes more arguments in C than it names; write .. where they start
