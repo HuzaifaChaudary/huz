@@ -493,7 +493,8 @@ HuzPN huz_reserve(void *p, int64_t cap, int64_t len, int64_t extra, int64_t elem
     if (bytes < need * elem) bytes = need * elem;
     bytes = ((bytes + HEAD + 16383) & ~16383ll) - HEAD;
     if (bytes > room) bytes = room;
-    if (!sys_commit((char *)p - HEAD, (size_t)(HEAD + bytes))) huz_trap(TRAP_MEMORY, 0);
+    // Only what is new: Windows takes time for every page of the range, also for those that it has given before.
+    if (!sys_commit((char *)p + old, (size_t)(bytes - old))) huz_trap(TRAP_MEMORY, 0);
     return (HuzPN){p, bytes / elem};
   }
   if (bytes > MEDIUM_MAX)
