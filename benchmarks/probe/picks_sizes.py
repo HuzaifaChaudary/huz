@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A heapsort of random numbers for several sizes of the list, built by huz (last branch in REFS) without the rule
-`picks` and with it: where does the rule stop paying?"""
+`picks` and with it, where the old jump is kept from 512 KB, 1 MB or 2 MB into the list on, or nowhere (all): the
+time without the rule, and the other times as parts of it."""
 import os, pathlib, platform, random, statistics, subprocess, sys, time
 
 EXE = ".exe" if os.name == "nt" else ""
@@ -19,7 +20,8 @@ row = []
 for n, (count, rounds) in enumerate(((12500, 160), (50000, 40), (100000, 20), (200000, 10), (400000, 5), (800000, 3), (2000000, 1), (6000000, 1))):
     src, bins = tmp / f"s{n}.huz", {}
     src.write_text(text.replace("const COUNT = 50000", f"const COUNT = {count}").replace("const ROUNDS = 40", f"const ROUNDS = {rounds}"))
-    for way, env in (("without", {"HUZ_NO": "picks"}), ("with", {"HUZ_LLVM_PICKS": "1"})):
+    for way, env in (("without", {"HUZ_NO": "picks"}), ("512", {"HUZ_LLVM_PICKS": "512"}), ("1024", {"HUZ_LLVM_PICKS": "1024"}),
+                     ("2048", {"HUZ_LLVM_PICKS": "2048"}), ("all", {"HUZ_LLVM_PICKS": "4000000"})):
         out = tmp / f"s{n}-{len(bins)}{EXE}"
         subprocess.run([root / "build" / ("huz" + EXE), "build", "-O", src, "-o", out], check=True, env={**os.environ, "HUZ_CACHE": "", **env})
         bins[way] = out
@@ -30,5 +32,5 @@ for n, (count, rounds) in enumerate(((12500, 160), (50000, 40), (100000, 20), (2
             subprocess.run([bins[k]], capture_output=True)
             if i: t[k].append((time.perf_counter() - a) * 1e3)
     m = {k: statistics.median(v) for k, v in t.items()}
-    row.append(f"{count * 8 // 1000} KB {m['without']:.0f}>{m['with']:.0f} {m['with'] / m['without']:.2f}")
+    row.append(f"{count * 8 // 1000} KB {m['without']:.0f}: " + " ".join(f"{m[k] / m['without']:.2f}" for k in ("512", "1024", "2048", "all")))
 print("RESULT " + " | ".join(row), flush=True)
