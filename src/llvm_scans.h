@@ -18,7 +18,7 @@
 // that mistake is reported as ever. Measured on a quicksort of 3 million numbers, in ms, without and with: Zen 3 263 and
 // 184, Zen 4 227 and 160, Intel Xeon 6975P 247 and 158, Neoverse N2 171 and 143, Apple M5 155 and 109. A search through
 // 2000 elements: three to four times as fast on x86-64 and the M5, 1.6 times on Neoverse N2.
-enum { SCAN_ONE = 4, SCAN_BYTES = 64, SCAN_EVERY = 16 }; // tests set others with HUZ_LLVM_SCANS=ONE,BYTES
+enum { SCAN_ONE = 4, SCAN_BYTES = 64, SCAN_EVERY = 64 }; // tests set others with HUZ_LLVM_SCANS=ONE,BYTES
 
 typedef struct {
   const Ins *step, *bound, *load, *test, *number;
@@ -84,12 +84,15 @@ static void find_scans(Em *e) {
 }
 
 // May `count` elements be read from the counter on, on the way of the loop? Jumps to S<k>.<yes> or to S<k>.<no>, and
-// gives the place of the lowest of them.
+// gives the place of the lowest of them. One comparison: the lowest place is below the number of places where
+// `count` elements begin, and a counter below 0 is a huge number without a sign.
 static Val scan_room(Em *e, const Scan *s, uint32_t k, Val at, uint32_t count, const char *yes, const char *no) {
   const Val len = s->bound->fl & F_IMM ? v_int((int32_t)s->bound->b, T_I64) : use64(e, s->bound->b),
-            lim = bin(e, "sub", len, v_int(count, T_I64)), // the last place to start reading
-            first = s->up ? at : bin(e, "sub", at, v_int(count - 1, T_I64)), some = icmp(e, "sge", lim, v_int(0, T_I64)),
-            go = bin(e, "and", some, icmp(e, "ule", first, lim));
+            first = s->up ? at : bin(e, "sub", at, v_int(count - 1, T_I64)), less = bin(e, "sub", len, v_int(count - 1, T_I64)),
+            any = icmp(e, "ugt", len, v_int(count - 1, T_I64));
+  const uint32_t places = ssa(e);
+  P("select i1 ", any, ", ", TV(less), ", i64 0\n");
+  const Val go = icmp(e, "ult", first, v_ssa(places, T_I64));
   P("  br i1 ", go, ", label %S", k, ".", yes, ", label %S", k, ".", no, "\nS", k, ".", yes, ":\n");
   return first;
 }
@@ -180,13 +183,13 @@ static void put_scan_functions(Em *e) {
     const bool real = ty_is_float(s->ty);
     room(&e->t, 4096);
     P("define internal fastcc i64 @scan.", id, "(ptr nocapture readonly %a, i64 %len, i64 %i, ", TY(s->ty),
-      " %key) noinline nounwind memory(argmem: read) #0 {\ne:\n  %lim = sub i64 %len, ", lanes, "\n");
-    P("  %some = icmp sge i64 %lim, 0\n  %one = insertelement <", lanes, " x ", TY(s->ty), "> poison, ", TY(s->ty),
-      " %key, i64 0\n");
+      " %key) noinline nounwind memory(argmem: read) #0 {\ne:\n  %less = sub i64 %len, ", lanes - 1, "\n");
+    P("  %any = icmp ugt i64 %len, ", lanes - 1, "\n  %places = select i1 %any, i64 %less, i64 0\n");
+    P("  %one = insertelement <", lanes, " x ", TY(s->ty), "> poison, ", TY(s->ty), " %key, i64 0\n");
     P("  %all = shufflevector <", lanes, " x ", TY(s->ty), "> %one, <", lanes, " x ", TY(s->ty), "> poison, <", lanes,
       " x i32> zeroinitializer\n  br label %head\nhead:\n  %at = phi i64 [ %i, %e ], [ %next, %look ]\n");
-    P("  %first = sub i64 %at, ", s->up ? 0 : lanes - 1, "\n  %in = icmp ule i64 %first, %lim\n");
-    P("  %go = and i1 %some, %in\n  br i1 %go, label %look, label %out\nlook:\n");
+    P("  %first = sub i64 %at, ", s->up ? 0 : lanes - 1, "\n  %go = icmp ult i64 %first, %places\n");
+    P("  br i1 %go, label %look, label %out\nlook:\n");
     P("  %p = getelementptr inbounds [", size, " x i8], ptr %a, i64 %first\n  %v = load <", lanes, " x ", TY(s->ty),
       ">, ptr %p, align 1\n");
     P("  %c = ", real ? "fcmp " : "icmp ", real ? FCC[s->cc] : ICC[ty_is_signed(s->ty)][s->cc], " <", lanes, " x ",
