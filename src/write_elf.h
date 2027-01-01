@@ -7,45 +7,7 @@
 
 enum { ELF_PHDRS = 4, ELF_HEAD = sizeof(Elf64_Ehdr) + ELF_PHDRS * sizeof(Elf64_Phdr) };
 
-static uint64_t elf_next(uint64_t end) { return end % ELF_PAGE ? end + ELF_PAGE : end; }
-
-typedef struct {
-  Elf64_Sym *sym;
-  uint32_t n;
-  char *str;
-  size_t nstr;
-} ElfNames;
-
-static ElfNames elf_names(const Linker *l) {
-  ElfNames e = {0};
-  uint64_t n = 1, chars = 1;
-  for (int count = 1; count >= 0; count--) { // first count, then write
-    if (!count) e.sym = xzalloc(n * sizeof *e.sym), e.str = xzalloc(chars), e.n = 1, e.nstr = 1;
-    for (uint32_t k = 0; k < l->in->nobj; k++)
-      for (uint32_t i = 1; i < l->obj[k].nsym; i++) {
-        const Obj *o = &l->obj[k];
-        const Elf64_Sym *s = &o->sym[i];
-        const int type = ELF64_ST_TYPE(s->st_info);
-        const char *name = o->str + s->st_name;
-        if (s->st_shndx == SHN_UNDEF || s->st_shndx >= o->nsec || !l->seg[k][s->st_shndx] || !*name ||
-            (type != STT_FUNC && type != STT_OBJECT))
-          continue;
-        const size_t len = strlen(name) + 1;
-        if (count) {
-          n++, chars += len;
-          continue;
-        }
-        e.sym[e.n++] = (Elf64_Sym){.st_name = (uint32_t)e.nstr,
-                                   .st_info = ELF64_ST_INFO(STB_LOCAL, type),
-                                   .st_shndx = l->seg[k][s->st_shndx],
-                                   .st_value = o->at[i],
-                                   .st_size = s->st_size};
-        memcpy(e.str + e.nstr, name, len);
-        e.nstr += len;
-      }
-  }
-  return e;
-}
+static uint64_t elf_next(Seg seg, uint64_t end) { return (void)seg, end % ELF_PAGE ? end + ELF_PAGE : end; }
 
 static bool write_elf(Linker *l, Bytes *out) {
   static const char SECTIONS[] = "\0.rodata\0.text\0.data\0.bss\0.symtab\0.strtab\0.shstrtab";
@@ -54,23 +16,33 @@ static bool write_elf(Linker *l, Bytes *out) {
 
   if (!find_needed(l, "_start") || !lay_out(l, ELF_BASE, ELF_HEAD, elf_next)) return false;
   find_addresses(l);
-  if (!fill(l, ABSOLUTE_ALL)) return false;
+  if (!fill(l, false)) return false;
 
-  const ElfNames names = elf_names(l);
+  uint32_t nsym;
+  Named *name = list_names(l, &nsym);
+  Bytes text = {0}; // the names
+  put_zeros_to(&text, 1);
   uint64_t at[SEGS], end = 0; // places in the file
   for (Seg g = 0; g < SEG_ZERO; g++) at[g] = end, end += l->to[g] - l->from[g];
   at[SEG_ZERO] = end;
-  const uint64_t symbols = align_up(end, 8), strings = symbols + names.n * sizeof *names.sym,
-                 sections = strings + names.nstr, headers = align_up(sections + sizeof SECTIONS, 8);
-  free(out->p);
-  out->n = out->cap = headers + S_COUNT * sizeof(Elf64_Shdr) + sizeof(Tail);
-  out->p = xzalloc(out->n);
+  const uint64_t symbols = align_up(end, 8), strings = symbols + (nsym + 1ull) * sizeof(Elf64_Sym);
+  Elf64_Sym *sym = xzalloc((nsym + 1ull) * sizeof *sym);
+  for (uint32_t i = 0; i < nsym; i++) {
+    sym[i + 1] = (Elf64_Sym){.st_name = (uint32_t)text.n,
+                             .st_info = ELF64_ST_INFO(STB_LOCAL, name[i].seg == SEG_CODE ? STT_FUNC : STT_OBJECT),
+                             .st_shndx = (uint16_t)(name[i].seg + 1),
+                             .st_value = name[i].addr,
+                             .st_size = name[i].size};
+    bytes_add(&text, name[i].name, strlen(name[i].name) + 1);
+  }
+  const uint64_t sections = strings + text.n, headers = align_up(sections + sizeof SECTIONS, 8);
+  file_new(out, headers + S_COUNT * sizeof(Elf64_Shdr) + sizeof(Tail));
   for (Seg g = 0; g < SEG_ZERO; g++)
     memcpy(out->p + at[g], l->image + (l->from[g] - ELF_BASE), l->to[g] - l->from[g]);
-  memcpy(out->p + symbols, names.sym, names.n * sizeof *names.sym);
-  memcpy(out->p + strings, names.str, names.nstr);
+  memcpy(out->p + symbols, sym, strings - symbols);
+  memcpy(out->p + strings, text.p, text.n);
   memcpy(out->p + sections, SECTIONS, sizeof SECTIONS);
-  free(names.sym), free(names.str);
+  free(sym), free(name), free(text.p);
 
   Elf64_Ehdr *eh = (Elf64_Ehdr *)(void *)out->p;
   *eh = (Elf64_Ehdr){.e_ident = {0x7f, 'E', 'L', 'F', 2, 1, 1}, // 64 bits, the lowest byte first
@@ -112,7 +84,7 @@ static bool write_elf(Linker *l, Bytes *out) {
                              .sh_size = l->to[g] - l->from[g] - skip,
                              .sh_addralign = 1};
   }
-  sh[S_SYMTAB] = (Elf64_Shdr){26, SHT_SYMTAB, 0, 0, symbols, strings - symbols, S_STRTAB, names.n, 8, sizeof(Elf64_Sym)};
+  sh[S_SYMTAB] = (Elf64_Shdr){26, SHT_SYMTAB, 0, 0, symbols, strings - symbols, S_STRTAB, nsym + 1, 8, sizeof(Elf64_Sym)};
   sh[S_STRTAB] = (Elf64_Shdr){34, SHT_STRTAB, 0, 0, strings, sections - strings, 0, 0, 1, 0};
   sh[S_NAMES] = (Elf64_Shdr){42, SHT_STRTAB, 0, 0, sections, sizeof SECTIONS, 0, 0, 1, 0};
   put_tail(out);

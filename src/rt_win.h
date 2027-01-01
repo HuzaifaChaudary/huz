@@ -1,8 +1,12 @@
 // rt_win.h - part of rt_os.h: the same functions for Windows. Paths and arguments are UTF-8 in huz, UTF-16 there.
+#ifdef HUZ_NO_HEADERS
+#include "rt_kernel32.h"
+#else
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #undef TEXT
 #undef INFINITE // rt_num.h uses these names
+#endif
 
 static HANDLE sys_handle(int64_t fd) { // 0, 1 and 2 are the standard streams, everything else is a handle
   return fd == 0   ? GetStdHandle(STD_INPUT_HANDLE)
@@ -86,11 +90,13 @@ static void sys_on_fault(void (*handler)(void)) {
 }
 
 #ifdef HUZ_NO_LIBC
+#if defined __x86_64__ && !defined HUZ_LINKED
 // Compilers call this before a function takes more than a page of stack, which has to be touched page by page.
 __asm__(".text\n.globl ___chkstk_ms\n___chkstk_ms:\n  push %rcx\n  push %rax\n  lea 24(%rsp), %rcx\n"
         "  cmp $4096, %rax\n  jb 2f\n"
         "1:\n  sub $4096, %rcx\n  orb $0, (%rcx)\n  sub $4096, %rax\n  cmp $4096, %rax\n  ja 1b\n"
         "2:\n  sub %rax, %rcx\n  orb $0, (%rcx)\n  pop %rax\n  pop %rcx\n  ret\n");
+#endif
 
 // Cut the command line into arguments as every C program on Windows does. Gives how many there are; without `to` it only
 // counts, and *chars is how much room the texts need.
@@ -136,7 +142,7 @@ static int sys_arguments(const wchar_t *s, char **argv, char *to, int64_t *chars
   return n;
 }
 
-int sys_main(int argc, char **argv); // stub.c
+int sys_main(int argc, char **argv); // main of stub.c or rt.c
 
 __attribute__((used)) void sys_start(void) { // Windows starts a program here
   const wchar_t *line = GetCommandLineW();

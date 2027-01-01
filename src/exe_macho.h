@@ -2,8 +2,7 @@
 //
 // The file is a copy of the embedded stub program whose __HUZ segment holds the image. That segment
 // is the last one before __LINKEDIT, so growing it only moves __LINKEDIT.
-#include "sha256.h"
-#include <libkern/OSByteOrder.h>
+#include "sign.h"
 #include <mach-o/loader.h>
 #include <sys/mman.h>
 #ifndef HUZ_STUB
@@ -13,55 +12,6 @@ EMBED(stub_file, HUZ_STUB);
 
 #define SEG_ALIGN 16384u // page size of arm64 Macs
 #define SIGN_SHIFT 14    // hash the file in pieces of 16 KB
-
-static void put32(uint8_t *p, uint32_t v) {
-  v = OSSwapHostToBigInt32(v);
-  memcpy(p, &v, 4);
-}
-
-static void put64(uint8_t *p, uint64_t v) {
-  v = OSSwapHostToBigInt64(v);
-  memcpy(p, &v, 8);
-}
-
-enum { CD_HEAD = 88, SUPER_HEAD = 20 }; // CodeDirectory version 0x20400, SuperBlob with one entry
-
-static size_t signature_size(size_t limit, size_t name) {
-  return round_up(SUPER_HEAD + CD_HEAD + name + 1 + ((limit + (1u << SIGN_SHIFT) - 1) >> SIGN_SHIFT) * 32, 16);
-}
-
-// Ad-hoc signature of file[0, limit), written at file + limit
-static void sign(uint8_t *file, size_t limit, const char *name, uint64_t text_size) {
-  size_t nname = strlen(name) + 1, size = signature_size(limit, nname - 1);
-  uint32_t pages = (uint32_t)((limit + (1u << SIGN_SHIFT) - 1) >> SIGN_SHIFT);
-  uint8_t *s = file + limit, *cd = s + SUPER_HEAD;
-  uint32_t hashes = (uint32_t)(CD_HEAD + nname), cdlen = hashes + pages * 32;
-  memset(s, 0, size);
-  put32(s, 0xfade0cc0); // SuperBlob
-  put32(s + 4, SUPER_HEAD + cdlen);
-  put32(s + 8, 1);
-  put32(s + 12, 0); // slot 0: CodeDirectory
-  put32(s + 16, SUPER_HEAD);
-  put32(cd, 0xfade0c02);
-  put32(cd + 4, cdlen);
-  put32(cd + 8, 0x20400);
-  put32(cd + 12, 0x20002); // ad hoc, made by the linker: codesign may replace it
-  put32(cd + 16, hashes);
-  put32(cd + 20, CD_HEAD);
-  put32(cd + 28, pages);
-  put32(cd + 32, (uint32_t)limit);
-  cd[36] = 32; // SHA-256
-  cd[37] = 2;
-  cd[39] = SIGN_SHIFT;
-  put64(cd + 64, 0); // executable segment: base, limit, is the main binary
-  put64(cd + 72, text_size);
-  put64(cd + 80, 1);
-  memcpy(cd + CD_HEAD, name, nname);
-  for (uint32_t k = 0; k < pages; k++) {
-    size_t at = (size_t)k << SIGN_SHIFT, n = limit - at < 1u << SIGN_SHIFT ? limit - at : 1u << SIGN_SHIFT;
-    sha256(file + at, n, cd + hashes + k * 32);
-  }
-}
 
 bool native_write_exe(const NativeImage *im, const char *path, char *err, size_t errcap) {
   const uint8_t *stub = stub_file;
@@ -86,14 +36,15 @@ bool native_write_exe(const NativeImage *im, const char *path, char *err, size_t
     return fail(err, errcap, "huz was built with a broken stub program", NULL);
 
   Layout l;
-  if (!layout(im, &l, err, errcap)) return false;
+  const Shared sh = own_shared();
+  if (!layout(im, &sh, &l, err, errcap)) return false;
   uint64_t grow = round_up(l.size, SEG_ALIGN) - huz_size, limit = sig_at + grow;
   if (limit > 0x7fffffff) {
     free(l.buf);
     return fail(err, errcap, "the program is larger than 2 GB", NULL);
   }
   const char *name = os_file_name(path);
-  size_t sig_size = signature_size(limit, strlen(name)), total = limit + sig_size;
+  size_t sig_size = round_up(signature_size(limit, name, SIGN_SHIFT), 16), total = limit + sig_size;
   uint8_t *f = mmap(NULL, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
   if (f == MAP_FAILED) {
     free(l.buf);
@@ -144,10 +95,10 @@ bool native_write_exe(const NativeImage *im, const char *path, char *err, size_t
     case LC_UUID: uuid = ((struct uuid_command *)cmd)->uuid; break;
     }
   }
-  sign(f, limit, name, text_size);
+  sign(f, limit, name, text_size, SIGN_SHIFT);
   if (uuid) { // the same program gets the same id: take it from the hashes, then hash page 0 again
-    uint8_t h[32], *cd = f + limit + SUPER_HEAD, *hashes = cd + CD_HEAD + strlen(name) + 1;
-    sha256(hashes, ((limit + (1u << SIGN_SHIFT) - 1) >> SIGN_SHIFT) * 32, h);
+    uint8_t h[32], *hashes = sign_hashes(f, limit, name);
+    sha256(hashes, sign_pieces(limit, SIGN_SHIFT) * 32, h);
     memcpy(uuid, memcmp(g_build_id, (uint8_t[16]){0}, 16) ? g_build_id : h, 16);
     uuid[6] = (uint8_t)((uuid[6] & 0x0f) | 0x50);
     uuid[8] = (uint8_t)((uuid[8] & 0x3f) | 0x80);

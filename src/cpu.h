@@ -9,7 +9,11 @@
 
 #ifdef __x86_64__
 #ifdef __APPLE__
+#ifdef HUZ_NO_HEADERS
+#include "rt_darwin.h"
+#else
 #include <sys/sysctl.h>
+#endif
 #endif
 
 __attribute__((target("arch=x86-64"), noinline, unused)) static bool cpu_is_enough(void) {

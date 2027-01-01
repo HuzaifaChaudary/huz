@@ -7,8 +7,12 @@
 // fun`, and calls of a small function to itself: with two levels of it in one frame, a third of the calls are
 // left.
 
+#ifndef HUZ_OTHER
 const IrFunc *(*native_callee)(uint32_t buf_index, uint32_t fn);
 u32 native_test_inline; // tests: size limit; every call counts, and loops may be copied too
+#else
+extern u32 native_test_inline;
+#endif
 
 #define INL_DEPTH 4
 

@@ -6,6 +6,7 @@
 // of that image, resolve its relocations against the known addresses, move __LINKEDIT behind it and
 // sign the result. That takes well under a millisecond; the system linker takes more than ten.
 // Whatever is not recognised here is not guessed at: the system linker does the whole job instead.
+#include "sign.h"
 #include <mach-o/arm64/reloc.h>
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
@@ -24,7 +25,7 @@ static void print_command(char *const argv[], double ms) {
   fprintf(stderr, "\n");
 }
 
-enum { PAGE = 0x4000, CS_PAGE = 0x1000, MAX_SECTIONS = 32 };
+enum { PAGE = 0x4000, SIGN_SHIFT = 12, MAX_SECTIONS = 32 };
 
 typedef struct { // the load commands of the image that matter, inside a writable copy of it
   struct segment_command_64 *text, *huz, *edit;
@@ -236,37 +237,6 @@ static bool relocate(const Obj *o, uint32_t ix, uint8_t *out, uint64_t base) {
   return true;
 }
 
-static void be32(uint8_t *p, uint32_t v) { v = __builtin_bswap32(v), memcpy(p, &v, 4); }
-
-static void be64(uint8_t *p, uint64_t v) { v = __builtin_bswap64(v), memcpy(p, &v, 8); }
-
-// An ad-hoc code signature, which arm64 macOS wants on everything it runs: the SHA-256 of each page.
-enum { SIG_DIRECTORY = 20, DIRECTORY_SIZE = 88 };
-
-static size_t signature_size(size_t limit, const char *id) {
-  return SIG_DIRECTORY + DIRECTORY_SIZE + strlen(id) + 1 + (limit + CS_PAGE - 1) / CS_PAGE * HASH;
-}
-
-// The signature goes behind the limit, where file holds zeros.
-static void sign(uint8_t *file, size_t limit, const char *id, uint64_t text_size) {
-  uint8_t *s = file + limit, *d = s + SIG_DIRECTORY;
-  size_t total = signature_size(limit, id), head = SIG_DIRECTORY + DIRECTORY_SIZE + strlen(id) + 1;
-  uint32_t pages = (uint32_t)((limit + CS_PAGE - 1) / CS_PAGE);
-  be32(s, 0xfade0cc0), be32(s + 4, (uint32_t)total), be32(s + 8, 1); // embedded signature, one blob
-  be32(s + 12, 0), be32(s + 16, SIG_DIRECTORY);                      // slot 0: the code directory
-  be32(d, 0xfade0c02), be32(d + 4, (uint32_t)(total - SIG_DIRECTORY));
-  be32(d + 8, 0x20400), be32(d + 12, 0x20002);                                  // version; ad hoc, linker signed
-  be32(d + 16, (uint32_t)(head - SIG_DIRECTORY)), be32(d + 20, DIRECTORY_SIZE); // hashes, identifier
-  be32(d + 28, pages), be32(d + 32, (uint32_t)limit);
-  d[36] = HASH, d[37] = 2, d[39] = 12;      // SHA-256, pages of 1 << 12
-  be64(d + 72, text_size), be64(d + 80, 1); // executable segment, main binary
-  memcpy(d + DIRECTORY_SIZE, id, strlen(id));
-  for (uint32_t i = 0; i < pages; i++) {
-    size_t at = (size_t)i * CS_PAGE, n = limit - at < CS_PAGE ? limit - at : CS_PAGE;
-    sha256(file + at, n, s + head + (size_t)i * HASH);
-  }
-}
-
 // Build the executable in out. False if the objects hold something only a real linker can handle.
 static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *out) {
   const IrModule *m = mod->m;
@@ -355,7 +325,7 @@ static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *ou
   uint64_t indoff = symoff + (im->sym->nsyms + nfn) * sizeof(struct nlist_64);
   uint64_t stroff = align_up(indoff + im->dsym->nindirectsyms * 4ull, 8);
   uint64_t limit = align_up(stroff + im->sym->strsize + fn_chars, 16);
-  size_t nsig = align_up(signature_size(limit, id), 16);
+  size_t nsig = align_up(signature_size(limit, id, SIGN_SHIFT), 16);
   bytes_room(out, limit + nsig);
   out->n = limit + nsig;
   uint8_t *file = out->p, *seg = file + start;
@@ -439,7 +409,7 @@ static bool link_image(const Mod *mod, const Job *job, const char *id, Bytes *ou
   }
   uint64_t text_size = im->text->filesize;
   memcpy(file, head.p, start);
-  sign(file, limit, id, text_size);
+  sign(file, limit, id, text_size, SIGN_SHIFT);
 done:
   for (uint32_t k = 0; k < njob; k++) free(obj[k].at), free(obj[k].text.piece);
   free(head.p), free(obj), free(l.names.table), free(table_names);
@@ -501,10 +471,10 @@ static bool link_with_ld(const Pool *p, const char *path, char *err, size_t errc
   if (ok) {
     read_image(exe.p, &im); // false, since it has no __HUZ, but it finds what we need
     if (has_build_id() && im.uuid && im.signature && im.text &&
-        signature_size(im.signature->dataoff, id) <= im.signature->datasize) {
+        signature_size(im.signature->dataoff, id, SIGN_SHIFT) <= im.signature->datasize) {
       memcpy(im.uuid->uuid, g_build_id, 16);
       memset(exe.p + im.signature->dataoff, 0, im.signature->datasize);
-      sign(exe.p, im.signature->dataoff, id, im.text->filesize);
+      sign(exe.p, im.signature->dataoff, id, im.text->filesize, SIGN_SHIFT);
     }
     ok = write_exe(path, &exe, err, errcap);
   }

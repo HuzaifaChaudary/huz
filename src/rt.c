@@ -150,7 +150,7 @@ static _Noreturn void die(const char *what, int64_t n, int64_t line) {
     add_word(&l, ":");
     add_number(&l, line & 0x3fffff);
   }
-#ifndef HUZ_NO_LIBC
+#ifndef HUZ_NO_HEADERS // programs have no tests in them
   if (huz_test_jmp) {
     memcpy(huz_test_message, l.s, (size_t)l.n);
     huz_test_message[l.n] = 0;
@@ -1108,6 +1108,10 @@ void huz_rt_init(int argc, char **argv, const char *files) {
 #ifdef HUZ_LLVM_MAIN // programs built with -O link this file and provide huz_main and huz_files
 extern void huz_main(void);
 extern const char huz_files[];
+
+#ifdef _WIN32
+#define main sys_main // rt_win.h calls it
+#endif
 
 int main(int argc, char **argv) {
   if (!cpu_is_enough()) huz_rt_message(OLD_CPU);

@@ -1,11 +1,14 @@
 // linker.c - see linker.h.
 //
-//   names     who defines what. The first definition counts, but a weak one only if there is no other
-//   reach     which sections does the program need? Everything that the start needs, and what that needs, and so on
-//   layout    constants, code, data, memory full of zeros: four segments, because each has rights of its own
-//   addresses are filled in, and the file is written (write_elf.h)
+//   names      who defines what. The first definition counts, but a weak one only if there is no other. What nobody
+//              defines is a function of a library of the system (Import), if its name says so
+//   reach      which sections does the program need? Everything that the start needs, what that needs, and so on
+//   layout     constants, code, data, memory full of zeros: four segments, because each has rights of its own
+//   contents   the addresses are filled in
+//   file       write_elf.h, write_macho.h or write_pe.h
 #include "linker.h"
 #include "backend.h"
+#include "bytes.h"
 #include "elf_object.h"
 #include "target.h"
 #include <fcntl.h>
@@ -14,10 +17,21 @@
 
 typedef enum { SEG_CONST, SEG_CODE, SEG_DATA, SEG_ZERO, SEGS } Seg;
 
-typedef struct { // who defines a name: a symbol of an object, or (obj == nobj) a table
-  uint32_t obj, ix;
+typedef struct { // who defines a name
+  uint32_t obj;  // an object, or behind them: TABLE(l), IMPORT(l)
+  uint32_t ix;   // its symbol, or which table or import
   bool weak;
 } Definition;
+
+#define TABLE(l) ((l)->in->nobj)
+#define IMPORT(l) ((l)->in->nobj + 1)
+
+typedef struct { // a function of a library that the system has
+  const char *name, *lib;
+  uint32_t nlib;       // characters of lib. 0: the library that every program of the system has
+  uint32_t def;        // its Definition
+  uint64_t slot, jump; // the system writes its address into the slot. Calls go to a jump to what the slot says
+} Import;
 
 typedef struct {
   const LinkInput *in;
@@ -26,9 +40,13 @@ typedef struct {
   Names names;   // Symbol.fn: its definition + 1
   Definition *def;
   uint32_t ndef;
-  uint64_t *table_at;          // addresses of the tables, 0 = not needed
+  Import *import; // sorted by library
+  uint32_t nimport;
+  uint64_t *table_at;            // addresses of the tables, 0 = not needed
   uint64_t from[SEGS], to[SEGS]; // addresses of the segments
-  uint8_t *image;              // what is in memory from address from[SEG_CONST] on, without the zeros at the end
+  uint8_t *image;                // what is in memory from address from[SEG_CONST] on, without the zeros at the end
+  uint64_t *moves;               // places that hold an address: whoever moves the program has to change them
+  uint32_t nmoves;
   char *err;
   size_t errcap;
 } Linker;
@@ -57,15 +75,31 @@ static bool read_names(Linker *l) {
   for (l->names.mask = 255; l->names.mask < n * 2; l->names.mask = l->names.mask * 2 + 1) {
   }
   l->names.table = xzalloc((l->names.mask + 1ull) * sizeof *l->names.table);
-  l->def = xzalloc((n + 1) * sizeof *l->def);
+  l->def = xzalloc((2 * n + 1) * sizeof *l->def); // a name may have two: an import comes after what it is missing
+  l->import = xzalloc((n + 1) * sizeof *l->import);
+  for (uint32_t i = 0; i < in->ntable; i++) add_definition(l, in->table[i].name, (Definition){TABLE(l), i, false});
   for (uint32_t k = 0; k < in->nobj; k++)
     for (uint32_t i = 0; i < l->obj[k].nsym; i++) {
       const Elf64_Sym *s = &l->obj[k].sym[i];
       if (s->st_shndx != SHN_UNDEF && ELF64_ST_BIND(s->st_info) != STB_LOCAL)
         add_definition(l, l->obj[k].str + s->st_name, (Definition){k, i, ELF64_ST_BIND(s->st_info) == STB_WEAK});
     }
-  for (uint32_t i = 0; i < in->ntable; i++) add_definition(l, in->table[i].name, (Definition){in->nobj, i, false});
   return true;
+}
+
+// The names of imports: "kernel32.dll!WriteFile". On macOS everything that huz does not have itself is in the system's
+// library: clang calls memcpy and others on its own.
+static bool is_import(const char *name) {
+  return strchr(name, '!') || (g_target->system == SYS_MACOS && strncmp(name, "huz", 3));
+}
+
+static void add_import(Linker *l, const char *name) {
+  const char *bang = strchr(name, '!');
+  l->import[l->nimport] = (Import){.name = bang ? bang + 1 : name,
+                                   .lib = name,
+                                   .nlib = bang ? (uint32_t)(bang - name) : 0,
+                                   .def = l->ndef};
+  add_definition(l, name, (Definition){IMPORT(l), l->nimport++, false});
 }
 
 // ---------------------------------------------------------------- reach
@@ -80,9 +114,11 @@ typedef struct {
 
 static Seg segment_of(const Obj *o, const Elf64_Shdr *s) {
   if (s->sh_flags & SHF_EXECINSTR) return SEG_CODE;
-  // Addresses in constants are known when the program is linked, so nobody has to write there.
-  if (!(s->sh_flags & SHF_WRITE) || !strncmp(o->names + s->sh_name, ".data.rel.ro", 12)) return SEG_CONST;
-  return s->sh_type == SHT_NOBITS ? SEG_ZERO : SEG_DATA;
+  if (s->sh_type == SHT_NOBITS) return SEG_ZERO;
+  if (!(s->sh_flags & SHF_WRITE)) return SEG_CONST;
+  // Addresses in constants: on macOS the system fills them in, and it can do so only where the program may write.
+  const bool constant = !strncmp(o->names + s->sh_name, ".data.rel.ro", 12);
+  return constant && g_target->system != SYS_MACOS ? SEG_CONST : SEG_DATA;
 }
 
 static bool need_section(Linker *l, Places *todo, uint32_t obj, uint32_t sec) {
@@ -99,11 +135,23 @@ static bool need_section(Linker *l, Places *todo, uint32_t obj, uint32_t sec) {
 
 static bool need_name(Linker *l, Places *todo, const char *name) {
   const Symbol *s = symbol(&l->names, name);
-  if (!s->name) return refuse(l, "there is no ", name);
+  if (!s->name) return is_import(name) ? add_import(l, name), true : refuse(l, "there is no ", name);
   const Definition *d = &l->def[s->fn - 1];
-  if (d->obj == l->in->nobj) return l->table_at[d->ix] = 1, true;
+  if (d->obj == TABLE(l)) return l->table_at[d->ix] = 1, true;
+  if (d->obj == IMPORT(l)) return true;
   const uint16_t sec = l->obj[d->obj].sym[d->ix].st_shndx;
   return sec >= SHN_LORESERVE || need_section(l, todo, d->obj, sec);
+}
+
+static bool is_blank(const Linker *l, Place p) {
+  const Symbol *s = l->in->blank ? symbol(&l->names, l->in->blank) : NULL;
+  if (!s || !s->name) return false;
+  const Definition *d = &l->def[s->fn - 1];
+  return d->obj == p.obj && l->obj[p.obj].sym[d->ix].st_shndx == p.sec;
+}
+
+static bool is_relocation(const Obj *o, uint32_t sec, uint32_t of) {
+  return o->sec[sec].sh_type == SHT_RELA && o->sec[sec].sh_info == of;
 }
 
 static bool find_needed(Linker *l, const char *start) {
@@ -112,14 +160,15 @@ static bool find_needed(Linker *l, const char *start) {
   while (ok && todo.n) {
     const Place p = todo.p[--todo.n];
     const Obj *o = &l->obj[p.obj];
+    if (is_blank(l, p)) continue;
     for (uint32_t k = 0; k < o->nsec && ok; k++) {
-      if (o->sec[k].sh_type != SHT_RELA || o->sec[k].sh_info != p.sec) continue;
+      if (!is_relocation(o, k, p.sec)) continue;
       const Elf64_Rela *r = (const Elf64_Rela *)(const void *)(o->p + o->sec[k].sh_offset);
       for (uint64_t i = 0; i < o->sec[k].sh_size / sizeof *r && ok; i++) {
         const uint32_t ix = ELF64_R_SYM(r[i].r_info);
         if (!ix || ix >= o->nsym) continue;
         const Elf64_Sym *s = &o->sym[ix];
-        if (s->st_shndx == SHN_UNDEF)
+        if (s->st_shndx == SHN_UNDEF || ELF64_ST_BIND(s->st_info) == STB_WEAK)
           ok = need_name(l, &todo, o->str + s->st_name);
         else if (s->st_shndx < SHN_LORESERVE)
           ok = need_section(l, &todo, p.obj, s->st_shndx);
@@ -131,14 +180,47 @@ static bool find_needed(Linker *l, const char *start) {
 }
 
 // ---------------------------------------------------------------- layout
-// Each segment starts at a new page of the memory, `step` bytes or less behind the end of the one before.
-static bool lay_out(Linker *l, uint64_t base, uint64_t head, uint64_t (*next)(uint64_t end)) {
+static int by_library(const void *x, const void *y) {
+  const Import *a = x, *b = y;
+  const uint32_t n = a->nlib < b->nlib ? a->nlib : b->nlib;
+  const int c = memcmp(a->lib, b->lib, n);
+  return c ? c : a->nlib != b->nlib ? (a->nlib > b->nlib) - (a->nlib < b->nlib) : strcmp(a->name, b->name);
+}
+
+static bool same_library(const Import *a, const Import *b) {
+  return a->nlib == b->nlib && !memcmp(a->lib, b->lib, a->nlib);
+}
+
+static uint32_t jump_size(void) { return for_arm64() ? 12 : 8; }
+
+static uint64_t place_tables(Linker *l, bool code, uint64_t at) {
+  for (uint32_t i = 0; i < l->in->ntable; i++) {
+    const LinkTable *t = &l->in->table[i];
+    if (!l->table_at[i] || t->code != code) continue;
+    l->table_at[i] = at = align_up(at, t->align ? t->align : 4);
+    at += t->n;
+  }
+  return at;
+}
+
+// Each segment starts where `next` says, given the end of the one before. The first one starts with `head` bytes that
+// belong to the format of the file.
+static bool lay_out(Linker *l, uint64_t base, uint64_t head, uint64_t (*next)(Seg seg, uint64_t end)) {
   const LinkInput *in = l->in;
   uint64_t at = base + head;
+  qsort(l->import, l->nimport, sizeof *l->import, by_library);
+  for (uint32_t i = 0; i < l->nimport; i++) l->def[l->import[i].def].ix = i;
   for (Seg g = 0; g < SEGS; g++) {
-    l->from[g] = g == SEG_CONST ? base : g == SEG_ZERO ? at : (at = next(at));
-    for (uint32_t i = 0; g == SEG_CONST && i < in->ntable; i++)
-      if (l->table_at[i]) l->table_at[i] = at = align_up(at, 4), at += in->table[i].n;
+    l->from[g] = g == SEG_CONST ? base : g == SEG_ZERO ? at : (at = next(g, at));
+    if (g == SEG_DATA) { // an empty slot ends the list of each library
+      at = align_up(at, 8);
+      for (uint32_t i = 0; i < l->nimport; i++, at += 8) {
+        if (i && !same_library(&l->import[i], &l->import[i - 1])) at += 8;
+        l->import[i].slot = at;
+      }
+      if (l->nimport) at += 8;
+    }
+    if (g == SEG_CONST) at = place_tables(l, false, at);
     for (uint32_t k = 0; k < in->nobj; k++) {
       Obj *o = &l->obj[k];
       for (uint32_t i = 0; i < o->nsec; i++) {
@@ -152,6 +234,11 @@ static bool lay_out(Linker *l, uint64_t base, uint64_t head, uint64_t (*next)(ui
           at += s->sh_size;
       }
     }
+    if (g == SEG_CODE) {
+      at = align_up(at, 4);
+      for (uint32_t i = 0; i < l->nimport; i++, at += jump_size()) l->import[i].jump = at;
+      at = place_tables(l, true, at);
+    }
     l->to[g] = at;
   }
   if ((at - base) >> 31) return refuse(l, "it is larger than 2 GB", "");
@@ -163,54 +250,87 @@ static uint64_t address_of(const Linker *l, const char *name) {
   const Symbol *s = symbol(&l->names, name);
   if (!s->name) return 0;
   const Definition *d = &l->def[s->fn - 1];
-  return d->obj == l->in->nobj ? l->table_at[d->ix] : l->obj[d->obj].at[d->ix];
+  return d->obj == TABLE(l)    ? l->table_at[d->ix]
+         : d->obj == IMPORT(l) ? l->import[d->ix].jump
+                               : l->obj[d->obj].at[d->ix];
 }
 
 static void find_addresses(Linker *l) {
-  for (uint32_t k = 0; k < l->in->nobj; k++)
-    for (uint32_t i = 1; i < l->obj[k].nsym; i++) {
-      Obj *o = &l->obj[k];
-      const Elf64_Sym *s = &o->sym[i];
-      if (s->st_shndx == SHN_ABS)
-        o->at[i] = s->st_value;
-      else if (s->st_shndx != SHN_UNDEF && s->st_shndx < o->nsec && l->seg[k][s->st_shndx])
-        o->at[i] = placed(o, s->st_shndx, s->st_value);
-    }
-  for (uint32_t k = 0; k < l->in->nobj; k++)
-    for (uint32_t i = 1; i < l->obj[k].nsym; i++) {
-      Obj *o = &l->obj[k];
-      if (o->sym[i].st_shndx == SHN_UNDEF) o->at[i] = address_of(l, o->str + o->sym[i].st_name);
-    }
+  for (int round = 0; round < 2; round++) // what the objects define, then what they take from each other
+    for (uint32_t k = 0; k < l->in->nobj; k++)
+      for (uint32_t i = 1; i < l->obj[k].nsym; i++) {
+        Obj *o = &l->obj[k];
+        const Elf64_Sym *s = &o->sym[i];
+        const bool other = s->st_shndx == SHN_UNDEF || ELF64_ST_BIND(s->st_info) == STB_WEAK;
+        if (round && other)
+          o->at[i] = address_of(l, o->str + s->st_name);
+        else if (!round && s->st_shndx == SHN_ABS)
+          o->at[i] = s->st_value;
+        else if (!round && s->st_shndx != SHN_UNDEF && s->st_shndx < o->nsec && l->seg[k][s->st_shndx])
+          o->at[i] = placed(o, s->st_shndx, s->st_value);
+      }
 }
 
 // ---------------------------------------------------------------- contents
-static bool fill(Linker *l, Absolute allowed) {
+static void put_jump(uint8_t *p, const Import *m) {
+  if (for_arm64()) { // adrp x16, slot; ldr x16, [x16, slot]; br x16
+    const uint32_t pages = (uint32_t)((m->slot >> 12) - (m->jump >> 12));
+    const uint32_t ins[3] = {0x90000010 | (pages & 3) << 29 | (pages >> 2 & 0x7ffff) << 5,
+                             0xf9400210 | (uint32_t)(m->slot & 4095) >> 3 << 10, 0xd61f0200};
+    memcpy(p, ins, sizeof ins);
+  } else { // jmp *slot(%rip)
+    const int32_t by = (int32_t)(m->slot - (m->jump + 6));
+    memcpy(p, (const uint8_t[8]){0xff, 0x25, 0, 0, 0, 0, 0xcc, 0xcc}, 8);
+    memcpy(p + 2, &by, 4);
+  }
+}
+
+static int by_value(const void *a, const void *b) {
+  const uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+  return (x > y) - (x < y);
+}
+
+static void note_moves(Linker *l, const Obj *o, const Elf64_Shdr *rs) {
+  const Elf64_Rela *r = (const Elf64_Rela *)(const void *)(o->p + rs->sh_offset);
+  const uint64_t n = rs->sh_size / sizeof *r;
+  l->moves = xrealloc(l->moves, (l->nmoves + n) * sizeof *l->moves);
+  for (uint64_t i = 0; i < n; i++)
+    if (ELF64_R_TYPE(r[i].r_info) == (o->machine == EM_AARCH64 ? (uint32_t)R_AARCH64_ABS64 : (uint32_t)R_X86_64_64))
+      l->moves[l->nmoves++] = placed(o, rs->sh_info, r[i].r_offset);
+}
+
+// moved: the system may load the program to another address than it is linked for
+static bool fill(Linker *l, bool moved) {
   const LinkInput *in = l->in;
   const uint64_t base = l->from[SEG_CONST];
   l->image = xzalloc(l->to[SEG_DATA] - base);
   for (uint32_t i = 0; i < in->ntable; i++)
     if (l->table_at[i]) memcpy(l->image + (l->table_at[i] - base), in->table[i].p, in->table[i].n);
+  for (uint32_t i = 0; i < l->nimport; i++) put_jump(l->image + (l->import[i].jump - base), &l->import[i]);
   for (uint32_t k = 0; k < in->nobj; k++) {
     const Obj *o = &l->obj[k];
     for (uint32_t i = 0; i < o->nsec; i++) {
       const Elf64_Shdr *s = &o->sec[i];
-      if (!l->seg[k][i] || s->sh_type == SHT_NOBITS) continue;
+      if (!l->seg[k][i] || s->sh_type == SHT_NOBITS || is_blank(l, (Place){k, i})) continue;
       if (!o->code[i].npiece)
         memcpy(l->image + (o->addr[i] - base), o->p + s->sh_offset, s->sh_size);
       else if (!copy_functions(&o->code[i], l->image, base))
         return refuse(l, "clang's output needs something that huz cannot resolve", "");
     }
-    for (uint32_t i = 0; i < o->nsec; i++)
-      if (o->sec[i].sh_type == SHT_RELA && o->sec[i].sh_info < o->nsec && l->seg[k][o->sec[i].sh_info] &&
-          !relocate(o, &o->sec[i], l->image, base, allowed))
-        return refuse(l, "clang's output needs something that huz cannot resolve, in ",
-                      o->names + o->sec[o->sec[i].sh_info].sh_name);
+    for (uint32_t i = 0; i < o->nsec; i++) {
+      const uint32_t sec = o->sec[i].sh_info;
+      if (o->sec[i].sh_type != SHT_RELA || sec >= o->nsec || !l->seg[k][sec] || is_blank(l, (Place){k, sec})) continue;
+      if (!relocate(o, &o->sec[i], l->image, base, moved ? ABSOLUTE_64 : ABSOLUTE_ALL))
+        return refuse(l, "clang's output needs something that huz cannot resolve, in ", o->names + o->sec[sec].sh_name);
+      if (moved) note_moves(l, o, &o->sec[i]);
+    }
   }
+  if (l->nmoves) qsort(l->moves, l->nmoves, sizeof *l->moves, by_value);
   return true;
 }
 
 // ---------------------------------------------------------------- what it was made from
-// The last bytes of the file, which no system looks at.
+// The last bytes of the file, which no system looks at. (macOS does, so there it is the LC_UUID.)
 typedef struct {
   uint8_t id[16]; // g_build_id
   uint64_t size;  // of the whole file
@@ -226,26 +346,83 @@ static void put_tail(Bytes *out) {
   memcpy(out->p + out->n - sizeof t, &t, sizeof t);
 }
 
+static uint8_t *file_new(Bytes *out, uint64_t size) { // full of zeros
+  free(out->p);
+  out->n = out->cap = size;
+  return out->p = xzalloc(size);
+}
+
+// ---------------------------------------------------------------- the names of functions, for profilers and debuggers
+typedef struct {
+  const char *name;
+  uint64_t addr, size;
+  Seg seg;
+} Named;
+
+static Named *list_names(const Linker *l, uint32_t *n) {
+  uint64_t most = 1;
+  for (uint32_t k = 0; k < l->in->nobj; k++) most += l->obj[k].nsym;
+  Named *list = xzalloc(most * sizeof *list);
+  *n = 0;
+  for (uint32_t k = 0; k < l->in->nobj; k++)
+    for (uint32_t i = 1; i < l->obj[k].nsym; i++) {
+      const Obj *o = &l->obj[k];
+      const Elf64_Sym *s = &o->sym[i];
+      const int type = ELF64_ST_TYPE(s->st_info);
+      if (s->st_shndx == SHN_UNDEF || s->st_shndx >= o->nsec || !l->seg[k][s->st_shndx] ||
+          (type != STT_FUNC && type != STT_OBJECT))
+        continue;
+      list[(*n)++] = (Named){o->str + s->st_name, o->at[i], s->st_size, (Seg)(l->seg[k][s->st_shndx] - 1)};
+    }
+  return list;
+}
+
+#include "write_elf.h"
+#include "write_macho.h"
+#include "write_pe.h"
+
 bool link_is_current(const char *path) {
   int fd = open(path, O_RDONLY | O_CLOEXEC);
   if (fd < 0) return false;
   struct stat st;
   Tail t;
-  bool ok = fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > (off_t)sizeof t &&
-            os_read_at(fd, &t, sizeof t, (uint64_t)st.st_size - sizeof t);
+  bool ok = fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > (off_t)sizeof t;
+  if (ok && g_target->system == SYS_MACOS)
+    ok = macho_is_current(fd, (uint64_t)st.st_size);
+  else
+    ok = ok && os_read_at(fd, &t, sizeof t, (uint64_t)st.st_size - sizeof t) && !memcmp(t.magic, TAIL_MAGIC, 8) &&
+         t.size == (uint64_t)st.st_size && !memcmp(t.id, g_build_id, 16);
   close(fd);
-  return ok && !memcmp(t.magic, TAIL_MAGIC, 8) && t.size == (uint64_t)st.st_size && !memcmp(t.id, g_build_id, 16);
+  return ok;
 }
-
-#include "write_elf.h"
 
 bool link_program(const LinkInput *in, Bytes *out, char *err, size_t errcap) {
   Linker l = {.in = in, .err = err, .errcap = errcap};
   l.obj = xzalloc((in->nobj + 1ull) * sizeof *l.obj);
   l.seg = xzalloc((in->nobj + 1ull) * sizeof *l.seg);
   l.table_at = xzalloc((in->ntable + 1ull) * sizeof *l.table_at);
-  const bool ok = read_names(&l) && write_elf(&l, out);
+  bool ok = read_names(&l);
+  switch (g_target->system) {
+  case SYS_LINUX: ok = ok && write_elf(&l, out); break;
+  case SYS_MACOS: ok = ok && write_macho(&l, out); break;
+  case SYS_WINDOWS: ok = ok && write_pe(&l, out); break;
+  }
   for (uint32_t k = 0; k < in->nobj; k++) free_object(&l.obj[k]), free(l.seg[k]);
-  free(l.obj), free(l.seg), free(l.table_at), free(l.names.table), free(l.def), free(l.image);
+  free(l.obj), free(l.seg), free(l.table_at), free(l.names.table), free(l.def), free(l.import), free(l.moves);
+  free(l.image);
+  return ok;
+}
+
+bool link_between(const Bytes *obj, const char *from, const char *to, const uint8_t **p, size_t *n) {
+  Obj o;
+  const Elf64_Sym *a = NULL, *b = NULL;
+  if (!read_object(obj, &o)) return free_object(&o), false;
+  for (uint32_t i = 1; i < o.nsym; i++) {
+    if (!strcmp(o.str + o.sym[i].st_name, from)) a = &o.sym[i];
+    if (!strcmp(o.str + o.sym[i].st_name, to)) b = &o.sym[i];
+  }
+  const bool ok = a && b && a->st_shndx == b->st_shndx && a->st_shndx < o.nsec && b->st_value >= a->st_value;
+  if (ok) *p = o.p + o.sec[a->st_shndx].sh_offset + a->st_value, *n = b->st_value - a->st_value;
+  free_object(&o);
   return ok;
 }

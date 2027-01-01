@@ -29,8 +29,15 @@ typedef int64_t i64;
 #define SLACK (8192 / sizeof(Unit))
 
 // Tests lower these to force spills everywhere. Bits are registers that may be handed out.
+#ifndef HUZ_OTHER
 u32 native_test_regs[2] = {NONE, NONE};
 int native_test_mode; // first branch mode to try, see Cg.mode
+#else
+extern u32 native_test_regs[2];
+extern int native_test_mode;
+#define native_compile other_compile
+#define native_buf_free other_buf_free
+#endif
 
 static void *grow_tab(void *p, u32 *cap, u32 need, size_t size) {
   u32 n = *cap ? *cap : 64;

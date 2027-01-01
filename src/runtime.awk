@@ -1,4 +1,4 @@
-# runtime.awk - the runtime as one text: rt.c with its own headers in it, without comments. See src/llvm.mk.
+# runtime.awk - the runtime as one text: rt_linked.c with its own headers in it, without comments. See src/runtime.mk.
 function put(name, line, part) {
   while ((getline line < ("src/" name)) > 0) {
     if (line ~ /^#include "/) {
@@ -12,4 +12,4 @@ function put(name, line, part) {
   }
   close("src/" name)
 }
-BEGIN { put("rt.c") }
+BEGIN { put("rt_linked.c") }

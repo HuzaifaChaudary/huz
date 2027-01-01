@@ -52,7 +52,8 @@ bool native_write_exe(const NativeImage *im, const char *path, char *err, size_t
   Layout l;
   uint64_t total;
   if (!open_stub(&stub)) return fail(err, errcap, "huz was built with a broken stub program", NULL);
-  if (!layout(im, &l, err, errcap)) return free(stub.sym), false;
+  const Shared sh = own_shared();
+  if (!layout(im, &sh, &l, err, errcap)) return free(stub.sym), false;
   uint8_t *f = exe_new(&stub, l.size, NULL, 0, &total);
   if (!f) return free(l.buf), free(stub.sym), fail(err, errcap, "out of memory", NULL);
   write_image(im, &l, f + stub.at);

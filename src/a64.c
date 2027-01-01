@@ -10,7 +10,9 @@
 // byte slots at the caller's sp: first the stack arguments, then the stack results.
 #include "backend.h"
 #include "rt.h"
+#ifdef __aarch64__
 #include <arm_neon.h>
+#endif
 
 // The shared slow paths (native_a64.h) keep every register except x16, x17 and x30:
 //   CALL_NEW    x16 = bytes, a multiple of 16 -> x16 = block
@@ -277,6 +279,11 @@ static bool folds(const Cg *c, const Ins *in, const V *q, u32 which) {
 static inline float fresh_cost(u32 used) { return used && __builtin_popcount(used) & 1 ? 0.5f * W0 : 2.0f * W0; }
 
 static inline u32 free_regs(const u32 *rend, u32 start) {
+#ifndef __aarch64__ // in other.c
+  u32 r = 0;
+  for (u32 k = 0; k < 32; k++) r |= (u32)(rend[k] < start) << k;
+  return r;
+#else
   uint32x4_t s = vdupq_n_u32(start);
   uint16x8_t a = vcombine_u16(vmovn_u32(vcgtq_u32(s, vld1q_u32(rend))), vmovn_u32(vcgtq_u32(s, vld1q_u32(rend + 4))));
   uint16x8_t b =
@@ -293,6 +300,7 @@ static inline u32 free_regs(const u32 *rend, u32 start) {
   t = vpaddq_u8(t, t);
   t = vpaddq_u8(t, t);
   return vgetq_lane_u32(vreinterpretq_u32_u8(t), 0);
+#endif
 }
 
 static bool fuse(const Cg *c, const Ins *d, const Ins *u, u32 v) {

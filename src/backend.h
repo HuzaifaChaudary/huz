@@ -79,6 +79,9 @@ extern const IrFunc *(*native_callee)(uint32_t buf_index, uint32_t fn);
 // Generated code expects HuzCtx* in x28 (arm64) or r15 (x86-64). On arm64 it never touches x18.
 void native_compile(CodeBuf *b, const IrFunc *f, uint32_t buf_index, CodeFn *out);
 void native_buf_free(CodeBuf *b);
+// The same for the other one of the two processors (other.c).
+void other_compile(CodeBuf *b, const IrFunc *f, uint32_t buf_index, CodeFn *out);
+void other_buf_free(CodeBuf *b);
 
 // ---------------------------------------------------------------- native images (native.c)
 typedef struct {
@@ -99,6 +102,8 @@ void native_call(NativeCode *c, uint32_t fn);
 void native_unload(NativeCode *c);
 // Write a standalone executable. Replaces `path` atomically.
 bool native_write_exe(const NativeImage *img, const char *path, char *err, size_t errcap);
+// The same for another system: with linker.c and the runtime for it, which is inside this compiler (runtime.c).
+bool native_link_exe(const NativeImage *img, const char *path, char *err, size_t errcap);
 // Is there a whole executable at `path` that was made from what g_build_id stands for? Both back ends.
 bool exe_is_current(const char *path);
 
@@ -109,8 +114,6 @@ typedef struct {
   const char *emit_ll; // also write the LLVM IR here, or NULL
   bool verbose;        // print the commands and their time to stderr
 } LlvmOptions;
-
-// The folder for things worth keeping between runs. False if there is none that only the user can write to.
 
 // Another number after clang has changed. Quick: it does not run anything.
 uint64_t llvm_clang_id(void);

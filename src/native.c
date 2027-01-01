@@ -1,12 +1,15 @@
 // native.c - turns the output of a64.c or x64.c into something that runs: executable memory in this
-// process, or an executable file (exe_*.h). No tool is started for either.
+// process, or an executable file, for this system (exe_*.h) or for another one (linker.c). No tool is started.
 //
 // Both use the same image, position independent and read-only once written:
 //   header | shared code (enter, NEW and GROW slow paths) | code buffers | module data
 #include "backend.h"
 #include "embed.h"
+#include "linker.h"
 #include "os.h"
 #include "rt.h"
+#include "runtime.h"
+#include "target.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -20,11 +23,31 @@ typedef struct {
   uint64_t enter, entry, data;
 } Header; // the same as Image in stub.c
 
+extern const uint8_t shared[] __asm("_huz_image_code"), shared_new[] __asm("_huz_image_new");
+extern const uint8_t shared_grow[] __asm("_huz_image_grow"), shared_end[] __asm("_huz_image_end");
 #ifdef __aarch64__
-#include "native_a64.h"
+#include "image_a64.h"
 #else
-#include "native_x64.h"
+#include "image_x64.h"
 #endif
+#include "native_a64.h"
+#include "native_x64.h"
+
+typedef struct { // the code above, or the same for another processor
+  const uint8_t *code;
+  size_t size, new, grow; // where the slow paths are in it
+  bool arm64;
+} Shared;
+
+static Shared own_shared(void) {
+#ifdef __aarch64__
+  const bool arm64 = true;
+#else
+  const bool arm64 = false;
+#endif
+  return (Shared){shared, (size_t)(shared_end - shared), (size_t)(shared_new - shared), (size_t)(shared_grow - shared),
+                  arm64};
+}
 
 // ---------------------------------------------------------------- images
 static bool fail(char *err, size_t cap, const char *what, const char *path) {
@@ -43,15 +66,15 @@ typedef struct {
   uint64_t *buf, data, size;
 } Layout; // byte offsets in the image
 
-static bool layout(const NativeImage *im, Layout *l, char *err, size_t errcap) {
+static bool layout(const NativeImage *im, const Shared *sh, Layout *l, char *err, size_t errcap) {
   l->buf = malloc((im->nbufs + 1) * sizeof *l->buf);
   if (!l->buf) return fail(err, errcap, "out of memory", NULL);
-  uint64_t at = round_up(SHARED_AT + (uint64_t)(shared_end - shared), 16);
+  uint64_t at = round_up(SHARED_AT + sh->size, 16);
   for (uint32_t k = 0; k < im->nbufs; k++) {
     l->buf[k] = at;
     at = round_up(at + im->bufs[k].len, 16);
   }
-  if (at >= CALL_REACH) {
+  if (at >= (sh->arm64 ? A64_REACH : X64_REACH)) {
     free(l->buf);
     return fail(err, errcap, "the program has too much machine code", NULL);
   }
@@ -65,10 +88,11 @@ static uint64_t fn_at(const NativeImage *im, const Layout *l, uint32_t fn) {
 }
 
 // Write the image to `out`, which will run at a multiple of 4096.
-static void write_image(const NativeImage *im, const Layout *l, uint8_t *out) {
+static inline __attribute__((always_inline)) void write_image_with(const NativeImage *im, const Shared *sh,
+                                                                   const Layout *l, uint8_t *out) {
   Header h = {SHARED_AT, im->entry < im->nfns ? fn_at(im, l, im->entry) : 0, l->data};
   memcpy(out, &h, sizeof h);
-  memcpy(out + SHARED_AT, shared, (size_t)(shared_end - shared));
+  memcpy(out + SHARED_AT, sh->code, sh->size);
   for (uint32_t k = 0; k < im->nbufs; k++) {
     const CodeBuf *b = &im->bufs[k];
     uint8_t *code = out + l->buf[k];
@@ -77,15 +101,21 @@ static void write_image(const NativeImage *im, const Layout *l, uint8_t *out) {
       const CodeRel *r = &b->rel[j];
       uint64_t at = l->buf[k] + r->at;
       if (r->kind == REL_CALL)
-        patch_call(code + r->at, at,
-                   r->target == CALL_NEW    ? SHARED_AT + (uint64_t)(shared_new - shared)
-                   : r->target == CALL_GROW ? SHARED_AT + (uint64_t)(shared_grow - shared)
-                                            : fn_at(im, l, r->target));
+        (sh->arm64 ? a64_call : x64_call)(code + r->at, at,
+                                          r->target == CALL_NEW    ? SHARED_AT + sh->new
+                                          : r->target == CALL_GROW ? SHARED_AT + sh->grow
+                                                                   : fn_at(im, l, r->target));
       else
-        patch_address(code + r->at, at, r->kind == REL_DATA ? l->data + r->target : fn_at(im, l, r->target));
+        (sh->arm64 ? a64_address : x64_address)(code + r->at, at,
+                                                r->kind == REL_DATA ? l->data + r->target : fn_at(im, l, r->target));
     }
   }
   if (im->ndata) memcpy(out + l->data, im->data, im->ndata);
+}
+
+static void write_image(const NativeImage *im, const Layout *l, uint8_t *out) {
+  const Shared sh = own_shared();
+  write_image_with(im, &sh, l, out);
 }
 
 // ---------------------------------------------------------------- run in this process
@@ -98,7 +128,8 @@ struct NativeCode {
 
 NativeCode *native_load(const NativeImage *im, char *err, size_t errcap) {
   Layout l;
-  if (!layout(im, &l, err, errcap)) return NULL;
+  const Shared sh = own_shared();
+  if (!layout(im, &sh, &l, err, errcap)) return NULL;
   NativeCode *c = malloc(sizeof *c + im->nfns * sizeof c->fn[0]);
   void *mem = c ? os_code_pages(l.size) : NULL;
   if (!mem) {
@@ -158,6 +189,32 @@ static bool write_file(const char *path, const uint8_t *p, size_t n, char *err, 
   return ok;
 }
 
+// ---------------------------------------------------------------- for another system
+bool native_link_exe(const NativeImage *im, const char *path, char *err, size_t errcap) {
+  Bytes runtime, exe = {0};
+  Shared sh = {.arm64 = for_arm64()};
+  const uint8_t *p;
+  if (!runtime_object(g_target->name, &runtime) ||
+      !link_between(&runtime, "_huz_image_code", "_huz_image_end", &sh.code, &sh.size) ||
+      !link_between(&runtime, "_huz_image_code", "_huz_image_new", &p, &sh.new) ||
+      !link_between(&runtime, "_huz_image_code", "_huz_image_grow", &p, &sh.grow))
+    return fail(err, errcap, "this huz has no runtime for instant programs of that system; try build -O", NULL);
+  Layout l;
+  if (!layout(im, &sh, &l, err, errcap)) return free(runtime.p), false;
+  uint8_t *image = calloc(1, l.size + 1);
+  if (!image) return free(runtime.p), free(l.buf), fail(err, errcap, "out of memory", NULL);
+  write_image_with(im, &sh, &l, image);
+  size_t files = 0; // the names of the files lie in front of the data, behind them is an empty one
+  while (files < im->ndata && im->data[files]) files += strlen((const char *)im->data + files) + 1;
+  const LinkTable table[] = {{"huz_image", image, l.size, 4096, true}, {"huz_files", im->data, files + 1, 1, false}};
+  const Bytes *const obj[] = {&runtime};
+  const LinkInput in = {.id = os_file_name(path), .obj = obj, .nobj = 1, .table = table, .ntable = 2};
+  const bool ok = link_program(&in, &exe, err, errcap) && write_file(path, exe.p, exe.n, err, errcap);
+  free(runtime.p), free(l.buf), free(image), free(exe.p);
+  return ok;
+}
+
+// ---------------------------------------------------------------- for this system
 #ifdef __APPLE__
 #include "exe_macho.h"
 #else

@@ -134,6 +134,9 @@ __asm__(".text\n.globl _start\n.type _start, @function\n_start:\n  xor %ebp, %eb
 #endif
 
 #else // with a C library
+#ifdef HUZ_NO_HEADERS
+#include "rt_darwin.h"
+#else
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -141,6 +144,7 @@ __asm__(".text\n.globl _start\n.type _start, @function\n_start:\n  xor %ebp, %eb
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#endif
 
 static int64_t sys_write(int fd, const char *p, int64_t n) {
   ssize_t k;

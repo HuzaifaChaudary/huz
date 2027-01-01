@@ -31,8 +31,8 @@ CHECK_FLAGS = $(if $(CHECK),-DHUZ_IR_CHECK $(if $(CHECK:ir=),-DHUZ_SMALL_MAX=0 -
 CFLAGS = -std=gnu17 $(OPT) $(TARGET) $(CHECK_FLAGS) -Wall -Wextra -Wno-initializer-overrides -fno-math-errno
 # There is no optimising back end for Intel Macs.
 LLVM = $(if $(and $(X86),$(MAC)),no_llvm,llvm)
-SRC = main decl library lex parse types lower expr math glue ahead ranges ir ir_check os target $(if $(X86),x64,a64) native \
-  $(LLVM) linker rt
+SRC = main decl library lex parse types lower expr math glue ahead ranges ir ir_check os target $(if $(X86),x64,a64) other \
+  native runtime linker $(LLVM) rt
 OBJ = $(SRC:%=$(B)/%.o) $(B)/prelude.o
 SEED = 1
 COUNT = 400
@@ -56,7 +56,7 @@ $(B)/prelude.o: $(PRELUDE:%=src/%) | $(B)
 # The library, lib/*.huz, becomes one of them, too, compressed by a program that runs here, whatever huz is built for.
 HOST_CC = $(if $(filter Windows_NT,$(OS)),$(CC),$(firstword $(CC)))
 LIBRARY = $(wildcard lib/*.huz)
-$(B)/pack$(EXE): src/pack.c src/library.h | $(B)
+$(B)/pack$(EXE): src/pack.c src/packed.h | $(B)
 	$(HOST_CC) -std=gnu17 -O2 -Wall -Wextra $< -o $@
 # The folder is as new as the last file that was added or taken away.
 $(B)/library.bin: $(B)/pack$(EXE) $(LIBRARY) $(wildcard lib)
@@ -68,7 +68,7 @@ $(B):
 	mkdir -p $(B)
 
 -include $(OBJ:.o=.d)
-include src/native.mk src/llvm.mk
+include src/native.mk src/llvm.mk src/runtime.mk
 
 # llvm.c embeds the runtime that src/llvm.mk builds.
 $(B)/llvm.o: $(HUZ_RT_FILES)

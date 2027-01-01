@@ -1,14 +1,12 @@
-// pack.c - puts the library, lib/*.huz, into one compressed file, which becomes part of the compiler (library.c).
+// pack.c - puts files into one compressed file, which becomes part of the compiler: the library, lib/*.huz (library.c),
+// and the runtimes for other systems (runtime.c).
 //
 //   pack OUT FILE...
 //
-// A program of its own that runs while huz is built. Tests are left out: nobody can run them from inside the compiler.
-// Their lines stay, empty, so that messages name the lines of the files in lib/.
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "library.h"
+// A program of its own that runs while huz is built. The tests of library files are left out: nobody can run them from
+// inside the compiler. Their lines stay, empty, so that messages name the lines of the files in lib/.
+#include "packed.h"
+#include <stdbool.h>
 
 static _Noreturn void die(const char *what, const char *name) {
   fprintf(stderr, "pack: %s %s\n", what, name);
@@ -62,7 +60,7 @@ static uint32_t without_tests(uint8_t *b, uint32_t n) {
 }
 
 // ---------------------------------------------------------------- compressing
-// What library.c reads: a byte with two counts of 4 bits, literal bytes, the distance of a copy in two bytes, and so on.
+// What packed.h reads: a byte with two counts of 4 bits, literal bytes, the distance of a copy in two bytes, and so on.
 // The first count is the number of literal bytes, the second the length of the copy less 4. 15 means that more follows:
 // bytes that are added up to the first one that is not 255.
 typedef struct {
@@ -128,26 +126,28 @@ static uint32_t pack(const uint8_t *b, uint32_t n, uint8_t *out) {
 int main(int argc, char **argv) {
   if (argc < 2) die("usage:", "pack OUT FILE...");
   const uint32_t n = (uint32_t)argc - 2;
-  LibraryFile *file = need(calloc(n + 1, sizeof *file)); // one more with zeros marks the end
+  PackedFile *file = need(calloc(n + 1, sizeof *file)); // one more with zeros marks the end
   uint8_t *all = NULL;
   uint32_t at = 0;
   for (uint32_t i = 0; i < n; i++) {
     const char *path = argv[i + 2], *name = strrchr(path, '/');
     name = name ? name + 1 : path;
-    const size_t len = strspn(name, "abcdefghijklmnopqrstuvwxyz0123456789");
-    if (!len || strcmp(name + len, ".huz") || len >= sizeof file->name)
+    const char *ending = strchr(name, '.');
+    const bool huz = ending && !strcmp(ending, ".huz");
+    const size_t len = strspn(name, huz ? "abcdefghijklmnopqrstuvwxyz0123456789" : "abcdefghijklmnopqrstuvwxyz0123456789-");
+    if (!len || (name[len] && name + len != ending) || len >= sizeof file->name)
       die("a library is named with up to 23 small letters and digits, and .huz, not", name);
     memcpy(file[i].name, name, len);
     uint32_t size;
     uint8_t *b = read_file(path, &size);
-    size = without_tests(b, size);
+    if (huz) size = without_tests(b, size);
     all = need(realloc(all, at + size + size / 128 + 64));
     file[i].at = at, file[i].size = size;
     at += file[i].packed = pack(b, size, all + at);
     free(b);
   }
   FILE *o = fopen(argv[1], "wb");
-  static const uint8_t behind[16]; // library.c reads 16 bytes at a time
+  static const uint8_t behind[16]; // packed.h reads 16 bytes at a time
   if (!o || fwrite(file, sizeof *file, n + 1, o) != n + 1 || (at && fwrite(all, 1, at, o) != at) ||
       fwrite(behind, 1, sizeof behind, o) != sizeof behind || fclose(o))
     die("cannot write", argv[1]);

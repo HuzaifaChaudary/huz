@@ -35,12 +35,13 @@ __asm__(".section __HUZ,__text,regular,pure_instructions\n"
         "bl _memset_pattern4\nbl _memset_pattern8\nbl _memset_pattern16\n");
 #else
 #include "backend.h"
+#include "bytes.h"
 #include "cpu.h"
 #include "embed.h"
 #include "linker.h"
-#include "mem.h"
 #include "os.h"
 #include "rt.h"
+#include "runtime.h"
 #include "sha256.h"
 #include "target.h"
 #include <errno.h>
@@ -2522,17 +2523,6 @@ static void em_free(Em *e) {
 }
 
 // ================================================================ bytes
-static void bytes_room(Bytes *b, size_t need) {
-  if (b->cap - b->n >= need) return;
-  b->cap = b->cap * 2 > b->n + need ? b->cap * 2 : b->n + need;
-  b->p = xrealloc(b->p, b->cap);
-}
-
-static void bytes_add(Bytes *b, const void *p, size_t n) {
-  bytes_room(b, n);
-  if (n) memcpy(b->p + b->n, p, n);
-  b->n += n;
-}
 
 // ================================================================ tools
 // /usr/bin/clang is a shim that asks xcode-select where the real one is, and the real driver works
@@ -2602,7 +2592,7 @@ static int put_target(const char **argv, bool native) {
   int n = 0;
   if (!target_is_own() || g_target->system == SYS_WINDOWS) argv[n++] = "-target", argv[n++] = g_target->triple;
   if (native) argv[n++] = for_x64() ? "-march=native" : "-mcpu=native";
-  for (int i = 0; !native && i < 3 && g_target->cpu[i]; i++) argv[n++] = g_target->cpu[i];
+  for (int i = 0; !native && g_target->cpu[i]; i++) argv[n++] = g_target->cpu[i];
   return n;
 }
 
@@ -3049,9 +3039,6 @@ static void compile_all(Pool *p) {
 }
 
 // ================================================================ linking
-#ifndef HUZ_RT_DIR
-#define HUZ_RT_DIR "build"
-#endif
 #include "link.h"
 #ifdef __APPLE__
 #include "link_macho.h"
@@ -3060,38 +3047,44 @@ static void compile_all(Pool *p) {
 #endif
 
 // ================================================================ elsewhere
-// The runtime for another system: its text is part of this compiler, and clang knows how to compile it for all of them.
-// That takes a third of a second and happens once, since the object is kept in the cache like every other one.
-EMBED(runtime_text, HUZ_RT_DIR "/runtime.c");
-
+// The runtime for a system that this compiler has no finished one for (runtime.c): clang compiles its source, which
+// takes up to a second and happens once, since the object is kept in the cache like every other one.
 static bool build_runtime(Pool *p, Bytes *obj, char *err, size_t errcap) {
   static const char *const FLAGS[] = {
       "-std=gnu17", "-O3", "-w", "-nostdlibinc", // it needs no header that does not belong to clang
-      "-DHUZ_NO_LIBC", "-DHUZ_LLVM_MAIN", "-DHUZ_CALLS_BY_NAME",
+      "-DHUZ_LINKED", "-DHUZ_CALLS_BY_NAME",
 #ifdef HUZ_RT_DEBUG
       "-DHUZ_RT_DEBUG", "-DHUZ_SMALL_MAX=0",
 #endif
       "-fPIE", "-fvisibility=hidden", "-fno-math-errno", "-fno-stack-protector", "-fno-asynchronous-unwind-tables",
       "-ffunction-sections", "-fdata-sections", // what a program does not use is left out of it
       "-x", "c", "-c", "-", "-o", "-", NULL};
-  const char *argv[40] = {p->tools->clang};
-  memcpy(argv + 1 + put_target(argv + 1, false), FLAGS, sizeof FLAGS);
-  const size_t size = (size_t)(runtime_text_end - runtime_text);
+  if (!getenv("HUZ_LLVM_RUNTIME") && runtime_object(g_target->name, obj)) return true; // for tests: always the source
+  const char *argv[64] = {p->tools->clang};
+  int n = 1 + put_target(argv + 1, false);
+  for (int i = 0; g_target->runtime[i]; i++) argv[n++] = g_target->runtime[i];
+  memcpy(argv + n, FLAGS, sizeof FLAGS);
+  const Bytes text = runtime_text();
   uint8_t key[HASH];
   Sha c;
   sha_start(&c);
   sha_add(&c, p->how, HASH);
   for (int i = 1; argv[i]; i++) sha_add(&c, argv[i], strlen(argv[i]) + 1);
-  sha_add(&c, runtime_text, size);
+  sha_add(&c, text.p, text.n);
   sha_end(&c, key);
-  if (p->cache.dir[0] && cache_get(&p->cache, key, obj)) return true;
-  const double t = now_ms();
-  Bytes msg = {0};
-  const bool ok = os_run((char **)argv, runtime_text, size, obj, &msg) && obj->n;
-  if (!ok) snprintf(err, errcap, "clang cannot compile huz's runtime for %s: %.*s", g_target->name, (int)msg.n, (char *)msg.p);
-  if (ok && p->cache.dir[0]) cache_put(&p->cache, key, obj, NONE), cache_trim(&p->cache);
-  if (ok && p->opt->verbose) fprintf(stderr, "huz: runtime for %s compiled in %.1f ms\n", g_target->name, now_ms() - t);
-  free(msg.p);
+  bool ok = p->cache.dir[0] && cache_get(&p->cache, key, obj);
+  if (!ok) {
+    const double t = now_ms();
+    Bytes msg = {0};
+    ok = os_run((char **)argv, text.p, text.n, obj, &msg) && obj->n;
+    if (!ok)
+      snprintf(err, errcap, "clang cannot compile huz's runtime for %s: %.*s", g_target->name, (int)msg.n, (char *)msg.p);
+    if (ok && p->cache.dir[0]) cache_put(&p->cache, key, obj, NONE), cache_trim(&p->cache);
+    if (ok && p->opt->verbose)
+      fprintf(stderr, "huz: runtime for %s compiled in %.1f ms\n", g_target->name, now_ms() - t);
+    free(msg.p);
+  }
+  free(text.p);
   return ok;
 }
 
@@ -3107,15 +3100,16 @@ static bool build_elsewhere(Pool *p, const char *path, char *err, size_t errcap)
   LinkTable *table = xzalloc((mod->n + 1ull) * sizeof *table);
   uint32_t n = 0;
   char *names = xrealloc(NULL, mod->symbols_size + mod->n * 8ull), *to = names;
-  table[n++] = (LinkTable){"huz_files", mod->m->data, file_names_size(mod->m) + 1};
+  table[n++] = (LinkTable){"huz_files", mod->m->data, file_names_size(mod->m) + 1, 1, false};
   for (uint32_t k = 0; k < mod->n; k++) {
     const uint32_t f = mod->order[k], lines = mod->line_at[f + 1] - mod->line_at[f];
     if (!lines) continue;
-    table[n++] = (LinkTable){to, mod->line + mod->line_at[f], lines * sizeof *mod->line};
+    table[n++] = (LinkTable){to, mod->line + mod->line_at[f], lines * sizeof *mod->line, 4, false};
     to += sprintf(to, "huz:%s", mod->symbol[f]) + 1;
   }
-  const LinkInput in = {.obj = obj, .nobj = mod->nparts + 1, .nplaced = enabled(mod, OPT_place) ? mod->nparts : 0,
-                        .table = table, .ntable = n};
+  const LinkInput in = {.id = os_file_name(path), .obj = obj, .nobj = mod->nparts + 1,
+                        .nplaced = enabled(mod, OPT_place) ? mod->nparts : 0, .table = table, .ntable = n,
+                        .blank = "huz_ctx"}; // the table in there is for instant builds: the program calls by name
   const bool ok = link_program(&in, &exe, err, errcap) && write_exe(path, &exe, err, errcap);
   if (ok && p->opt->verbose) fprintf(stderr, "huz: linked for %s in %.1f ms\n", g_target->name, now_ms() - t);
   free(obj), free(table), free(names), free(runtime.p), free(exe.p);

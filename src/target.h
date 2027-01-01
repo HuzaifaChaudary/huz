@@ -15,15 +15,17 @@ typedef struct {
   const char *name; // for --target
   Arch arch;
   System system;
-  const char *triple; // as clang names it. Only the instructions and the calls count: see link_all.h
-  const char *cpu[3]; // clang's flags for the oldest processor that runs the programs
-  const char *ending; // of an executable
+  const char *triple;     // as clang names it. Only the instructions and the calls count: see linker.h
+  const char *cpu[4];     // (NULL behind them) clang's flags for the oldest processor that runs the programs
+  const char *runtime[6]; // and those that the runtime needs besides, as in runtime.mk
+  const char *ending;     // of an executable
   const char *runs_on;
 } Target;
 
 extern const Target *g_target; // of the program that is built. At first the system that huz itself runs on
 
 bool target_is_own(void);             // or is the program for another system?
+bool target_has_own_processor(void);  // perhaps with another system
 bool target_choose(const char *name); // false: there is none with this name
 void target_list(void);               // `huz targets`
 

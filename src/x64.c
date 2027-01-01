@@ -12,7 +12,9 @@
 // The code needs a processor of level x86-64-v3: AVX, FMA, BMI1, BMI2, LZCNT.
 #include "backend.h"
 #include "rt.h"
+#ifdef __x86_64__
 #include <immintrin.h>
+#endif
 
 // The shared slow paths (native_x64.h) keep every register except rax and rdx:
 //   CALL_NEW    rax = bytes, a multiple of 16 -> rax = block
@@ -312,11 +314,17 @@ static inline float fresh_cost(u32 used) { // a push and a pop
 }
 
 static inline u32 free_regs(const u32 *rend, u32 start) {
+#ifndef __x86_64__ // in other.c
+  u32 r = 0;
+  for (u32 k = 0; k < 16; k++) r |= (u32)(rend[k] < start) << k;
+  return r;
+#else
   __m256i s = _mm256_set1_epi32((int)start), a = _mm256_loadu_si256((const __m256i *)(const void *)rend),
           b = _mm256_loadu_si256((const __m256i *)(const void *)(rend + 8));
   __m256i x = _mm256_cmpeq_epi32(_mm256_max_epu32(a, s), a), y = _mm256_cmpeq_epi32(_mm256_max_epu32(b, s), b);
   u32 busy = (u32)_mm256_movemask_ps(_mm256_castsi256_ps(x)) | (u32)_mm256_movemask_ps(_mm256_castsi256_ps(y)) << 8;
   return ~busy & 0xffff;
+#endif
 }
 
 // Is m a multiplication by 2, 4 or 8, or a shift that does the same?

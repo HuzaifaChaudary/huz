@@ -69,7 +69,7 @@ typedef struct {
 
 static Worker *g_workers;
 static BackEnd g_backend;
-static bool g_dump;
+static bool g_dump, g_other; // g_other: for another kind of processor than that of this computer
 static CodeBuf *g_bufs;
 static CodeFn *g_code; // by function index
 static _Atomic u32 g_claimed, g_active;
@@ -103,7 +103,7 @@ static void compile_one(Worker *w, u32 i) {
   if (!f) return;
   if (g_dump && g_backend != M_LLVM) ir_dump_func(f, stdout);
   if (g_backend == M_NATIVE)
-    native_compile(&g_bufs[w->index], f, w->index, &g_code[i]);
+    (g_other ? other_compile : native_compile)(&g_bufs[w->index], f, w->index, &g_code[i]);
   else if (g_backend == M_LLVM)
     fn_at(i)->ir = f;
 }
@@ -365,10 +365,8 @@ int main(int argc, char **argv) {
   }
   if (!file) die("no file given");
   if (optimise && !build) die("-O goes with build");
-  if (!target_is_own()) {
-    if (run || test) die("only programs for this system can be started here; use `huz build --target`");
-    optimise = build; // the instant back end knows this system only
-  }
+  if (!target_is_own() && (run || test))
+    die("only programs for this system can be started here; use `huz build --target`");
   char name[1024];
   if (build && !out) { // hello.huz -> hello, in the current folder
     const char *b = os_file_name(file);
@@ -387,6 +385,7 @@ int main(int argc, char **argv) {
   g_test_mode = test;
   g_check_only = check;
   g_optimise = g_backend == M_LLVM;
+  g_other = !target_has_own_processor();
 
   // Load the main file first: the name table is sized by the amount of source.
   struct stat st;
@@ -472,7 +471,7 @@ int main(int argc, char **argv) {
       IrModule mod = {.funcs = fs, .nfuncs = img.nfns, .entry = 0, .data = g_data, .ndata = img.ndata};
       LlvmOptions o = {.portable = portable, .opt = 3, .emit_ll = ll, .verbose = verbose};
       if (!llvm_build(&mod, out, &o, err, sizeof err)) die(err);
-    } else if (!native_write_exe(&img, out, err, sizeof err))
+    } else if (!(target_is_own() ? native_write_exe : native_link_exe)(&img, out, err, sizeof err))
       die(err);
     double t4 = now_ms();
     if (timing)

@@ -138,7 +138,7 @@ NO_CALLS size_t strlen(const char *s) {
 
 #undef AT
 
-#ifdef _WIN32 // for the code that clang makes from huz programs, which calls functions as on Linux (exe_pe.h)
+#if defined _WIN32 && !defined HUZ_LINKED // for what clang makes of huz programs: it calls as on Linux (exe_pe.h)
 #define FOR_HUZ __attribute__((sysv_abi, used))
 
 FOR_HUZ void *sysv_memmove(void *to, const void *from, size_t n) { return memmove(to, from, n); }
