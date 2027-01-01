@@ -14,6 +14,9 @@
                           so that both are the same on every processor. That build is run as well.
                           NAME.twos holds the number of loops that build -O tells LLVM to copy twice; it is
                           counted on Apple's processors only, where that rule is.
+                          NAME.tables holds the number of loops of which build -O makes 16 or 32 rounds at
+                          once around a look into a table: first for ARM processors, then for those of Intel
+                          and AMD that have AVX2, which take smaller tables.
   tests/errors/NAME.huz   a program with a mistake. It says which: # error: LINE: text of the message
   tests/check/NAME.huz    a file of `test` blocks for `huz test`; NAME.err holds the report
 
@@ -32,6 +35,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 UNDER = []  # see --under
 CRASH = re.compile(r"Sanitizer|runtime error:|Assertion failed|huz-debug:")
+
+
+def looks_up_vectors():
+    """Has this processor what build -O needs to look up the bytes of a vector in a table (src/llvm_bytes.h)?"""
+    if platform.machine() in ("arm64", "aarch64"):
+        return True
+    if sys.platform == "win32":
+        import ctypes
+        return bool(ctypes.windll.kernel32.IsProcessorFeaturePresent(40))  # PF_AVX2_INSTRUCTIONS_AVAILABLE
+    try:
+        return any(" avx2 " in line + " " for line in open("/proc/cpuinfo") if line.startswith("flags"))
+    except OSError:
+        return False
 
 
 def read(path, default=None):
@@ -102,6 +118,15 @@ def program(o, name, backend, tmp):
             twos = len(re.findall(r"^!\d+ = distinct !\{!\d+, !16\}$", parts, re.M))
             if code != 0 or twos != int(want):
                 return f"build -O tells LLVM to copy {twos} loops twice instead of {int(want)}" if code == 0 else f"--emit-ll: exit code {code}"
+        want = read(base + ".tables")
+        if want is not None and looks_up_vectors():
+            ll = exe + ".tables.ll"
+            code, out, err = run([o.compiler, "build", "-O", "--emit-ll", ll, name + ".huz", "-o", exe + ".tables"], folder, timeout=60)
+            parts = "".join(read(os.path.join(tmp, f)) for f in sorted(os.listdir(tmp)) if f == os.path.basename(ll) or f.startswith(os.path.basename(ll) + "."))
+            loops = len(re.findall(r"^  ; \d+ rounds of a loop at once: bytes and tables$", parts, re.M))
+            want = int(want.split()[platform.machine() not in ("arm64", "aarch64")])
+            if code != 0 or loops != want:
+                return f"build -O makes many rounds at once of {loops} loops with tables instead of {want}" if code == 0 else f"--emit-ll: exit code {code}"
     problems = []
     for what, start in starts:
         if cases is None:

@@ -295,7 +295,8 @@ static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id ==
   X(scans)   /* a loop that looks for an element reads ahead in the list, see llvm_scans.h */            \
   X(kept)    /* what a function gives back as it got it, the caller does not take from the result */  \
   X(small)   /* LLVM is told to inline small functions, see looks_large() */                            \
-  X(streams) /* Apple: a loop that reads three to five places and writes one gets two copies, not four */
+  X(streams) /* Apple: a loop that reads three to five places and writes one gets two copies */         \
+  X(bytes)   /* a loop that moves bits of bytes and looks them up in a small table, see llvm_bytes.h */
 
 enum {
 
@@ -353,6 +354,7 @@ typedef struct {
   bool traps, fails; // the functions that look up the line and call huz_trap or huz_check_fail
   bool frees;        // the function that releases a block of unknown size
   bool same;         // the one that compares two texts if one of them has a known, small length
+  uint8_t tbl;       // ARM, bit k: TBL with k + 1 tables of 16 bytes. x86-64: PSHUFB, and a sum (llvm_bytes.h)
 } Used;
 
 // ================================================================ state
@@ -390,6 +392,7 @@ typedef struct { // facts about the module, shared by the parts it is split into
   const char *triple, *layout;
   bool old; // LLVM 16 to 18: no range(...) in signatures, no trunc nuw
   bool wide512, zen4; // x86-64: the processor has registers of 64 bytes (AVX-512); it is an AMD Zen 4
+  bool tables;        // it looks up the bytes of a vector in a table: ARM, and x86-64 with AVX2
 } Mod;
 
 static inline bool enabled(const Mod *m, int opt) { return !(m->off >> opt & 1); }
@@ -2026,6 +2029,7 @@ static void alias_metadata(Em *e, const uint32_t *classes) {
 #include "llvm_ends.h"
 #include "llvm_vectors.h"
 #include "llvm_scans.h"
+#include "llvm_bytes.h"
 
 // Might LLVM make this loop work on vectors: it holds no other loop, and only its counter ends it?
 static bool only_counts(const Em *e, uint32_t loop) {
@@ -2155,6 +2159,7 @@ static void emit_code(Em *e, uint32_t from, uint32_t to) {
           if (e->vloop[q].loop == i) put_vectors(e, q);
         for (uint32_t q = 0; q < e->nscan && e->prefix[0] == 'L'; q++)
           if (e->scan[q] == i) put_scan(e, i);
+        if (e->prefix[0] == 'L' && enabled(e->mod, OPT_bytes)) put_byte_loop(e, i);
       } else if (n->op == IR_ENDLOOP) {
         e->whole = e->tiny = e->streams = false, e->cold_loops -= cold_bits & 1, cold_bits >>= 1, e->counts = false;
         for (uint32_t q = 0; q < e->nnest; q++)
@@ -2341,6 +2346,17 @@ static void put_declarations(Em *e) {
   if (u->mem[MEM_MOVE]) P("declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n");
   if (u->mem[MEM_FILL]) P("declare void @llvm.memset.p0.i64(ptr, i8, i64, i1 immarg)\n");
   if (u->prefetch) P("declare void @llvm.prefetch.p0(ptr, i32 immarg, i32 immarg, i32 immarg)\n");
+#ifdef __x86_64__
+  if (u->tbl & 1) P("declare <32 x i8> @llvm.x86.avx2.pshuf.b(<32 x i8>, <32 x i8>)\n");
+  if (u->tbl & 2) P("declare <32 x i8> @llvm.uadd.sat.v32i8(<32 x i8>, <32 x i8>)\n");
+#else
+  for (uint32_t k = 1; k <= 4; k++) {
+    if (!(u->tbl >> (k - 1) & 1)) continue;
+    P("declare <16 x i8> @llvm.aarch64.neon.tbl", k, ".v16i8(");
+    for (uint32_t t = 0; t < k; t++) P("<16 x i8>, ");
+    P("<16 x i8>)\n");
+  }
+#endif
   bool merge = enabled(e->mod, OPT_merge);
   if (u->traps) {
     P("define internal void @trap.at(i64 %0, ptr nocapture readonly %1)", merge ? " memory(none)" : "", " #1 {\n");
@@ -3350,6 +3366,11 @@ static bool pool_run(Pool *p, const IrModule *m, const LlvmOptions *opt, char *e
   if (!load_tools(tools, opt->cpu, err, errcap)) return false;
   p->mod.triple = tools->triple, p->mod.layout = tools->layout, p->mod.old = !strcmp(tools->old, "old");
   p->mod.wide512 = has_flag(tools->flags, "+avx512f"), p->mod.zen4 = has_flag(tools->flags, "znver4");
+#ifdef __x86_64__
+  p->mod.tables = has_flag(tools->flags, "+avx2");
+#else
+  p->mod.tables = true;
+#endif
   prepare(&p->mod, m);
   m = p->mod.m; // with the functions that `ends` cut in two
   uint32_t n = p->mod.nparts;

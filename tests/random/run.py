@@ -13,7 +13,7 @@ import argparse, multiprocessing, os, re, shutil, subprocess, sys, tempfile, tim
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import blocks, calls, chains, gen, jumps, links, lists, maps, ranges, rows, steps
+import blocks, byteloops, calls, chains, gen, jumps, links, lists, maps, ranges, rows, steps
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WAYS = {  # options and environment. One thread for LLVM, whose work is heavy; four for the native back end, to test that
@@ -36,7 +36,7 @@ WAYS = {  # options and environment. One thread for LLVM, whose work is heavy; f
     "-O, HUZ_NO=unroll, HUZ_RANGES=check": (["-O"], {"HUZ_JOBS": "1", "HUZ_NO": "unroll", "HUZ_RANGES": "check"}),
 }
 MEMORY = 1 << 30
-KINDS = {"mixed": gen.Gen, "maps": maps.Maps, "blocks": blocks.Blocks, "ranges": ranges.Ranges, "chains": chains.Chains, "rows": rows.Rows, "lists": lists.Lists, "steps": steps.Steps, "links": links.Links, "jumps": jumps.Jumps, "calls": calls.Calls}
+KINDS = {"mixed": gen.Gen, "maps": maps.Maps, "blocks": blocks.Blocks, "ranges": ranges.Ranges, "chains": chains.Chains, "rows": rows.Rows, "lists": lists.Lists, "steps": steps.Steps, "links": links.Links, "jumps": jumps.Jumps, "calls": calls.Calls, "bytes": byteloops.Bytes}
 
 
 def sh(cmd, folder, more=None, timeout=60, cpu=20, output=20):
@@ -362,7 +362,7 @@ def main():
     jobs, left = [], o.count
     while left > 0:
         i = len(jobs)
-        kind = o.only or ("maps" if i % 4 == 3 else "ranges" if i % 4 == 1 else "lists" if i % 8 == 4 else "links" if i % 8 == 6 else "jumps" if i % 8 == 2 else "calls" if i % 16 == 8 else "mixed")
+        kind = o.only or ("maps" if i % 4 == 3 else "ranges" if i % 4 == 1 else "bytes" if i % 16 == 12 else "lists" if i % 8 == 4 else "links" if i % 8 == 6 else "jumps" if i % 8 == 2 else "calls" if i % 16 == 8 else "mixed")
         n = min(left, max(1, o.size // 5) if kind == "maps" else o.size)
         jobs.append((kind, o.seed + i, n, o))
         left -= n

@@ -35,6 +35,9 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
   not the four that LLVM would make. With four, a heat plate takes 1.15 times as long on an M5 and 1.4 times on an M1
 - `build -O` on ARM's Neoverse N2: loops on vectors get up to four copies, not two. An LU decomposition is 1.06 times as
   fast, a heat plate 1.03 times
+- `build -O`: a loop that moves the bits of bytes about and looks the results up in a small table, as an encoder for
+  base64 or hex does, makes 16 rounds at once on ARM processors, and 32 on Intel and AMD processors with AVX2.
+  On an Apple M5 an encoder for base64 is 5 times as fast, one for hex 9 times
 - Fixed: a slice from the start of a list, as in `p := xs[0..n]`, followed `n` when that variable changed afterwards
 - Fixed, Intel and AMD processors without `-O`: a comparison of a 64-bit number with an element of a list of `i32` or
   `u32` read eight bytes of the list, so `if xs.len > int(xs[k])` could go the wrong way

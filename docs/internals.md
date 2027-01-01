@@ -139,6 +139,7 @@ or `HUZ_NO=all`. No rule looks for a certain program. Each one has conditions th
 |---|---|---|
 | `tiny` | A very small loop that jumps about in memory does four rounds between two tests of its end. | `llvm.c` |
 | `streams` | On Apple's processors LLVM makes four copies of a short loop on vectors that writes to one list, however many places it reads. A loop that reads three to five places gets two copies: once its lists do not fit into the first cache, that is up to 1.4 times as fast. | `llvm.c` |
+| `bytes` | A loop that takes bytes from a list, moves their bits about and looks the results up in a small table that the compiler knows, as an encoder for base64 or hex does. LLVM runs it one round at a time: it has no vectors for a look into a table. Processors have an instruction for that: TBL on ARM, for tables of up to 64 bytes, and PSHUFB on Intel and AMD with AVX2, for 16. The compiler follows every bit of a round, from the bytes that are read to the bytes that are stored, and makes 16 rounds at once on ARM and 32 on Intel and AMD, in a new loop in front of the old one. A larger table is looked up in parts. A loop whose bits it cannot follow stays as it is. On an Apple M5 an encoder for base64 is 5 times as fast, one for hex 9 times. | `llvm_bytes.h` |
 | `place` | Functions move by a few bytes, so that their loops do not lie across the lines that the processor fetches. | `llvm.c` |
 | `whole` | A loop that writes records of four numbers is kept from being cut into pairs. | `llvm.c` |
 | `tables` | On x86-64, a loop that looks up in a table what it has just read is not run in vectors. | `llvm.c` |
@@ -223,7 +224,7 @@ A wrong rule gives wrong results, so most of the tests are about that:
 
 - Programs made at random run in four ways: instant and `-O`, each with all rules and with none. A model in Python
   says what they must print, and where they must stop. There is a generator for each kind of trouble: loops with
-  indexes near the limits, nests of loops, chains, maps, blocks of memory.
+  indexes near the limits, nests of loops, chains, maps, blocks of memory, bytes that go through tables.
 - The instant back ends have tests of their own (`tests/backend`): each IR operation with every type on edge values,
   whole modules, and random functions, compared with an evaluator of IR that knows nothing about processors.
   Each function is compiled with all registers, with few and with none, so that all ways to do without are used.
@@ -231,6 +232,10 @@ A wrong rule gives wrong results, so most of the tests are about that:
   tests found 42 and are better now. The rule for searches had 17: the tests found 13, and 14 with one more test. Of
   the other three, two read one element behind the end of a list, which no output shows, and one only made programs
   slower.
+  The rule for bytes and tables had 14: the tests found 10, and 11 when the random programs had learned to shift
+  signed bytes. Two of the rest are conditions that no program can reach, because the language refuses it before: a
+  list that is changed under two names, and an index that may lie behind its table. The last one showed that a
+  condition was not needed, and it is gone.
 - `make CHECK=ir` builds a compiler that checks its own intermediate code after each step, and `CHECK=1` one whose
   programs check their memory.
 
