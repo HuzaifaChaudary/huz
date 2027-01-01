@@ -4,7 +4,7 @@
   python3 tests/random/run.py [--compiler PATH] [--seed N] [--count N] [-j N] [--keep FOLDER]
 
 Every file holds many tests: a bit of everything (gen.py), or mostly maps (maps.py), limits of numbers (ranges.py),
-loops over lists (lists.py) or lists of indexes (links.py). The four ways are the native back end and LLVM (-O), each
+loops over lists (lists.py), lists of indexes (links.py) or loops that jump about in lists (jumps.py). The four ways are the native back end and LLVM (-O), each
 with all optimisations and with HUZ_NO=all. Output, exit code, message and line must be the same. A
 difference is made as small as possible and printed. The same seed and count give the same programs.
 """
@@ -12,7 +12,7 @@ import argparse, multiprocessing, os, re, shutil, subprocess, sys, tempfile, tim
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import blocks, chains, gen, links, lists, maps, ranges, rows, steps
+import blocks, chains, gen, jumps, links, lists, maps, ranges, rows, steps
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WAYS = {  # options and environment. One thread for LLVM, whose work is heavy; four for the native back end, to test that
@@ -27,9 +27,13 @@ WAYS = {  # options and environment. One thread for LLVM, whose work is heavy; f
     "-O, HUZ_NO=ranges": (["-O"], {"HUZ_JOBS": "1", "HUZ_NO": "ranges"}),
     "-O, HUZ_RANGES=check": (["-O"], {"HUZ_JOBS": "1", "HUZ_RANGES": "check"}),  # what it knows about parameters and results too. With make CHECK=ir
     "-O, HUZ_NO=callers,sums,tiny,place,chains": (["-O"], {"HUZ_JOBS": "1", "HUZ_NO": "callers,sums,tiny,place,chains"}),
+    "native, HUZ_EARLY=always": ([], {"HUZ_JOBS": "4", "HUZ_EARLY": "always"}),  # with make CHECK=ir: loops look ahead however short their lists are
+    "-O, HUZ_EARLY=always": (["-O"], {"HUZ_JOBS": "1", "HUZ_EARLY": "always"}),
+    "native, HUZ_EARLY=always, HUZ_RANGES=check": ([], {"HUZ_JOBS": "4", "HUZ_EARLY": "always", "HUZ_RANGES": "check"}),
+    "-O, HUZ_EARLY=always, HUZ_RANGES=check": (["-O"], {"HUZ_JOBS": "1", "HUZ_EARLY": "always", "HUZ_RANGES": "check"}),
 }
 MEMORY = 1 << 30
-KINDS = {"mixed": gen.Gen, "maps": maps.Maps, "blocks": blocks.Blocks, "ranges": ranges.Ranges, "chains": chains.Chains, "rows": rows.Rows, "lists": lists.Lists, "steps": steps.Steps, "links": links.Links}
+KINDS = {"mixed": gen.Gen, "maps": maps.Maps, "blocks": blocks.Blocks, "ranges": ranges.Ranges, "chains": chains.Chains, "rows": rows.Rows, "lists": lists.Lists, "steps": steps.Steps, "links": links.Links, "jumps": jumps.Jumps}
 
 
 def sh(cmd, folder, more=None, timeout=60, cpu=20, output=20):
@@ -355,7 +359,7 @@ def main():
     jobs, left = [], o.count
     while left > 0:
         i = len(jobs)
-        kind = o.only or ("maps" if i % 4 == 3 else "ranges" if i % 4 == 1 else "lists" if i % 8 == 4 else "links" if i % 8 == 6 else "mixed")
+        kind = o.only or ("maps" if i % 4 == 3 else "ranges" if i % 4 == 1 else "lists" if i % 8 == 4 else "links" if i % 8 == 6 else "jumps" if i % 8 == 2 else "mixed")
         n = min(left, max(1, o.size // 5) if kind == "maps" else o.size)
         jobs.append((kind, o.seed + i, n, o))
         left -= n

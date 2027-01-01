@@ -8,6 +8,9 @@
 // This changes nothing but speed. The early key may even be wrong, so it is computed with wrapping
 // arithmetic, never traps, and gives up quietly whenever something is not simple. Lists are only read
 // inside their bounds. The first and only effect is IR_PREFETCH, which never faults.
+//
+// The second half of the file does the same for loops that pick their places with a number they step
+// themselves (early reads, below).
 #include "lower.h"
 
 #define ROUNDS 32 // how far to look ahead
@@ -20,7 +23,14 @@ typedef struct { // a value of a later round: a register, or a number whose type
   u32 r;
   bool lit;
   i64 i;
+  u8 reads; // early reads: how many reads of memory led to it
+  u8 dep;   // early reads: the numbers that the loop steps and that it follows from, one bit each
 } Early;
+
+typedef struct { // a list in registers: where it is, how many elements it has, and what they are
+  u32 p, len;
+  Type *el;
+} Room;
 
 typedef struct {
   Type *ty;
@@ -36,13 +46,49 @@ typedef struct {
   struct {
     Sym *name;
     Early v;
+    Room list; // the name stands for this list
+    bool lost; // nothing is known of the name
   } k[32];
 
   u32 nk, base; // names known so far; the function being followed sees those from base on
   int depth, budget;
+
+  // Early reads.
+  bool scout, quiet; // the statements of a later round are followed; only the stepped numbers, no places
+  u8 deep;           // an element is read if fewer reads than this led to its place, else it is only asked for
+  u32 some;          // places asked for
+  u8 used, feeds[4]; // the stepped numbers that places follow from, and those that each of them follows from
+
+  struct {
+    u32 p, at;
+    Early v;
+    bool have;
+  } seen[24]; // elements that this look has read or asked for
+
+  u32 nseen;
+
+  struct {
+    u32 from, to;
+    Type *ty;
+  } cast[16]; // conversions made, so that one place is found to be one place
+
+  u32 ncast;
+
+  struct {
+    Node *n;
+    u32 call;
+    Early v;
+    bool have;
+  } done[32]; // xs[i] and f(x) in the program that this look has dealt with, and in which call
+
+  u32 ndone, call, ncall;
+  Room *rooms; // if set: the lists of the places are noted here, up to four
+  u32 *nrooms;
 } Look;
 
 static bool early(Look *o, Node *n, Type *want, Early *v);
+static bool element(Look *o, Node *n, Early *v, bool need);
+static bool visit(Look *o, Decl *d, Node *n, Early *v);
 
 static u32 in_reg(Lower *L, Early *v, Type *t) {
   if (!v->ty) v->ty = t;
@@ -53,17 +99,25 @@ static u32 in_reg(Lower *L, Early *v, Type *t) {
   return v->r;
 }
 
-static bool know(Look *o, Sym *s, Early v) {
+static bool note(Look *o, Sym *s, Early v, Room list, bool lost) {
+  u32 at = o->nk;
   for (u32 i = o->nk; i-- > o->base;)
     if (o->k[i].name == s) {
-      o->k[i].v = v;
-      return true;
+      at = i;
+      break;
     }
-  if (o->nk == 32) return false;
-  o->k[o->nk].name = s;
-  o->k[o->nk++].v = v;
+  if (at == 32) return false;
+  o->nk += at == o->nk;
+  o->k[at].name = s;
+  o->k[at].v = v;
+  o->k[at].list = list;
+  o->k[at].lost = lost;
   return true;
 }
+
+static bool know(Look *o, Sym *s, Early v) { return note(o, s, v, (Room){0}, false); }
+
+static void forget(Look *o, Sym *s) { note(o, s, (Early){0}, (Room){0}, true); }
 
 static bool constant(Look *o, Node *n, Early *v) {
   Lower *L = o->L;
@@ -86,10 +140,12 @@ static bool name(Look *o, Node *n, Early *v) {
   Lower *L = o->L;
   for (u32 i = o->nk; i-- > o->base;)
     if (o->k[i].name == n->sym) {
+      if (o->k[i].lost || o->k[i].list.el) return false;
       *v = o->k[i].v;
       return true;
     }
   if (o->depth) return constant(o, n, v);
+  if (o->scout && (n->sym == o->a->iv || n->sym == o->a->item)) return false; // a look does not count rounds
   if (n->sym == o->a->iv) {
     *v = (Early){.ty = o->a->ty, .r = o->i};
     return true;
@@ -99,7 +155,8 @@ static bool name(Look *o, Node *n, Early *v) {
     return spot(o, n, &s) && load(o, &s, v) && know(o, n->sym, *v);
   }
   if (L->asg[n->sym->id] == L->epoch) return false; // changes somewhere in this function
-  for (Node *s = o->a->body; s; s = s->next) {      // computed earlier in the same round
+  // Computed earlier in the same round. A look has walked those statements itself.
+  for (Node *s = o->scout ? NULL : o->a->body; s; s = s->next) {
     if (s->k != N_LET || s->sym != n->sym) continue;
     if (s->b || s->op || s->fl & NF_BANG || !early(o, s->a, NULL, v)) return false;
     if (!v->ty) in_reg(L, v, g_prim[P_INT]);
@@ -135,7 +192,7 @@ static bool operation(Look *o, Node *n, int op, Node *l, Node *r, Type *want, Ea
   if (shift && (b.i < 0 || b.i >= ty_size(t->ir) * 8)) return false;
   int fl = shift || div ? F_SAFE : 0;
   u32 x = in_reg(L, &a, t);
-  *v = (Early){.ty = t};
+  *v = (Early){.ty = t, .reads = a.reads > b.reads ? a.reads : b.reads, .dep = a.dep | b.dep};
   if (div && !(b.i & (b.i - 1)) && b.i == (i32)b.i && !ty_is_signed(t->ir)) { // by a power of two
     v->r = op == TK_REM ? op2i(L, IR_AND, t->ir, x, (i32)b.i - 1, 0)
                         : op2i(L, IR_SHR, t->ir, x, __builtin_ctzll((u64)b.i), F_SAFE);
@@ -255,14 +312,18 @@ static bool early(Look *o, Node *n, Type *want, Early *v) {
     if (!early(o, n->a, want, &a) || !a.ty) return false;
     u32 x = in_reg(L, &a, a.ty);
     *v = (Early){.ty = a.ty,
-                 .r = n->k == N_NEG ? op2(L, IR_SUBW, a.ty->ir, iconst(L, a.ty->ir, 0), x, 0) : vr(L, a.ty->ir)};
+                 .r = n->k == N_NEG ? op2(L, IR_SUBW, a.ty->ir, iconst(L, a.ty->ir, 0), x, 0) : vr(L, a.ty->ir),
+                 .reads = a.reads,
+                 .dep = a.dep};
     if (n->k == N_INV) emit(L, IR_NOT, a.ty->ir, v->r, x, 0, 0);
     return true;
   }
   case N_IDX:
+    if (o->scout) return element(o, n, v, true);
+    // fallthrough
   case N_FIELD: {
     Spot s;
-    return spot(o, n, &s) && load(o, &s, v);
+    return !o->scout && spot(o, n, &s) && load(o, &s, v);
   }
   case N_WCAST:
   case N_CALL: {
@@ -283,18 +344,503 @@ static bool early(Look *o, Node *n, Type *want, Early *v) {
         *v = a;
         return true;
       }
-      *v = (Early){.ty = t, .r = vr(L, t->ir)};
+      *v = (Early){.ty = t, .reads = a.reads, .dep = a.dep};
+      for (u32 i = 0; i < o->ncast; i++)
+        if (o->cast[i].from == a.r && o->cast[i].ty == t) {
+          v->r = o->cast[i].to;
+          return true;
+        }
+      v->r = vr(L, t->ir);
       Ins *c = emit(L, IR_CAST, t->ir, v->r, a.r, 0, 0);
       c->x = a.ty->ir;
       c->fl = F_WRAP;
+      if (o->scout && o->ncast < 16)
+        o->cast[o->ncast].from = a.r, o->cast[o->ncast].to = v->r, o->cast[o->ncast++].ty = t;
       return true;
     }
     if (w || find_var(L, f)) return false;
     Decl *d = find_decl(f, L->m);
-    return d && d->kind == D_FUN && follow(o, d, n, v);
+    // The stepped numbers must be exact, so they take only what follow() takes. Places may be guessed.
+    return d && d->kind == D_FUN && (o->scout && !o->quiet ? visit(o, d, n, v) : follow(o, d, n, v));
   }
   }
   return false;
+}
+
+// ---------------------------------------------------------------- early reads
+// A loop that picks its places with a number it steps itself, as in
+//
+//     for _ in 0..n
+//       x = next(x)
+//       a := root(parent!, x % size)
+//
+// jumps about in its lists, and once these are larger than the cache nearly every round waits for memory. But the
+// number of a later round follows from the number of this one by arithmetic alone. So two copies of it run ahead of
+// the loop. With the far one, 2 * EARLY rounds ahead, each round asks for the elements whose place follows from
+// the number. With the near one, EARLY rounds ahead, it reads those elements, which have arrived by then, and asks
+// for the elements that they lead to: parent[parent[i]] or size[parent[i]].
+//
+// The later round is foreseen, not run. Nothing is stored, a loop inside is taken to make one round, and what an
+// `if` may change is forgotten. So a look may ask for the wrong place. That costs time and nothing else: a read
+// stays inside its list, asking cannot fail, and the stepped numbers themselves are exact.
+#define EARLY 16 // rounds between the two looks, and from the near one to the round itself
+#define MANY 256 // a loop with fewer rounds does not earn back the start of the two copies
+#define STEPS 24 // statements of a round that a look follows
+
+static Room room(Look *o, Node *n) { // the list that a name stands for, also as an argument written xs!
+  Room none = {0};
+  if (n->k == N_MUT) n = n->a;
+  if (n->k != N_ID) return none;
+  for (u32 i = o->nk; i-- > o->base;)
+    if (o->k[i].name == n->sym) return o->k[i].list;
+  if (o->depth) return none;
+  Var *w = find_var(o->L, n->sym);
+  if (!w || w->moved || w->at.cat != C_REG || w->at.ty->kind != TY_LIST) return none;
+  ty_need(w->at.ty->elem);
+  return (Room){w->at.r[0], w->at.r[1], w->at.ty->elem};
+}
+
+static void did(Look *o, Node *n, u32 call, const Early *v) { // v: what it gave, if anything
+  if (o->ndone == 32) return;
+  o->done[o->ndone].n = n;
+  o->done[o->ndone].call = call;
+  o->done[o->ndone].v = v ? *v : (Early){0};
+  o->done[o->ndone++].have = v != NULL;
+}
+
+// xs[i] of a later round, if the place follows from a stepped number. need: its value is wanted; if not, a place
+// that an earlier look has asked for is left alone.
+static bool element(Look *o, Node *n, Early *v, bool need) {
+  Lower *L = o->L;
+  if (o->quiet) return false;
+  for (u32 k = 0; k < o->ndone; k++) // once is enough, and the second time would not look like the same place
+    if (o->done[k].n == n && o->done[k].call == o->call) {
+      *v = o->done[k].v;
+      return o->done[k].have;
+    }
+  Room l = room(o, n->a);
+  Early i;
+  if (!l.el || !early(o, n->b, g_prim[P_INT], &i)) return false;
+  u32 r = in_reg(L, &i, g_prim[P_INT]);
+  if (!i.dep || i.ty->kind != TY_INT || ty_size(i.ty->ir) != 8) return false;
+  bool ask = i.reads >= o->deep, read = !ask && need && l.el->kind == TY_INT;
+  if (!ask && !read) return false;
+  for (u32 k = 0; k < o->nseen; k++)
+    if (o->seen[k].p == l.p && o->seen[k].at == r) {
+      *v = o->seen[k].v;
+      return o->seen[k].have;
+    }
+  jcc(L, CC_GE, T_U64, r, l.len, o->skip, F_UNLIKELY); // also a hint stays inside the list
+  if (ask) {
+    u32 at = vr(L, T_PTR);
+    emit(L, IR_LEA, T_PTR, at, l.p, r, l.el->size);
+    emit(L, IR_PREFETCH, 0, 0, at, 0, 0);
+  } else {
+    *v = (Early){.ty = l.el, .r = vr(L, l.el->ir), .reads = (u8)(i.reads + 1), .dep = i.dep};
+    emit(L, IR_LDX, l.el->ir, v->r, l.p, r, 0);
+  }
+  o->some += ask;
+  o->used |= i.dep;
+  bool noted = !o->rooms;
+  for (u32 k = 0; !noted && k < *o->nrooms; k++) noted = o->rooms[k].p == l.p;
+  if (!noted && *o->nrooms < 4) o->rooms[(*o->nrooms)++] = l;
+  if (o->nseen < 24) {
+    o->seen[o->nseen].p = l.p;
+    o->seen[o->nseen].at = r;
+    o->seen[o->nseen].v = read ? *v : (Early){0};
+    o->seen[o->nseen++].have = read;
+  }
+  did(o, n, o->call, read ? v : NULL);
+  return read;
+}
+
+static void lose(Look *o, Node *n, bool all) { // forget the names that n may change; with all, also what follows n
+  for (; n; n = all ? n->next : NULL) {
+    switch (n->k) {
+    case N_SET:
+    case N_MUT:
+      if (n->a->k == N_ID) forget(o, n->a->sym);
+      break;
+    case N_SETT:
+      for (Node *t = n->a->a; t; t = t->next)
+        if (t->k == N_ID) forget(o, t->sym);
+      break;
+    case N_LET:
+    case N_BIND:
+    case N_FOR: forget(o, n->sym); break;
+    case N_LETT:
+      for (Node *t = n->b; t; t = t->next) forget(o, t->sym);
+      break;
+    }
+    lose(o, n->a, true);
+    lose(o, n->b, true);
+    lose(o, n->c, true);
+  }
+}
+
+static void look(Look *o, Node *n, bool all) { // the places in an expression whose value is not needed
+  for (; n && o->budget > 0; n = all ? n->next : NULL) {
+    Early e;
+    switch (n->k) {
+    case N_IDX:
+      if (!element(o, n, &e, false)) look(o, n->b, true);
+      break;
+    case N_CALL:
+      if (early(o, n, NULL, &e)) break;
+      if (n->a->k == N_FIELD) look(o, n->a->a, false);
+      look(o, n->b, true);
+      break;
+    default:
+      look(o, n->a, true);
+      look(o, n->b, true);
+      look(o, n->c, true);
+    }
+  }
+}
+
+static void walk(Look *o, Node *s, Early *ret, Type *rty, bool *got);
+
+// One statement of the later round. False: the round, or the function, ends here.
+static bool stmt(Look *o, Node *s, Early *ret, Type *rty, bool *got) {
+  Lower *L = o->L;
+  Early e, was;
+  switch (s->k) {
+  case N_LET:
+    if (!s->b && !s->op && !(s->fl & NF_BANG) && early(o, s->a, NULL, &e)) {
+      in_reg(L, &e, g_prim[P_INT]);
+      if (!know(o, s->sym, e)) forget(o, s->sym);
+    } else {
+      look(o, s->a, false);
+      forget(o, s->sym);
+    }
+    return true;
+  case N_SET:
+    if (s->a->k != N_ID) {
+      look(o, s->a, false);
+      look(o, s->b, false);
+    } else if (name(o, s->a, &was) && was.ty &&
+               (s->op ? operation(o, s, s->op, s->a, s->b, was.ty, &e) : early(o, s->b, was.ty, &e)) &&
+               (!e.ty || e.ty == was.ty)) {
+      in_reg(L, &e, was.ty);
+      know(o, s->a->sym, e);
+    } else {
+      look(o, s->b, false);
+      forget(o, s->a->sym);
+    }
+    return true;
+  case N_EXPR: look(o, s->a, false); return true;
+  case N_IF: // not followed: which way it goes is not known
+    look(o, s->a, false);
+    lose(o, s->b, true);
+    lose(o, s->c, true);
+    return true;
+  case N_WHILE: // one round of it
+    look(o, s->a, false);
+    walk(o, s->b, NULL, NULL, NULL);
+    return true;
+  case N_RET:
+    if (ret && s->a && early(o, s->a, rty, &e) && (!e.ty || e.ty == rty)) {
+      in_reg(L, &e, rty);
+      *ret = e;
+      *got = true;
+    } else if (s->a)
+      look(o, s->a, false);
+    return false;
+  case N_BREAK:
+  case N_CONTINUE: return false;
+  default: lose(o, s, false); return true;
+  }
+}
+
+static void walk(Look *o, Node *s, Early *ret, Type *rty, bool *got) {
+  for (; s && o->budget > 0; s = s->next)
+    if (!stmt(o, s, ret, rty, got)) return;
+}
+
+// A call in the later round: the numbers and lists it is given, then its statements.
+static bool visit(Look *o, Decl *d, Node *n, Early *v) {
+  Lower *L = o->L;
+  if (d->bad || d->m != L->m || d->ntparams || d->nparams > 6 || n->n != d->nparams) return false;
+  if (o->depth >= 3 || d->end - d->body > 1000) return false;
+  for (u32 i = 0; i < o->ndone; i++) // a value that is not found is looked at again for its places: not twice
+    if (o->done[i].n == n && o->done[i].call == o->call) {
+      *v = o->done[i].v;
+      return o->done[i].have;
+    }
+  Early arg[6];
+  Room list[6];
+  bool num[6];
+  u32 k = 0;
+  for (Node *x = n->b; x; x = x->next, k++) {
+    Param *p = &d->params[k];
+    if (x->k == N_NAMED) return false;
+    list[k] = p->ty->kind == TY_LIST ? room(o, x) : (Room){0};
+    num[k] = !list[k].el && p->ty->kind == TY_INT && p->mode == M_READ && early(o, x, p->ty, &arg[k]) &&
+             (!arg[k].ty || arg[k].ty == p->ty);
+    if (num[k])
+      in_reg(L, &arg[k], p->ty);
+    else if (!list[k].el)
+      look(o, x, false);
+  }
+  Node *body = read_body(L, d);
+  if (!body) return false;
+  u32 nk = o->nk, base = o->base, call = o->call;
+  o->base = nk;
+  o->depth++;
+  o->call = ++o->ncall;
+  for (u32 i = 0; i < k; i++) note(o, d->params[i].name, num[i] ? arg[i] : (Early){0}, list[i], !num[i] && !list[i].el);
+  bool got = false, number = d->ret && d->ret->kind == TY_INT;
+  walk(o, body, number ? v : NULL, d->ret, &got);
+  o->nk = nk;
+  o->base = base;
+  o->call = call;
+  o->depth--;
+  did(o, n, call, got ? v : NULL);
+  return got;
+}
+
+static int step_of(Ahead *a, Node *s) { // which stepped number this statement steps, or -1
+  for (u32 k = 0; k < a->nstep && s->k == N_SET && s->a->k == N_ID; k++)
+    if (a->step[k] == s->a->sym) return (int)k;
+  return -1;
+}
+
+static void bind(Look *o, const u32 *now) {
+  for (u32 k = 0; k < o->a->nstep; k++)
+    know(o, o->a->step[k], (Early){.ty = find_var(o->L, o->a->step[k])->at.ty, .r = now[k], .dep = (u8)(1 << k)});
+}
+
+// The stepped numbers of a round that starts with `now`: before each of its statements, and after the last. Gives -1,
+// or which number is not stepped by arithmetic alone.
+static int advance(Look *o, u32 *now, u32 (*before)[4]) {
+  Lower *L = o->L;
+  Ahead *a = o->a;
+  o->quiet = true;
+  o->nk = 0;
+  bind(o, now);
+  u32 j = 0;
+  int bad = -1;
+  for (Node *s = a->body; s && bad < 0; s = s->next, j++) {
+    for (u32 k = 0; before && j < STEPS && k < a->nstep; k++) before[j][k] = now[k];
+    int k = step_of(a, s);
+    Early e, was;
+    if (k >= 0) {
+      bool ok = j < STEPS && name(o, s->a, &was) &&
+                (s->op ? operation(o, s, s->op, s->a, s->b, was.ty, &e) : early(o, s->b, was.ty, &e)) &&
+                (!e.ty || e.ty == was.ty);
+      if (ok) {
+        now[k] = in_reg(L, &e, was.ty);
+        o->feeds[k] |= e.dep;
+        bind(o, now);
+      } else
+        bad = k;
+    } else if (s->k == N_LET && !s->b && !s->op && !(s->fl & NF_BANG) && early(o, s->a, NULL, &e)) {
+      in_reg(L, &e, g_prim[P_INT]);
+      if (!know(o, s->sym, e)) forget(o, s->sym);
+    } else
+      lose(o, s, false);
+  }
+  o->quiet = false;
+  return bad;
+}
+
+static void copies(Lower *L, Ahead *a, u32 *now, int which) { // work on copies: the registers get the result at the end
+  for (u32 k = 0; k < a->nstep; k++) {
+    int t = find_var(L, a->step[k])->at.ty->ir;
+    now[k] = vr(L, t);
+    mov(L, t, now[k], a->runner[k][which]);
+  }
+}
+
+static void put_back(Lower *L, Ahead *a, const u32 *now, int which) {
+  for (u32 k = 0; k < a->nstep; k++) mov(L, find_var(L, a->step[k])->at.ty->ir, a->runner[k][which], now[k]);
+}
+
+typedef struct {
+  u32 asks;          // places asked for
+  int bad;           // a number that is not stepped by arithmetic alone, or -1
+  u8 used, feeds[4]; // as in Look
+} Seen;
+
+// One look at the round that the copies `which` stand before: its places, as far as `deep` reads lead. The copies
+// move on by a round.
+static Seen glance(Lower *L, Ahead *a, int which, u8 deep, Room *rooms, u32 *nrooms) {
+  Look o = {.L = L,
+            .a = a,
+            .skip = new_label(L),
+            .budget = 400,
+            .scout = true,
+            .deep = deep,
+            .rooms = rooms,
+            .nrooms = nrooms};
+  u32 now[4], before[STEPS][4];
+  copies(L, a, now, which);
+  Seen seen = {.bad = advance(&o, now, before)};
+  if (seen.bad >= 0) return seen;
+  put_back(L, a, now, which);
+  o.nk = 0;
+  o.budget = 400;
+  u32 j = 0;
+  for (Node *s = a->body; s && j < STEPS; s = s->next, j++) {
+    bind(&o, before[j]);
+    if (step_of(a, s) < 0 && !stmt(&o, s, NULL, NULL, NULL)) break;
+  }
+  label(L, o.skip);
+  seen.asks = o.some;
+  seen.used = o.used;
+  memcpy(seen.feeds, o.feeds, sizeof seen.feeds);
+  return seen;
+}
+
+static bool leaves(Node *n, bool all) { // may end a round before its last statement
+  for (; n; n = all ? n->next : NULL)
+    if (n->k == N_CONTINUE || n->k == N_BREAK || n->k == N_RET || leaves(n->a, true) || leaves(n->b, true) ||
+        leaves(n->c, true))
+      return true;
+  return false;
+}
+
+static u32 sets(Node *n, Sym *x) { // how often these statements can give x a new value; many if that is not plain
+  u32 k = 0;
+  for (; n; n = n->next) {
+    switch (n->k) {
+    case N_SET: k += n->a->k == N_ID && n->a->sym == x; break;
+    case N_MUT: k += n->a->k == N_ID && n->a->sym == x ? 100 : 0; break;
+    case N_SETT:
+      for (Node *t = n->a->a; t; t = t->next) k += t->k == N_ID && t->sym == x ? 100 : 0;
+      break;
+    case N_LET:
+    case N_BIND:
+    case N_FOR: k += n->sym == x || (n->k == N_FOR && n->d && n->d->sym == x) ? 100 : 0; break;
+    case N_LETT:
+      for (Node *t = n->b; t; t = t->next) k += t->sym == x ? 100 : 0;
+      break;
+    case N_PICK:
+    case N_PICKX: // a pattern may take the name
+      for (Node *arm = n->b; arm; arm = arm->next)
+        for (Node *p = arm->a; p; p = p->next) {
+          k += p->sym == x ? 100 : 0;
+          for (Node *b = p->op == 3 ? p->a : NULL; b; b = b->next) k += b->sym == x ? 100 : 0;
+        }
+      break;
+    }
+    k += sets(n->a, x) + sets(n->b, x) + sets(n->c, x);
+  }
+  return k;
+}
+
+static void run(Lower *L, Ahead *a, int which) { // the copies `which` go EARLY rounds on
+  u32 left = vr(L, T_I64), top = new_label(L), now[4];
+  mov(L, T_I64, left, iconst(L, T_I64, EARLY));
+  emit(L, IR_LOOP, 0, 0, 0, 0, 0);
+  L->labref.p[top] |= L->reach;
+  label(L, top);
+  Look o = {.L = L, .a = a, .budget = 400, .scout = true};
+  copies(L, a, now, which);
+  (void)advance(&o, now, NULL);
+  put_back(L, a, now, which);
+  emit(L, IR_SUB, T_I64, left, left, 1, 0)->fl = F_SAFE | F_IMM;
+  jcci(L, CC_NE, T_I64, left, 0, top, F_LIKELY);
+  emit(L, IR_ENDLOOP, 0, 0, 0, 0, 0);
+}
+
+// Before a loop from lo to last, numbers of type t: does it step numbers of its own that lead to places? Then the two
+// copies of each start here, if the loop is long and the lists are large. rounds: the register that counts the
+// rounds, if the loop has one.
+void early_start(Lower *L, Ahead *a, u32 rounds, u32 lo, u32 last, int t) {
+  a->nstep = 0;
+  if (!a->body || !L->reach) return;
+  Node *end = a->body; // the first statement that may end a round early: steps come before it
+  while (end && !leaves(end, false)) end = end->next;
+  for (Node *s = a->body; s != end && a->nstep < 4; s = s->next) {
+    Sym *x = s->k == N_SET && s->a->k == N_ID ? s->a->sym : NULL;
+    bool seen = !x || x == a->iv || x == a->item;
+    for (u32 k = 0; k < a->nstep; k++) seen |= a->step[k] == x;
+    Var *w = seen ? NULL : find_var(L, x);
+    if (!w || w->moved || w->mode == VM_ITER || w->at.cat != C_REG || !w->at.var || w->at.ty->kind != TY_INT) continue;
+    u32 plain = 0;
+    for (Node *t = a->body; t != end; t = t->next) plain += t->k == N_SET && t->a->k == N_ID && t->a->sym == x;
+    if (sets(a->body, x) != plain) continue;
+    a->runner[a->nstep][0] = a->runner[a->nstep][1] = w->at.r[0]; // for the try below
+    a->step[a->nstep++] = x;
+  }
+  if (!a->nstep) return;
+  // Try both looks, to see what they ask for, and throw their code away again. A number that is stepped with more
+  // than arithmetic, or that leads to no place, is not followed: try again without it.
+  u32 code = L->code.n, extra = L->extra.n, nrooms;
+  Room rooms[4];
+  for (;;) {
+    nrooms = 0;
+    Seen far = glance(L, a, 1, 0, rooms, &nrooms), near = far;
+    if (far.bad < 0) near = glance(L, a, 0, 1, rooms, &nrooms);
+    L->code.n = code;
+    L->extra.n = extra;
+    L->reach = true;
+    int drop = far.bad;
+    if (drop < 0) {
+      u8 need = far.used | near.used;
+      for (bool more = true; more;) {
+        more = false;
+        for (u32 k = 0; k < a->nstep; k++)
+          if (need >> k & 1 && far.feeds[k] & ~need) need |= far.feeds[k], more = true;
+      }
+      for (u32 k = a->nstep; k-- > 0;)
+        if (!(need >> k & 1)) drop = (int)k;
+      a->near = near.asks > 0;
+    }
+    if (drop < 0) break;
+    for (u32 k = (u32)drop; k + 1 < a->nstep; k++) {
+      a->step[k] = a->step[k + 1];
+      a->runner[k][0] = a->runner[k][1] = a->runner[k + 1][0];
+    }
+    if (!--a->nstep) return;
+  }
+  if (!rounds) { // last - lo + 1; a range that wraps gives a number that is not MANY
+    u32 w[2] = {lo, last};
+    for (int i = 0; i < 2 && t != T_I64; i++) {
+      w[i] = vr(L, T_I64);
+      Ins *c = emit(L, IR_CAST, T_I64, w[i], i ? last : lo, 0, 0);
+      c->x = (u8)t;
+      c->fl = F_WRAP;
+    }
+    rounds = op2i(L, IR_ADDW, T_I64, op2(L, IR_SUBW, T_I64, w[1], w[0], 0), 1, 0);
+  }
+  u32 bytes = iconst(L, T_I64, 0), many = vr(L, T_BOOL), large = vr(L, T_BOOL);
+  for (u32 k = 0; k < nrooms; k++)
+    bytes = op2(L, IR_ADDW, T_I64, bytes, op2i(L, IR_MULW, T_I64, rooms[k].len, (i32)rooms[k].el->size, 0), 0);
+  Ins *q = emit(L, IR_CMP, T_I64, many, rounds, MANY, 0);
+  q->x = CC_GE;
+  q->fl = F_IMM;
+  q = emit(L, IR_CMP, T_U64, large, bytes, BIG, 0);
+  q->x = CC_GE;
+  q->fl = F_IMM;
+  a->on = op2(L, IR_AND, T_BOOL, many, large, 0);
+#ifdef HUZ_IR_CHECK // for tests: with HUZ_EARLY=always also a short loop over small lists looks ahead
+  const char *how = getenv("HUZ_EARLY");
+  if (how && !strcmp(how, "always")) a->on = iconst(L, T_BOOL, 1);
+#endif
+  for (u32 k = 0; k < a->nstep; k++) {
+    Val *at = &find_var(L, a->step[k])->at;
+    for (int which = 0; which < 2; which++) {
+      a->runner[k][which] = vr(L, at->ty->ir);
+      mov(L, at->ty->ir, a->runner[k][which], at->r[0]);
+    }
+  }
+  u32 off = new_label(L);
+  jz(L, a->on, off, 0);
+  run(L, a, 1);
+  for (u32 k = 0; k < a->nstep; k++) mov(L, find_var(L, a->step[k])->at.ty->ir, a->runner[k][0], a->runner[k][1]);
+  run(L, a, 1);
+  label(L, off);
+}
+
+// At the start of a round: the far look asks, the near look reads and asks on.
+void early_look(Lower *L, Ahead *a) {
+  u32 off = new_label(L);
+  jz(L, a->on, off, 0);
+  glance(L, a, 1, 0, NULL, NULL);
+  if (a->near) glance(L, a, 0, 1, NULL, NULL);
+  label(L, off);
 }
 
 // Loops with a step, such as for j in a..b by s: xs[j] = 1. If each round lands on another cache line of

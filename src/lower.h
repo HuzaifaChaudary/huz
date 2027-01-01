@@ -266,10 +266,16 @@ typedef struct { // a loop whose rounds look up map entries
   u32 n;
   Node *far[4]; // list[index] in a loop with a step
   u32 nfar;
+  Sym *step[4];     // early reads: numbers that the loop steps itself
+  u32 runner[4][2]; // the two copies of each that run ahead: near and far
+  u32 nstep, on;    // on: a register, true if the loop is long and its lists are large
+  bool near;        // the near copy finds places that follow from elements
 } Ahead;
 
 void look_ahead(Lower *L, Ahead *a, u32 i, u32 last, bool rev);
 void look_far(Lower *L, Ahead *a, u32 i, u32 jump, u32 wide, bool rev);
+void early_start(Lower *L, Ahead *a, u32 rounds, u32 lo, u32 last, int t);
+void early_look(Lower *L, Ahead *a);
 #define FAR_ROUNDS 96
 Node *read_body(Lower *L, Decl *d); // lower.c: the statements of another function in this file, or NULL
 

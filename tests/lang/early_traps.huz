@@ -1,0 +1,111 @@
+# Loops that read their places early (rule `early`, see early.huz), and a round that must stop the program: an index
+# that does not fit, or a number that overflows. The looks ahead meet that round many rounds before the program does.
+# They must say nothing, and the program must stop in the same round with the same message. An argument is the name
+# of a case and a number, as in direct=12. With a second argument the program shows how far it got.
+const N = 3000
+name := args()[0].split("=")[0]
+bad := args()[0].split("=")[1].to_int() or 0
+show := args().len > 1
+
+fun next(x: u64) u64 = x *% 6364136223846793005 +% 1442695040888963407
+
+# The list is shorter than the places the number leads to.
+fun direct(bad: int, show: bool) int
+  data := [i * 7 % 1000 for i in 0..bad * 250]
+  x: u64 = 1
+  sum := 0
+  for r in 0..2000
+    x = next(x)
+    sum += data[int((x >> 33) % 3000)]
+    if show and r % 50 == 0: say "direct {r} {sum}"
+  ret sum
+
+# One element leads out of the other list.
+fun chain(bad: int, show: bool) int
+  data := [i * 7 % 1000 for i in 0..N]
+  to := [u32((i * 31 + 5) % N) for i in 0..N]
+  if bad >= 0: to[bad * 211 % N] = u32(N + bad)
+  x: u64 = 2
+  sum := 0
+  for r in 0..2000
+    x = next(x)
+    sum += data[int(to[int((x >> 33) % 3000)])]
+    if show and r % 50 == 0: say "chain {r} {sum}"
+  ret sum
+
+fun root(parent!: [u32], start: u32) u32
+  i := start
+  while parent[int(i)] != i
+    parent[int(i)] = parent[int(parent[int(i)])]
+    i = parent[int(i)]
+  ret i
+fun joined(bad: int, show: bool) int
+  parent := [u32(i) for i in 0..N]
+  size: [u32] = [1: N]
+  for k in 0..8
+    if bad >= 0: parent[(bad * 211 + k * 377) % N] = u32(N + bad)
+  x: u64 = 42
+  for r in 0..N
+    x = next(x)
+    a := root(parent!, u32((x >> 32) % 3000))
+    x = next(x)
+    b := root(parent!, u32((x >> 32) % 3000))
+    if show and r % 50 == 0: say "joined {r} {a} {b}"
+    if a == b: continue
+    if size[int(a)] < size[int(b)]: a, b = b, a
+    parent[int(b)] = a
+    size[int(a)] += size[int(b)]
+  ret int(size[0])
+
+# The list gets shorter until a round finds nothing at its place.
+fun shorter(bad: int, show: bool) int
+  data := [i % 3 for i in 0..N]
+  x: u64 = 4
+  sum := 0
+  for r in 0..2900
+    x = next(x)
+    sum += data[int((x >> 33) % 3000) / 2]
+    if show and r % 50 == 0: say "shorter {r} {sum}"
+    if r % 2 == 0 or bad > 9: data.pop()
+  ret sum
+
+# The loop puts a shorter list into the variable.
+fun other(bad: int, show: bool) int
+  data := [i * 7 % 1000 for i in 0..N]
+  x: u64 = 5
+  sum := 0
+  for r in 0..1500
+    x = next(x)
+    sum += data[int((x >> 33) % 3000)]
+    if show and r % 50 == 0: say "other {r} {sum}"
+    if r == 700 + bad: data = [r + i for i in 0..2990]
+  ret sum
+
+# The number itself overflows in a round, or does not fit where the program puts it. The copies wrap and go on.
+fun grows(bad: int, show: bool) int
+  data := [i * 7 % 1000 for i in 0..N]
+  x := 3 + bad
+  sum := 0
+  for r in 0..200
+    x = x * 3 + 1
+    sum += data[int(u64(x) % 3000)]
+    if show and r % 10 == 0: say "grows {r} {sum}"
+  ret sum
+fun narrow(bad: int, show: bool) int
+  data := [i * 7 % 1000 for i in 0..N]
+  x: u64 = 6
+  sum := 0
+  for r in 0..2000
+    x = next(x)
+    sum += data[int(u8((x >> 33) % u64(250 + 1)))] + data[int(u16((x >> 40) % 65600)) % 3000]
+    if show and r % 50 == 0: say "narrow {r} {sum} {bad}"
+  ret sum
+
+if name == "direct": say direct(bad, show)
+if name == "chain": say chain(bad, show)
+if name == "joined": say joined(bad, show)
+if name == "shorter": say shorter(bad, show)
+if name == "other": say other(bad, show)
+if name == "grows": say grows(bad, show)
+if name == "narrow": say narrow(bad, show)
+say "no mistake found"

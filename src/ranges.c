@@ -1850,6 +1850,21 @@ static void one_list(Held *h, u32 a, u32 b) {
 
 static void spoil(Held *h, u32 i) { top(h, i)->spoiled = true; }
 
+// Is the address that instruction k makes only a hint to the processor (see ahead.c)? Then the list is neither read
+// nor changed through it. True if the next instruction asks for the memory there and no other instruction has the
+// number of the register in it, as a register or as anything else.
+static bool hint_only(const IrFunc *f, u32 k) {
+  const Ins *q = &f->code[k];
+  if (k + 1 >= f->ncode || f->code[k + 1].op != IR_PREFETCH || f->code[k + 1].a != q->dst) return false;
+  for (u32 i = 0; i < f->ncode; i++) {
+    const Ins *n = &f->code[i];
+    if (i != k && i != k + 1 && (n->dst == q->dst || n->a == q->dst || n->b == q->dst || n->c == q->dst)) return false;
+  }
+  for (u32 i = 0; i < f->nextra; i++)
+    if (f->extra[i] == q->dst) return false;
+  return true;
+}
+
 // Which pointers of this function are the same list, and which lists are out of sight.
 static void groups(Whole *w, u32 fi) {
   const IrFunc *f = w->fs[fi];
@@ -1967,6 +1982,9 @@ static void groups(Whole *w, u32 fi) {
         }
       break;
     }
+    case IR_LEA:
+      if (hint_only(f, k)) break;
+      // fallthrough
     default: // LEA, BITS, CAST and arithmetic: a pointer that gets there is lost sight of
       if (PTR(q->dst)) spoil(h, at + q->dst);
       if (PTR(q->a)) spoil(h, at + q->a);

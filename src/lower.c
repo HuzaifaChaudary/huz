@@ -1957,6 +1957,7 @@ static void range_round(Lower *L, Range *g, Node *n, Ahead *early, i64 vlo, i64 
   Loop lp;
   u32 top = new_label(L), cont = new_label(L);
   int t = g->t->ir;
+  if (early->body && ON(early)) early_start(L, early, g->rounds, g->lo, g->last, t);
   mov(L, t, g->i, g->rev ? g->last : g->lo);
   u32 left = g->rounds ? vr(L, T_I64) : 0;
   if (left) mov(L, T_I64, left, g->rounds);
@@ -1974,6 +1975,7 @@ static void range_round(Lower *L, Range *g, Node *n, Ahead *early, i64 vlo, i64 
   }
   if (early->n) look_ahead(L, early, g->i, g->rev ? g->lo : g->last, g->rev);
   if (early->nfar) look_far(L, early, g->i, g->jump, g->wide, g->rev);
+  if (early->nstep) early_look(L, early);
   body(L, n, arg);
   scope_close(L, nv, nh);
   if (L->reach) loop_back(L, &lp, n);

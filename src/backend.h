@@ -10,6 +10,7 @@ extern uint8_t g_build_id[16];
 // own; llvm.c has more.
 #define FRONT_SWITCHES(X)                                                                          \
   X(ahead)   /* loops fetch map entries and far-apart elements before they need them */            \
+  X(early)   /* loops that step a number to pick their places read those places early */           \
   X(once)    /* index and overflow checks of a loop are made once, before it starts */             \
   X(ranges)  /* checks that can never fail are left out, see ranges.c */                           \
   X(choose)  /* small ifs become choices without a jump, see choose.h (needs ranges) */            \
