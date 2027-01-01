@@ -79,8 +79,9 @@ fun _store(path, text: str, how: int) bool
 # the computer stops in the middle. The permissions stay.
 fun replace(path, text: str) bool
   at := copy path
-  if i := info(path, follow: false)
-    if i.link: at = real(path) or copy path
+  for i in 0..40 # a link stays, and what it leads to is replaced, also if that is not there yet
+    to := target(at) else break
+    at = join(parent(at), to)
   new := _free_name(at, _NEW) else ret false
   h := _open(new, _WRITE)
   if h < 0: ret false
@@ -181,7 +182,13 @@ fun copy_to(path, to: str) bool
     elif e.link: ok = link(target(from) or "", at)
     else: ok = _copy(from, at)
     if not ok: ret false
-  ret true
+  for e in rev all # a folder that nobody may write into only now
+    if e.folder and not _same_mode(join(path, e.name), join(to, e.name)): ret false
+  ret _same_mode(path, to)
+
+fun _same_mode(path, to: str) bool
+  i := info(path) else ret false
+  ret set_mode(to, i.mode)
 
 # Makes `at` a link that leads to `to`, or with `hard` a second name of the same file.
 fun link(to, at: str, hard: bool = false) bool = _link(to, at, hard)

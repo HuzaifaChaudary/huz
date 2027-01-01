@@ -7,6 +7,14 @@ enum { F_READ, F_WRITE, F_APPEND, F_CHANGE, F_NEW, F_PRIVATE = 8 }; // file_open
 
 enum { K_FILE = 1, K_FOLDER, K_LINK, K_OTHER }; // file_info, as the letters f, d, l, o in file_list
 
+// Is it "/" or "C:/"? Nobody wants to delete that, but a path that was put together from an empty text looks like it
+static bool whole_disk(const char *p, int64_t n) {
+  if (n > 2 && p[1] == ':') p += 2, n -= 2;
+  int64_t i = 0;
+  while (i < n && (p[i] == '/' || p[i] == '\\' || p[i] == '.')) i++;
+  return i == n && *p != '.';
+}
+
 #ifdef _WIN32
 #include "rt_files_win.h"
 #else
@@ -339,13 +347,14 @@ static int64_t remove_tree(int64_t dir, const char *name, Path *at, int64_t n) {
   return r < 0 ? r : CALL(unlinkat, (int)dir, name, AT_REMOVEDIR);
 }
 
-int64_t huz_file_remove(const char *p, int64_t n,
-                        int64_t all) { // a file, a link, or an empty folder; all: what is in it, too
+// Deletes a file, a link or an empty folder. all: a folder with everything in it
+int64_t huz_file_remove(const char *p, int64_t n, int64_t all) {
   static const char WHAT[] = "cannot delete";
   huz_outside = 1;
   Path path;
   if (!path_of(&path, p, n, WHAT)) return -1;
   if (all) {
+    if (whole_disk(p, n)) return refused(WHAT, p, n, "this is the whole disk");
     Path at = path;
     const int64_t r = remove_tree(AT_FDCWD, path.s, &at, n);
     return r < 0 ? failed(WHAT, at.s, (int64_t)strlen(at.s), r) : 1;
@@ -427,7 +436,8 @@ int64_t huz_file_link(const char *p, int64_t n, const char *at, int64_t m, int64
   huz_outside = 1;
   Path a, b;
   if (!path_of(&a, p, n, WHAT) || !path_of(&b, at, m, WHAT)) return -1;
-  const int64_t r = hard ? CALL(linkat, AT_FDCWD, a.s, AT_FDCWD, b.s, 0) : CALL(symlinkat, a.s, AT_FDCWD, b.s);
+  const int64_t r =
+      hard ? CALL(linkat, AT_FDCWD, a.s, AT_FDCWD, b.s, AT_SYMLINK_FOLLOW) : CALL(symlinkat, a.s, AT_FDCWD, b.s);
   return r < 0 ? failed(WHAT, at, m, r) : 1;
 }
 #endif

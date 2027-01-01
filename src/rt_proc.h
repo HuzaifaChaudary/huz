@@ -349,7 +349,7 @@ __attribute__((used)) static _Noreturn void child(Child *c) {
 }
 
 static int64_t spawn(const Start *s) {
-  static char stack[32768] __attribute__((aligned(16)));
+  char stack[32768] __attribute__((aligned(16)));
   Child c = {.s = s, .env = env_all()};
   uint64_t all = ~0ull;
   CALL(rt_sigprocmask, 0, &all, &c.signals, 8); // SIG_BLOCK: no handler may run while two programs share the memory

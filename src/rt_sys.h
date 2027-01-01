@@ -8,8 +8,14 @@
 //   CALL              a call of the system: 0 or more, or less than 0 for an error, which is -errno. Linux: always the
 //                     kernel, also inside the compiler, so that `huz run` and a finished program do the same. Not on Windows
 //
+// Errors are the numbers of errno.h on all systems, less than 0. rt_sys_win.h translates those of Windows.
+//
 // Every function for programs gives 0 or more if it worked and less than 0 if not, or a null pointer. They change
 // nothing of the memory lists of compiled code but through huz_alloc and huz_free.
+
+#include <errno.h>
+
+enum { OTHER_CODES = 100000 }; // numbers of Windows that errno has no name for, added to this
 
 #define PER_THREAD // what each thread has for itself, as soon as there are threads
 
@@ -35,7 +41,65 @@ static int64_t failed(const char *what, const char *name, int64_t n, int64_t cod
   return refused(what, name, n, NULL);
 }
 
-static const char *reason(int64_t code); // for each system, below
+static const char *reason(int64_t code) {
+  switch (-code) {
+  case ENOENT: return "there is no such file or folder";
+  case EACCES:
+  case EPERM: return "this is not allowed";
+  case EEXIST: return "it is there already";
+  case ENOTDIR: return "a part of the path is not a folder";
+  case EISDIR: return "it is a folder";
+  case ENOTEMPTY: return "the folder is not empty";
+  case ENOSPC: return "the disk is full";
+#ifdef EDQUOT
+  case EDQUOT: return "your share of the disk is used up";
+#endif
+  case EROFS: return "the disk can only be read";
+  case EFBIG: return "the file is too large";
+  case EMFILE:
+  case ENFILE: return "too many files and connections are open";
+  case ENAMETOOLONG: return "the name is too long";
+  case ELOOP: return "a link leads back to itself";
+  case EXDEV: return "it is on another disk";
+  case EBUSY:
+  case ETXTBSY: return "it is in use";
+  case EIO: return "the device does not work";
+  case ENXIO:
+  case ENODEV: return "there is no such device";
+  case EINVAL: return "the system does not accept this";
+  case EOPNOTSUPP:
+#if ENOTSUP != EOPNOTSUPP
+  case ENOTSUP:
+#endif
+  case ENOSYS: return "the system cannot do this";
+  case ENOMEM:
+  case ENOBUFS: return "there is not enough memory";
+  case EBADF: return "it is closed";
+  case EAGAIN: return "nothing is there yet";
+  case EINTR: return "a signal came";
+  case ENOEXEC: return "this is not a program for this computer";
+  case ESRCH:
+  case ECHILD: return "there is no such program";
+  case EPIPE: return "the other side has closed";
+  case ECONNRESET:
+  case ECONNABORTED: return "the other side has broken the connection";
+  case ECONNREFUSED: return "nobody is listening there";
+  case ETIMEDOUT: return "no answer came in time";
+  case EADDRINUSE: return "another program uses this address";
+  case EADDRNOTAVAIL: return "this computer does not have that address";
+  case EAFNOSUPPORT: return "the system does not know this kind of address";
+  case ENETDOWN:
+  case ENETUNREACH:
+#ifdef EHOSTDOWN
+  case EHOSTDOWN:
+#endif
+  case EHOSTUNREACH: return "there is no way to that computer";
+  case ENOTCONN: return "there is no connection";
+  case EMSGSIZE: return "the message is too long";
+  case E2BIG: return "the arguments are too long";
+  default: return NULL;
+  }
+}
 
 // ---------------------------------------------------------------- texts
 typedef struct {
@@ -91,7 +155,7 @@ HuzPN huz_sys_problem(void) {
   } else {
     char number[24];
     grow_text(&g, "error ");
-    grow_add(&g, number, huz_fmt_int(number, trouble.code < 0 ? -trouble.code : trouble.code));
+    grow_add(&g, number, huz_fmt_int(number, -trouble.code % OTHER_CODES));
     grow_text(&g, " of the system");
   }
   return grow_end(&g);
@@ -103,16 +167,17 @@ static int64_t until(int64_t ms) { // less than 0: no limit
   return ms < 0 || ms > (INT64_MAX - now) / 1000000 ? INT64_MAX : now + ms * 1000000;
 }
 
+#ifndef __linux__
 static int64_t left(int64_t deadline) { // milliseconds, rounded up; -1 without a limit
   if (deadline == INT64_MAX) return -1;
   const int64_t ns = deadline - sys_clock();
   return ns <= 0 ? 0 : ns > 1000000000000000 ? 1000000000 : (ns + 999999) / 1000000;
 }
+#endif
 
 #ifdef _WIN32
 #include "rt_sys_win.h"
 #else
-#include <errno.h>
 #include <poll.h>
 #include <signal.h>
 #include <sys/resource.h>
@@ -137,62 +202,6 @@ static int64_t or_error(int64_t r) { return r < 0 ? -errno : r; }
     }                                                                \
     again_;                                                          \
   })
-
-static const char *reason(int64_t code) {
-  switch (-code) {
-  case ENOENT: return "there is no such file or folder";
-  case EACCES:
-  case EPERM: return "this is not allowed";
-  case EEXIST: return "it is there already";
-  case ENOTDIR: return "a part of the path is not a folder";
-  case EISDIR: return "it is a folder";
-  case ENOTEMPTY: return "the folder is not empty";
-  case ENOSPC: return "the disk is full";
-  case EDQUOT: return "your share of the disk is used up";
-  case EROFS: return "the disk can only be read";
-  case EFBIG: return "the file is too large";
-  case EMFILE:
-  case ENFILE: return "too many files and connections are open";
-  case ENAMETOOLONG: return "the name is too long";
-  case ELOOP: return "a link leads back to itself";
-  case EXDEV: return "it is on another disk";
-  case EBUSY:
-  case ETXTBSY: return "it is in use";
-  case EIO: return "the device does not work";
-  case ENXIO:
-  case ENODEV: return "there is no such device";
-  case EINVAL: return "the system does not accept this";
-  case EOPNOTSUPP:
-#if ENOTSUP != EOPNOTSUPP
-  case ENOTSUP:
-#endif
-  case ENOSYS: return "the system cannot do this";
-  case ENOMEM:
-  case ENOBUFS: return "there is not enough memory";
-  case EBADF: return "it is closed";
-  case EAGAIN: return "nothing is there yet";
-  case EINTR: return "a signal came";
-  case ENOEXEC: return "this is not a program for this computer";
-  case ESRCH:
-  case ECHILD: return "there is no such program";
-  case EPIPE: return "the other side has closed";
-  case ECONNRESET:
-  case ECONNABORTED: return "the other side has broken the connection";
-  case ECONNREFUSED: return "nobody is listening there";
-  case ETIMEDOUT: return "no answer came in time";
-  case EADDRINUSE: return "another program uses this address";
-  case EADDRNOTAVAIL: return "this computer does not have that address";
-  case EAFNOSUPPORT: return "the system does not know this kind of address";
-  case ENETDOWN:
-  case ENETUNREACH:
-  case EHOSTDOWN:
-  case EHOSTUNREACH: return "there is no way to that computer";
-  case ENOTCONN: return "there is no connection";
-  case EMSGSIZE: return "the message is too long";
-  case E2BIG: return "the arguments are too long";
-  default: return NULL;
-  }
-}
 
 // ---------------------------------------------------------------- paths
 typedef struct {

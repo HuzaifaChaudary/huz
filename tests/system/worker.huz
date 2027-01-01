@@ -1,0 +1,143 @@
+# Does what tests/system/run.py asks for with the libraries files, input and os. Each line of the input is a request: words
+# in hexadecimal digits, the first one says what to do. Each line of the output is an answer: 1 and values if it worked,
+# 0 and the reason if it did not.
+use files, input, os
+
+src := input.stdin()
+open: [files.File] = []
+running: [os.Program] = []
+while line := src.next()
+  w := [str(must(x.unhex())) for x in line.split(" ")]
+  if w[0] == "open"
+    if f := files.open(w[1], write: w[2] == "w")
+      open.push(f)
+      yes([])
+    else: no()
+  elif w[0] == "start"
+    if p := os.start([copy x for x in w[2..]], folder: w[1])
+      running.push(p)
+      yes([])
+    else: no()
+  elif w[0] in ["read_at", "write_at", "truncate", "lock", "unlock"]: with_file(w, open[number(w[1])]!)
+  elif w[0] == "close_last"
+    f := open.pop() else break
+    done(files.close(f))
+  elif w[0] in ["give", "finish", "take", "wait", "stop"]: with_program(w, running[number(w[1])]!)
+  elif w[0] == "forget"
+    p := running.pop() else break
+    os.close(p)
+    yes([])
+  else: whole(w)
+
+fun number(text: str) int = must(text.to_int())
+
+fun yes(values: [str]): say "1" + [" " + v.hex() for v in values].join("")
+fun no(): say "0 {files.problem().hex()}"
+
+fun done(ok: bool)
+  if ok: yes([])
+  else: no()
+
+fun text(value: str?)
+  if v := value: yes([copy v])
+  else: no()
+
+fun entries(all: [files.Entry]?)
+  if found := all: yes([e.name + (if e.folder then "/" elif e.link then "@" else "") for e in found])
+  else: no()
+
+fun with_file(w: [str], f!: files.File)
+  into := ""
+  pick w[0]
+    "read_at"
+      if f.read_at(into!, number(w[2]), number(w[3])) >= 0: yes([into])
+      else: no()
+    "write_at": done(f.write_at(w[3], number(w[2])))
+    "truncate": done(f.truncate(number(w[2])) and f.size() == number(w[2]) and f.sync())
+    _: yes(["{f.lock(shared: w[2] == "s", ms: number(w[3]))}"])
+
+fun with_program(w: [str], p!: os.Program)
+  into := ""
+  pick w[0]
+    "give": done(p.write(w[2]))
+    "finish"
+      p.finish()
+      yes([])
+    "take"
+      n := p.read(into!, number(w[2]))
+      yes(["{n}", into])
+    "wait": yes(["{p.wait(number(w[2])) or -2}"])
+    _
+      p.stop(w[2] == "now")
+      yes([])
+
+fun whole(w: [str])
+  pick w[0]
+    "read": text(files.read(w[1]))
+    "write": done(files.write(w[1], w[2]))
+    "append": done(files.append(w[1], w[2]))
+    "replace": done(files.replace(w[1], w[2]))
+    "info"
+      if i := files.info(w[1], follow: w[2] == "")
+        yes([if i.folder then "d" elif i.link then "l" else "f", "{i.size}", "{i.changed}", "{i.mode}"])
+      else: no()
+    "list": entries(files.list(w[1]))
+    "walk": entries(files.walk(w[1]))
+    "space": yes(["{files.space(w[1]) or -1}"])
+    "make": done(files.make(w[1]))
+    "remove": done(files.remove(w[1]))
+    "remove_all": done(files.remove_all(w[1]))
+    "rename": done(files.rename(w[1], w[2]))
+    "copy": done(files.copy_to(w[1], w[2]))
+    "link": done(files.link(w[1], w[2], hard: w[3] == "hard"))
+    "target": text(files.target(w[1]))
+    "real": text(files.real(w[1]))
+    "set_mode": done(files.set_mode(w[1], number(w[2])))
+    "set_changed": done(files.set_changed(w[1], number(w[2])))
+    "temp_file": text(files.temp_file(w[1]))
+    "temp_folder": text(files.temp_folder())
+    "name": yes([files.name(w[1]), files.parent(w[1]), files.ending(w[1]), files.join(w[1], w[2])])
+    "lines": by_line(w[1], w[2])
+    "run"
+      if r := os.run([copy x for x in w[4..]], input: w[1], ms: number(w[2]), folder: w[3])
+        yes(["{r.code}", copy r.out, copy r.err])
+      else: no()
+    "env": text(os.env(w[1]))
+    "envs": yes(["{k}={v}" for k, v in os.envs()])
+    "set_env": done(os.set_env(w[1], w[2]))
+    "remove_env": done(os.remove_env(w[1]))
+    "folder": text(os.folder())
+    "enter": done(os.enter(w[1]))
+    "about": yes([os.name(), os.processor(), "{os.cores()}", "{os.pid()}", "{os.memory()}", os.computer(), must(os.program()),
+                  os.home(), os.temp(), "{os.width()}", "{os.height()}", "{os.is_terminal(0)}", "{os.now()}"])
+    "random": yes([str(os.random(number(w[1])))])
+    "sleep"
+      t := clock()
+      os.sleep(number(w[1]))
+      yes(["{clock() - t}"])
+    "stopped": yes(["{os.stopped()}"])
+    _: panic("what is {w[0]}?")
+
+# Reads a file in one of the three ways and gives its lines again, each with its end.
+fun by_line(path, how: str)
+  if src := input.open(path): each_line(src, how)
+  else: no()
+
+fun each_line(own src: input.Reader, how: str)
+  all := ""
+  n := 0
+  if how == "next"
+    while line := src.next()
+      all += line + "\n"
+      n += 1
+  elif how == "into"
+    line := ""
+    while src.next_into(line!)
+      all += line + "\n"
+      n += 1
+  else
+    while part := src.piece()
+      for line in part.lines()
+        all += line + "\n"
+        n += 1
+  yes([all, "{n}"])
