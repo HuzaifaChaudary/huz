@@ -12,6 +12,11 @@
                           NAME.cuts holds the number of functions that build -O cuts into their first tests
                           and the rest, and the number of values that all the rests get, with HUZ_NO=unroll,
                           so that both are the same on every processor. That build is run as well.
+                          NAME.picks holds the number of choices between two neighbours of a list that build -O
+                          makes without a jump, with HUZ_LLVM_PICKS=128, so that it is the same on every
+                          processor and lists of 128 bytes are long ones, which keep the jump. That build is run
+                          as well, and one in which a list is a long one from 4 MB on. In both, each choice
+                          must have the fence that keeps the jump of long lists a jump.
                           NAME.twos holds the number of loops that build -O tells LLVM to copy twice; it is
                           counted on Apple's processors only, where that rule is.
                           NAME.tables holds the number of loops of which build -O makes 16 or 32 rounds at
@@ -114,6 +119,18 @@ def program(o, name, backend, tmp):
             if code != 0 or [len(rests), gets] != [int(x) for x in want.split()]:
                 return f"build -O cuts {len(rests)} functions in two, whose rests get {gets} values, instead of {want.strip()}" if code == 0 else f"--emit-ll: exit code {code}"
             starts.append(("without unroll: ", [cut]))
+        want = read(base + ".picks")
+        if want is not None:
+            for near in ("128", "4194304"):
+                ll, picked = exe + f".picks{near}.ll", os.path.join(tmp, backend + "-" + name + "-picks" + near + o.ending)
+                code, out, err = run([o.compiler, "build", "-O", "--emit-ll", ll, name + ".huz", "-o", picked], folder, timeout=60, env={"HUZ_LLVM_PICKS": near})
+                parts = "".join(read(os.path.join(tmp, f)) for f in sorted(os.listdir(tmp)) if f == os.path.basename(ll) or f.startswith(os.path.basename(ll) + "."))
+                picks = len(re.findall(r"^  ; a choice between two neighbours without a jump$", parts, re.M))
+                if code != 0 or picks != int(want):
+                    return f"build -O makes {picks} choices between neighbours without a jump instead of {int(want)}" if code == 0 else f"--emit-ll: exit code {code}"
+                if len(re.findall(r"^  call void asm sideeffect ", parts, re.M)) != picks:
+                    return "a choice between neighbours has no fence in front of the step that long lists take"
+                starts.append((f"with picks in lists under {near} bytes: ", [picked]))
         want = read(base + ".twos")
         if want is not None and sys.platform == "darwin" and platform.machine() == "arm64":
             ll = exe + ".twos.ll"

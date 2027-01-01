@@ -297,7 +297,8 @@ static inline bool rt_never_returns(uint32_t id) { return id == RT_trap || id ==
   X(kept)    /* what a function gives back as it got it, the caller does not take from the result */  \
   X(small)   /* LLVM is told to inline small functions, see looks_large() */                            \
   X(streams) /* Apple: a loop that reads three to five places and writes one gets two copies */         \
-  X(bytes)   /* a loop that moves bits of bytes and looks them up in a small table, see llvm_bytes.h */
+  X(bytes)   /* a loop that moves bits of bytes and looks them up in a small table, see llvm_bytes.h */ \
+  X(picks)   /* a short list: the smaller of two neighbours is chosen without a jump, see llvm_picks.h */
 
 enum {
 
@@ -389,6 +390,8 @@ typedef struct { // facts about the module, shared by the parts it is split into
   uint32_t off;  // optimisations that are switched off, one bit per OPT_*
   bool any_nest; // for tests: run nests in step even if that does not pay
   uint32_t line_least; // LINE_LEAST, or what a test has set: see llvm_lines.h
+  uint32_t pick_small, pick_small_f; // llvm_picks.h: from so many bytes on a list is a long one; _f: of floats
+  bool pick_fence, pick_fence_f, n2; // llvm_picks.h; n2: the processor is a Neoverse N2
   uint8_t more_lanes; // for tests: and so many rounds at a time (12 or 16)
   uint8_t scan_one, scan_bytes; // a search: a look at so many elements, vectors of so many bytes, see llvm_scans.h
   bool fuses;    // there are sums of products with one rounding
@@ -1968,15 +1971,18 @@ static void emit_ins(Em *e, const Ins *n) {
     break;
   }
   case IR_RET: ret(e, n); break;
-  case IR_NOP: // from llvm_jam.h, llvm_chains.h and llvm_lines.h
+  case IR_NOP: // from llvm_jam.h, llvm_chains.h, llvm_lines.h and llvm_picks.h
     if (n->a == 4 && !n->x) { // the counter b has not reached the end c: the loop behind has a round to make
       const Val known = icmp(e, n->fl & F_NOT ? "sgt" : "slt", use(e, n->b), use(e, n->c));
       P("  call void @llvm.assume(i1 ", known, ")\n");
       e->used.assume = true;
+    } else if (n->a == 6 && !n->x) { // llvm_picks.h: what stands behind this is not to be run before its jump
+      P("  call void asm sideeffect \"\", \"\"() nounwind willreturn memory(inaccessiblemem: readwrite)\n");
     } else if (n->a && !n->x)
       P(n->a == 1   ? "  ; four rounds of a loop at once\n"
         : n->a == 2 ? "  ; a chain in parts\n"
-                    : "  ; four rows of a nest\n");
+        : n->a == 3 ? "  ; four rows of a nest\n"
+                    : "  ; a choice between two neighbours without a jump\n");
     break;
   default: break; // LABEL, LOOP, ENDLOOP: emit_func handles them
   }
@@ -2037,6 +2043,7 @@ static void alias_metadata(Em *e, const uint32_t *classes) {
 #include "llvm_vectors.h"
 #include "llvm_scans.h"
 #include "llvm_bytes.h"
+#include "llvm_picks.h"
 
 // Might LLVM make this loop work on vectors: it holds no other loop, and only its counter ends it?
 static bool only_counts(const Em *e, uint32_t loop) {
@@ -2229,6 +2236,12 @@ static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, u
     analyse(e, f = lined, classes);
     if (enabled(e->mod, OPT_lanes)) find_nests(e);
   }
+  IrFunc *picked = e->mod->pick_small && enabled(e->mod, OPT_picks) ? pick_steps(e, f) : NULL;
+  if (picked) {
+    while (e->nnest) free_nest(e->nest[--e->nnest]);
+    analyse(e, f = picked, classes);
+    if (enabled(e->mod, OPT_lanes)) find_nests(e);
+  }
   e->nvloop = 0;
   if (enabled(e->mod, OPT_vectors)) find_vectors(e);
   e->nscan = 0;
@@ -2279,7 +2292,7 @@ static void emit_func(Em *e, uint32_t fi, const char *linkage, uint32_t level, u
   strcpy(e->prefix, "L");
   emit_code(e, 0, f->ncode);
   while (e->nnest) free_nest(e->nest[--e->nnest]);
-  free_copy(jammed), free_copy(cut), free_copy(lined);
+  free_copy(jammed), free_copy(cut), free_copy(lined), free_copy(picked);
   e->f = whole;
   room(&e->t, 128);
   if (e->open) P("  unreachable\n");
@@ -3305,6 +3318,18 @@ static void prepare(Mod *mod, const IrModule *m) {
   uint32_t nf = m->nfuncs, sp = 0;
   mod->m = m, mod->any_nest = getenv("HUZ_LLVM_NESTS") != NULL;
   mod->line_least = getenv("HUZ_LLVM_LINES") ? (uint32_t)atoi(getenv("HUZ_LLVM_LINES")) : LINE_LEAST; // for tests
+#if defined __x86_64__
+  mod->pick_small = mod->pick_small_f = PICK_X86;
+#elif defined __APPLE__
+  mod->pick_small = mod->pick_small_f = PICK_ARM;
+#else
+  mod->pick_small = mod->n2 ? PICK_N2 : PICK_ARM, mod->pick_small_f = PICK_N2;
+#endif
+  mod->pick_fence = PICK_FENCE, mod->pick_fence_f = false;
+  if (getenv("HUZ_LLVM_PICKS")) { // for tests: the same on every processor
+    mod->pick_small = mod->pick_small_f = (uint32_t)strtoul(getenv("HUZ_LLVM_PICKS"), NULL, 10) & INT32_MAX;
+    mod->pick_fence = mod->pick_fence_f = true;
+  }
   if (mod->any_nest) mod->more_lanes = !strcmp(getenv("HUZ_LLVM_NESTS"), "16") ? 16 : !strcmp(getenv("HUZ_LLVM_NESTS"), "12") ? 12 : 0;
   mod->scan_one = mod->triple && !strncmp(mod->triple, "aarch64", 7) ? SCAN_ONE_ARM_SERVER : SCAN_ONE; // Apple: arm64
   mod->scan_bytes = SCAN_BYTES;
@@ -3391,6 +3416,7 @@ static bool pool_run(Pool *p, const IrModule *m, const LlvmOptions *opt, char *e
   if (!load_tools(tools, opt->cpu, err, errcap)) return false;
   p->mod.triple = tools->triple, p->mod.layout = tools->layout, p->mod.old = !strcmp(tools->old, "old");
   p->mod.wide512 = has_flag(tools->flags, "+avx512f"), p->mod.zen4 = has_flag(tools->flags, "znver4");
+  p->mod.n2 = has_flag(tools->flags, "neoverse-n2");
 #ifdef __x86_64__
   p->mod.tables = has_flag(tools->flags, "+avx2");
 #else

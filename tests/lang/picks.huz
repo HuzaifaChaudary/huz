@@ -1,0 +1,224 @@
+# The choice between two neighbours of a list is made without a jump (rule `picks`, src/llvm_picks.h). Each function
+# here writes that choice in another way, and the last eight write something that only looks like it.
+fun lcg(x: u64) u64 = x *% 6364136223846793005 +% 1442695040888963407
+
+# The smaller of two children: `down += 1`.
+fun sink(heap!: [int], from, count: int)
+  v := heap[from]
+  i := from
+  while true
+    down := 2 * i + 1
+    if down >= count: break
+    if down + 1 < count and heap[down + 1] < heap[down]: down += 1
+    if heap[down] >= v: break
+    heap[i] = heap[down]
+    i = down
+  heap[i] = v
+
+# The larger of two children, as two names: `large = right` where `large` was `left`.
+fun sink_large(heap!: [f64], from, count: int)
+  v := heap[from]
+  i := from
+  while true
+    left := 2 * i + 1
+    if left >= count: break
+    right := left + 1
+    large := left
+    if right < count and heap[right] > heap[left]: large = right
+    if not (heap[large] > v): break
+    heap[i] = heap[large]
+    i = large
+  heap[i] = v
+
+# The neighbour below, and bytes: how far to the left a walk gets that steps twice where the left one is smaller.
+fun walk(a: [u8]) int
+  i := a.len - 1
+  steps := 0
+  while i > 1
+    if a[i - 1] < a[i]: i -= 1
+    i -= 1
+    steps += 1
+  ret steps * 1000 + i
+
+# The comparison the other way round, and a counter that is used for more than the list.
+fun zigzag(a: [int]) int
+  i := 0
+  sum := 0
+  while i + 2 < a.len
+    if a[i] >= a[i + 1]: i += 1
+    sum += a[i] + i
+    i += 1
+  ret sum
+
+# A list whose length the compiler knows.
+fun fixed(seed: u64) int
+  a := [0: 64]
+  x := seed
+  for i in 0..64
+    x = lcg(x)
+    a[i] = int((x >> 33) % 10)
+  i := 0
+  sum := 0
+  while i + 2 < 64
+    if a[i] >= a[i + 1]: i += 1
+    sum += a[i] * i
+    i += 1
+  ret sum * 100 + i
+
+# Two names again, but `small` starts at the one that was computed from the other, which lies below it.
+fun lower(a: [int]) int
+  i := 0
+  sum := 0
+  while 2 * i + 2 < a.len
+    right := 2 * i + 2
+    left := right - 1
+    small := left
+    if a[right] < a[left]: small = right
+    sum = sum *% 31 +% a[small]
+    i = small
+  ret sum *% 1000 +% i
+
+# A second way to the step. It is the same choice for those that come the first way.
+fun either(a: [int]) int
+  i := 0
+  sum := 0
+  while i + 2 < a.len
+    if i % 3 == 0 or a[i + 1] < a[i]: i += 1
+    sum += a[i] + i
+    i += 1
+  ret sum
+
+# No choice between neighbours: the best so far is carried along.
+fun largest(a: [int]) int
+  best := 0
+  for i in 1..a.len
+    if a[i] > a[best]: best = i
+  ret best
+
+# No choice between neighbours: two steps are skipped.
+fun counted(a: [int]) int
+  i := 0
+  n := 0
+  while i + 2 < a.len
+    if a[i + 1] < a[i]
+      i += 1
+      n += 1
+    i += 1
+  ret n * 1000 + i
+
+# No choice between neighbours: the step goes two places on.
+fun skips(a: [int]) int
+  i := 0
+  while i + 3 < a.len
+    if a[i + 1] < a[i]: i += 2
+    i += 1
+  ret i
+
+# No choice between neighbours: they are two places apart.
+fun apart(a: [int]) int
+  i := 0
+  while i + 3 < a.len
+    if a[i + 2] < a[i]: i += 2
+    i += 1
+  ret i
+
+# No choice between neighbours: the step goes away from the one that was looked at.
+fun away(a: [int]) int
+  i := a.len - 2
+  n := 0
+  while i > 1
+    if a[i + 1] < a[i]: i -= 1
+    i -= 1
+    n += 1
+  ret n * 1000 + i
+
+# No choice between neighbours: the two numbers are from two lists.
+fun others(a, b: [int]) int
+  i := 0
+  while i + 2 < a.len and i + 2 < b.len
+    if b[i + 1] < a[i]: i += 1
+    i += 1
+  ret i
+
+# No choice between neighbours: `right` lies next to another number.
+fun beside(a: [int]) int
+  i := 0
+  sum := 0
+  while 2 * i + 1 < a.len
+    left := 2 * i + 1
+    right := i + 1
+    small := left
+    if a[right] < a[left]: small = right
+    sum = sum *% 31 +% a[small]
+    i = small
+  ret sum *% 1000 +% i
+
+# No choice between neighbours: `left` has moved since `right` was computed from it.
+fun since(a: [int]) int
+  i := 0
+  sum := 0
+  while 2 * i + 2 < a.len
+    left := 2 * i + 1
+    right := left + 1
+    left += 1
+    small := left
+    if a[right] <= a[left]: small = right
+    sum = sum *% 31 +% a[small] +% small
+    i = small
+  ret sum *% 1000 +% i
+
+x: u64 = 7
+ints: [int] = []
+for _ in 0..5000
+  x = lcg(x)
+  ints.push(int((x >> 33) % 1000) - 500)
+for count in [0, 1, 2, 3, 4, 5, 8, 9, 5000]
+  heap := copy ints[0..count]
+  for from in rev 0..count / 2: sink(heap!, from, count)
+  sum := 0
+  last := -1000
+  sorted := true
+  for left in rev 1..count + 1
+    top := heap[0]
+    if top < last: sorted = false
+    last = top
+    sum = sum *% 31 +% top
+    heap[0] = heap[left - 1]
+    sink(heap!, 0, left - 1)
+  say "sink {count}: {sorted} {sum}"
+
+zero := 0.0
+floats: [f64] = []
+for i in 0..3000
+  x = lcg(x)
+  floats.push(if i % 97 == 5 then zero / zero else f64(int((x >> 33) % 2000)) / 8.0 - 100.0)
+for count in [1, 2, 3, 6, 7, 3000]
+  heap := copy floats[0..count]
+  for from in rev 0..count / 2: sink_large(heap!, from, count)
+  sum := 0.0
+  nans := 0
+  for left in rev 1..count + 1
+    top := heap[0]
+    if top != top: nans += 1
+    else: sum = sum * 0.5 + top
+    heap[0] = heap[left - 1]
+    sink_large(heap!, 0, left - 1)
+  say "sink_large {count}: {nans} {sum}"
+
+bytes: [u8] = []
+for _ in 0..4001
+  x = lcg(x)
+  bytes.push(u8(x >> 56))
+say "walk: {walk(bytes)} {walk(bytes[0..2])} {walk(bytes[0..3])} {walk(bytes[0..1])}"
+say "zigzag: {zigzag(ints)} {zigzag(ints[0..2])} {zigzag(ints[0..3])}"
+say "fixed: {fixed(1)} {fixed(2)} {fixed(3)}"
+say "lower: {lower(ints)} {lower(ints[0..2])} {lower(ints[0..3])} {lower(ints[0..4])}"
+say "either: {either(ints)} {either(ints[0..3])}"
+say "largest: {largest(ints)}"
+say "counted: {counted(ints)}"
+say "skips: {skips(ints)}"
+say "apart: {apart(ints)}"
+say "away: {away(ints)} {away(ints[0..2])} {away(ints[0..4])}"
+say "others: {others(ints, ints[7..900])}"
+say "beside: {beside(ints)} {beside(ints[0..2])}"
+say "since: {since(ints)} {since(ints[0..3])}"

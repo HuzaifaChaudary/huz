@@ -47,6 +47,13 @@ huz follows [semantic versioning](https://semver.org). Before 1.0, every 0.x ver
 - `build -O`: a loop that moves the bits of bytes about and looks the results up in a small table, as an encoder for
   base64 or hex does, makes 16 rounds at once on ARM processors, and 32 on Intel and AMD processors with AVX2.
   An encoder for base64 is 5 times as fast on an Apple M5 and 4.6 times on an AMD Zen 3, one for hex 9 and 10 times
+- `build -O`: a loop that goes on with the smaller of two neighbours of a list, as a heap does with its two children,
+  makes that step without a jump while the list is short, and with a jump when it is long. Each is the fast way
+  there, and where a list is a long one depends on the processor. On Intel and AMD a search for the cheapest ways with a
+  heap is 1.35 to 1.55 times as fast and a heapsort of random numbers 1.5 to 1.9 times. On ARM a heap of floating-point
+  numbers is 1.2 to 1.7 times as fast, and a heap of whole numbers that no longer fits into the caches 1.2 to 2.5
+  times: on a Neoverse N2 such a heap had taken 2.2 times as long as in C. A heap of numbers that are all equal is 3 to
+  11% slower on Intel and AMD
 - Fixed: a slice from the start of a list, as in `p := xs[0..n]`, followed `n` when that variable changed afterwards
 - Fixed, Intel and AMD processors without `-O`: a comparison of a 64-bit number with an element of a list of `i32` or
   `u32` read eight bytes of the list, so `if xs.len > int(xs[k])` could go the wrong way
