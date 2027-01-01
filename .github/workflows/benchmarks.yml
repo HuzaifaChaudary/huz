@@ -8,6 +8,7 @@ on:
       programs: { default: "all" }
       refs: { default: "main" }
       rounds: { default: "7" }
+      script: { default: "" }
 
 permissions:
   contents: read
@@ -41,4 +42,5 @@ jobs:
             if [ -n "$X" ]; then mingw32-make -s -C "../huz-$ref" -j4 CC="clang -target x86_64-w64-windows-gnu"; else make -s -C "../huz-$ref" -j4; fi
             list="$list $ref=$here/../huz-$ref/build/huz$X"
           done
+          if [ -n "${{ inputs.script }}" ]; then python "${{ inputs.script }}"; exit; fi
           python benchmarks/variants.py ${{ inputs.rounds }} ${{ inputs.programs }} $list
