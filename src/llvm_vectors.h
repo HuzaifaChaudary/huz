@@ -20,7 +20,12 @@
 // Sums: s = s + b[i] is checked in every round, and a sum that overflows and comes back is a mistake, too. But if
 // s lies between -2^62 and 2^62 and each of the next eight numbers between -2^59 and 2^59, no order of adding them
 // overflows. That is one test for eight rounds. The largest or smallest number, and what is made with + % & | ^, need none.
-enum { VL_MOST = 48, VL_SUMS = 4, VL_PAIRS = 8, VL_BYTES = 64 };
+//
+// Signs: if a[i] + k overflows with a k >= 0 that is the same in all rounds, the result is below 0; with a k < 0,
+// a[i] was. So the results (or the a[i]) of all lanes are put together with `or`, and one look at the highest bit
+// says that none of them overflowed. Only if it is set are the lanes compared one by one. Lists without numbers
+// below 0 never get there. On ARM that takes 7 instead of 10 instructions out of the 38 of a round of the knapsack loop.
+enum { VL_MOST = 48, VL_SUMS = 4, VL_PAIRS = 8, VL_LATE = 8, VL_BYTES = 64 };
 
 typedef enum { VL_NEW, VL_DATA, VL_SAME, VL_STEP } VlKind; // not set yet; any number; the same in every round; it moves
 
@@ -83,6 +88,15 @@ typedef struct {
   bool checked;
   Val bad[4]; // by width: vectors whose highest bits say which rounds fail
   bool any[4];
+  Val maybe[4]; // by width: vectors whose highest bits say which rounds may fail, see `late`
+  bool some[4];
+  uint32_t nlate;
+
+  struct {
+    uint8_t op; // 0: r = a + b, 1: r = a - b
+    bool swap;  // a is the same in all rounds, else b
+    Val a, b, r;
+  } late[VL_LATE]; // checks that are made only if the signs ask for it
 } VecLoop;
 
 static uint64_t vl_mix(uint64_t a, uint64_t b, uint64_t c) {
@@ -556,8 +570,42 @@ static Val vl_reduce(Em *e, const VecLoop *V, VlSum op, Val a) { // one number f
   return v_ssa(r, a.ty);
 }
 
+// Did r = a <op> b overflow, where one of the two is the same in all rounds (swap: a)? Bits.
+static Val vl_over(Em *e, const VecLoop *V, int op, bool swap, Val a, Val b, Val r) {
+  if (b.k == V_INT) // adding x >= 0 makes a number larger and x < 0 smaller, or it has overflowed
+    return vl_icmp(e, V, ((int64_t)b.v < 0) != (op == 1) ? "sgt" : "slt", r, a);
+  // LLVM may know the sign of x: then it is one comparison
+  return vl_two(e, V, "xor", vl_icmp(e, V, op ? "sgt" : "slt", r, swap ? b : a),
+                vl_icmp(e, V, "slt", swap ? a : b, v_int(0, r.ty)));
+}
+
+// The same, but only the signs are looked at now (see the top), and the lanes later if they have to be. x: what is
+// the same in all rounds, as one number.
+static bool vl_later(Em *e, VecLoop *V, int op, bool swap, Val a, Val b, Val r, Val x) {
+  if (V->nlate == VL_LATE) return false;
+  const int ty = r.ty, k = width_ix(ty);
+  const Val other = swap ? b : a; // if the number grows, the result tells, else what it was before
+  Val word;
+  if (x.k == V_INT) {
+    word = ((int64_t)x.v < 0) == (op == 1) ? r : other;
+  } else {
+    const Val grows = icmp(e, op ? "slt" : "sge", x, v_int(0, ty));
+    room(&e->t, 1024);
+    const uint32_t q = ssa(e);
+    P("select ", TV(grows), ", "), vl_type(e, V, ty), P(" ", r, ", "), vl_type(e, V, ty), P(" "), vl_put(e, V, other);
+    P("\n");
+    word = v_ssa(q, ty);
+  }
+  V->maybe[k] = V->some[k] ? vl_two(e, V, "or", V->maybe[k], word) : word;
+  V->some[k] = true;
+  V->late[V->nlate].op = (uint8_t)op, V->late[V->nlate].swap = swap;
+  V->late[V->nlate].a = a, V->late[V->nlate].b = b, V->late[V->nlate++].r = r;
+  return true;
+}
+
 // a <op> b with vectors. over: did it overflow? Bits if *word is false, else a word as vl_bad() wants it.
-static Val vl_arith(Em *e, VecLoop *V, const Ins *n, int op, Val *over, bool *word) {
+// late: the check may wait; then *late says that it does, and nothing is in *over.
+static Val vl_arith(Em *e, VecLoop *V, const Ins *n, int op, Val *over, bool *word, bool *late) {
   static const char *const PLAIN[3] = {"add", "sub", "mul"};
   const int ty = n->ty;
   const bool sg = ty_is_signed(ty);
@@ -573,12 +621,11 @@ static Val vl_arith(Em *e, VecLoop *V, const Ins *n, int op, Val *over, bool *wo
   const Val r = vl_two(e, V, PLAIN[op], a, b);
   if (!sg) {
     *over = op ? vl_icmp(e, V, "ult", a, b) : vl_icmp(e, V, "ult", r, a);
-  } else if (b.k == V_INT) { // adding x >= 0 makes a number larger and x < 0 smaller, or it has overflowed
-    *over = vl_icmp(e, V, ((int64_t)b.v < 0) != (op == 1) ? "sgt" : "slt", r, a);
-  } else if (vl_value(V, n->b).how == VL_SAME || (!op && vl_value(V, n->a).how == VL_SAME)) {
-    const bool swap = vl_value(V, n->b).how != VL_SAME; // LLVM may know the sign of x: then it is one comparison
-    *over = vl_two(e, V, "xor", vl_icmp(e, V, op ? "sgt" : "slt", r, swap ? b : a),
-                   vl_icmp(e, V, "slt", swap ? a : b, v_int(0, ty)));
+  } else if (b.k == V_INT || vl_value(V, n->b).how == VL_SAME || (!op && vl_value(V, n->a).how == VL_SAME)) {
+    const bool swap = b.k != V_INT && vl_value(V, n->b).how != VL_SAME;
+    if (late && vl_later(e, V, op, swap, a, b, r, b.k == V_INT ? b : use_as(e, swap ? n->a : n->b, ty)))
+      return *late = true, r;
+    *over = vl_over(e, V, op, swap, a, b, r);
   } else {
 #ifdef __x86_64__ // the sign of the sum differs from both; that of the difference from a, and a and b differ
     *over = vl_two(e, V, "and", vl_two(e, V, "xor", a, r), vl_two(e, V, "xor", op ? a : b, op ? b : r));
@@ -628,17 +675,18 @@ static void vl_ins(Em *e, VecLoop *V, uint32_t i) {
   const Ins *n = &e->f->code[i];
   const int ty = n->ty;
   Val r, over;
-  bool word;
+  bool word, late = false;
   switch (n->op) {
   case IR_MOV: r = vl_use(e, V, n->a, ty); break;
   case IR_ADD:
   case IR_SUB:
   case IR_MUL:
     if (n->fl & F_SAFE) {
-      r = vl_arith(e, V, n, n->op - IR_ADD, NULL, &word);
+      r = vl_arith(e, V, n, n->op - IR_ADD, NULL, &word, NULL);
       break;
     }
-    r = vl_arith(e, V, n, n->op - IR_ADD, &over, &word);
+    r = vl_arith(e, V, n, n->op - IR_ADD, &over, &word, &late);
+    if (late) break;
     if (word)
       vl_bad(e, V, over);
     else
@@ -646,12 +694,12 @@ static void vl_ins(Em *e, VecLoop *V, uint32_t i) {
     break;
   case IR_ADDW:
   case IR_SUBW:
-  case IR_MULW: r = vl_arith(e, V, n, n->op - IR_ADDW, NULL, &word); break;
+  case IR_MULW: r = vl_arith(e, V, n, n->op - IR_ADDW, NULL, &word, NULL); break;
   case IR_ADDF:
   case IR_SUBF:
   case IR_MULF: {
     const Val c = vl_use(e, V, n->c, T_BOOL);
-    r = vl_arith(e, V, n, n->op - IR_ADDF, &over, &word);
+    r = vl_arith(e, V, n, n->op - IR_ADDF, &over, &word, NULL);
     if (word) over = vl_icmp(e, V, VL_FAILS, over, v_int(0, ty));
     V->known[vl_find(V, n->c)].now = vl_two(e, V, "or", c, over);
     break;
@@ -743,21 +791,47 @@ static void vl_round(Em *e, VecLoop *V, bool dry) {
   }
 }
 
+// Is the highest bit set in one of the lanes?
+static Val vl_signs(Em *e, const VecLoop *V, Val word) {
+#ifdef __x86_64__ // has an instruction that collects the highest bits of a register
+  const int ty = word.ty;
+  uint32_t lanes = V->lanes;
+  while (lanes * (uint32_t)ty_size(ty) > 64) { // more than a register holds: the two halves together first
+    room(&e->t, 4096);
+    uint32_t half[2];
+    for (uint32_t h = 0; h < 2; h++) {
+      half[h] = ssa(e);
+      P("shufflevector <", lanes, " x ", TY(ty), "> ", word, ", <", lanes, " x ", TY(ty), "> poison, <", lanes / 2,
+        " x i32> <");
+      for (uint32_t i = 0; i < lanes / 2; i++) P(i ? ", i32 " : "i32 ", h * lanes / 2 + i);
+      P(">\n");
+    }
+    lanes /= 2;
+    const uint32_t both = ssa(e);
+    P("or <", lanes, " x ", TY(ty), "> %", half[0], ", %", half[1], "\n");
+    word = v_ssa(both, ty);
+  }
+  room(&e->t, 1024);
+  const uint32_t m = ssa(e);
+  P("icmp slt <", lanes, " x ", TY(ty), "> ", word, ", zeroinitializer\n");
+  const uint32_t r = ssa(e);
+  P("bitcast <", lanes, " x i1> %", m, " to i", lanes, "\n");
+  const uint32_t s = ssa(e);
+  P("icmp ne i", lanes, " %", r, ", 0\n");
+  return v_ssa(s, T_BOOL);
+#else
+  return icmp(e, "slt", vl_reduce(e, V, VL_OR, word), v_int(0, word.ty));
+#endif
+}
+
 static Val vl_failed(Em *e, const VecLoop *V) { // does a check fail in one of the rounds?
   Val all = v_int(0, T_BOOL);
   for (int k = 0; k < 4; k++) {
     if (!V->any[k]) continue;
-    const int ty = k * 2;
-    Val bit;
-#ifdef __x86_64__ // has an instruction that collects the highest bits
-    const Val m = vl_icmp(e, V, VL_FAILS, V->bad[k], v_int(0, ty));
-    const uint32_t r = ssa(e);
-    P("bitcast "), vl_type(e, V, T_BOOL), P(" ", m, " to i", V->lanes, "\n");
-    const uint32_t s = ssa(e);
-    P("icmp ne i", V->lanes, " %", r, ", 0\n");
-    bit = v_ssa(s, T_BOOL);
+#ifdef __x86_64__
+    const Val bit = vl_signs(e, V, V->bad[k]);
 #else
-    bit = icmp(e, VL_FAILS, vl_reduce(e, V, VL_OR, V->bad[k]), v_int(0, ty));
+    const Val bit = icmp(e, VL_FAILS, vl_reduce(e, V, VL_OR, V->bad[k]), v_int(0, k * 2));
 #endif
     all = all.k == V_INT ? bit : bin(e, "or", all, bit);
   }
@@ -829,8 +903,25 @@ static void put_vectors(Em *e, uint32_t q) {
     if (V.known[k].counts) def(e, V.known[k].v, top[k]);
   const Val bad = vl_failed(e, &V);
   room(&e->t, 1024);
-  const uint32_t fine = e->next++;
-  P("  br i1 ", bad, ", label %L", head, ", label %", fine, ", !prof " MD_NEVER "\n", fine, ":\n");
+  if (V.nlate) { // the signs first; the lanes one by one only if they say so
+    Val look = bad;
+    for (int k = 0; k < 4; k++) {
+      if (!V.some[k]) continue;
+      const Val bit = vl_signs(e, &V, V.maybe[k]);
+      look = look.k == V_INT ? bit : bin(e, "or", look, bit);
+    }
+    room(&e->t, 1024);
+    P("  br i1 ", look, ", label %W", q, ".look, label %W", q, ".do, !prof " MD_NEVER "\nW", q, ".look:\n");
+    for (uint32_t k = 0; k < V.nlate; k++)
+      vl_wrong(e, &V, vl_over(e, &V, V.late[k].op, V.late[k].swap, V.late[k].a, V.late[k].b, V.late[k].r),
+               V.late[k].r.ty);
+    const Val sure = vl_failed(e, &V);
+    room(&e->t, 1024);
+    P("  br i1 ", sure, ", label %L", head, ", label %W", q, ".do, !prof " MD_NEVER "\nW", q, ".do:\n");
+  } else {
+    const uint32_t fine = e->next++;
+    P("  br i1 ", bad, ", label %L", head, ", label %", fine, ", !prof " MD_NEVER "\n", fine, ":\n");
+  }
   for (uint32_t p = 0; p < V.nplace; p++) {
     if (!V.place[p].store) continue;
     const Val to = vl_lowest(e, &V, p);
