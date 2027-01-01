@@ -1,0 +1,227 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "comment": "The colours of huz for every editor that reads TextMate grammars. tests/editors/run.py compares the words with those of the compiler.",
+  "name": "huz",
+  "scopeName": "source.huz",
+  "fileTypes": ["huz"],
+  "patterns": [{ "include": "#code" }],
+  "repository": {
+    "code": {
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#text" },
+        { "include": "#byte" },
+        { "include": "#declarations" },
+        { "include": "#members" },
+        { "include": "#words" },
+        { "include": "#numbers" },
+        { "include": "#names" },
+        { "include": "#operators" }
+      ]
+    },
+
+    "comment": {
+      "match": "(#).*$",
+      "name": "comment.line.number-sign.huz",
+      "captures": { "1": { "name": "punctuation.definition.comment.huz" } }
+    },
+
+    "text": {
+      "comment": "A text ends on its line, so one that is still being typed does not colour the rest of the file.",
+      "begin": "\"",
+      "end": "(\")|(?=$)",
+      "name": "string.quoted.double.huz",
+      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.huz" } },
+      "endCaptures": { "1": { "name": "punctuation.definition.string.end.huz" } },
+      "patterns": [
+        { "match": "\\\\(?:[ntr0\\\\\"'{}]|x[0-9A-Fa-f]{2})", "name": "constant.character.escape.huz" },
+        { "match": "\\\\.|\\}", "name": "invalid.illegal.escape.huz" },
+        { "include": "#value-in-text" }
+      ]
+    },
+    "value-in-text": {
+      "begin": "\\{",
+      "end": "(\\})|(?=$)",
+      "name": "meta.embedded.line.huz",
+      "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.huz" } },
+      "endCaptures": { "1": { "name": "punctuation.section.embedded.end.huz" } },
+      "patterns": [
+        {
+          "match": "(:)\\s*(\\.\\d+)(?=\\s*\\})",
+          "captures": {
+            "1": { "name": "punctuation.separator.format.huz" },
+            "2": { "name": "constant.other.placeholder.huz" }
+          }
+        },
+        { "include": "#braces-in-text" },
+        { "include": "#code" }
+      ]
+    },
+    "braces-in-text": {
+      "begin": "\\{",
+      "end": "\\}|(?=$)",
+      "patterns": [{ "include": "#braces-in-text" }, { "include": "#code" }]
+    },
+    "byte": {
+      "match": "(')(?:(\\\\(?:[ntr0\\\\\"'{}]|x[0-9A-Fa-f]{2}))|[^'\\\\])(')",
+      "name": "string.quoted.single.huz",
+      "captures": {
+        "1": { "name": "punctuation.definition.string.begin.huz" },
+        "2": { "name": "constant.character.escape.huz" },
+        "3": { "name": "punctuation.definition.string.end.huz" }
+      }
+    },
+
+    "declarations": {
+      "patterns": [
+        {
+          "comment": "fun name[T](a: int, b!: [T]) R",
+          "begin": "\\b(fun)\\s+([A-Za-z_]\\w*)(?:(\\[)([^\\]]*)(\\]))?\\s*(\\()",
+          "end": "\\)|^(?=[^\\s)])",
+          "beginCaptures": {
+            "1": { "name": "storage.type.function.huz" },
+            "2": { "name": "entity.name.function.huz" },
+            "4": { "patterns": [{ "match": "[A-Za-z_]\\w*", "name": "entity.name.type.parameter.huz" }] }
+          },
+          "patterns": [{ "include": "#parameters" }]
+        },
+        {
+          "comment": "fun(x, y) = x + y, and the type fun(int) bool",
+          "begin": "\\b(fun)\\s*(\\()",
+          "end": "\\)|^(?=[^\\s)])",
+          "beginCaptures": { "1": { "name": "storage.type.function.huz" } },
+          "patterns": [{ "include": "#parameters" }]
+        },
+        {
+          "match": "\\b(rec|kind)\\s+([A-Za-z_]\\w*)(?:(\\[)([^\\]]*)(\\]))?",
+          "captures": {
+            "1": { "name": "storage.type.huz" },
+            "2": { "name": "entity.name.type.huz" },
+            "4": { "patterns": [{ "match": "[A-Za-z_]\\w*", "name": "entity.name.type.parameter.huz" }] }
+          }
+        },
+        {
+          "match": "\\b(const)\\s+([A-Za-z_]\\w*)",
+          "captures": { "1": { "name": "storage.type.huz" }, "2": { "name": "variable.other.constant.huz" } }
+        },
+        {
+          "match": "^(use)\\s+([^#]*)",
+          "captures": {
+            "1": { "name": "keyword.control.import.huz" },
+            "2": { "patterns": [{ "match": "[A-Za-z_]\\w*", "name": "entity.name.namespace.huz" }] }
+          }
+        },
+        { "match": "\\bextern(?=\\s+(?:\"|fun\\b))", "name": "storage.modifier.huz" },
+        { "match": "\\b(?:fun|rec|kind|const|test)\\b", "name": "storage.type.huz" },
+        { "match": "\\b(?:inline|own)\\b", "name": "storage.modifier.huz" }
+      ]
+    },
+    "parameters": {
+      "comment": "Names directly inside the parentheses, but not types as in fun(int, Node) bool, results and default values.",
+      "patterns": [
+        { "include": "#comment" },
+        { "match": "\\bown\\b", "name": "storage.modifier.huz" },
+        {
+          "match": "(?<![\\w.?^:)\\]}])(?<![:=)\\]}]\\s)(?!(?:bool|f32|f64|i16|i32|i64|i8|int|ptr|str|u16|u32|u64|u8)\\b)([a-z_]\\w*)(!)?(?=\\s*[:,)])",
+          "captures": { "1": { "name": "variable.parameter.huz" }, "2": { "name": "storage.modifier.change.huz" } }
+        },
+        { "include": "#group" },
+        { "include": "#code" }
+      ]
+    },
+    "group": {
+      "begin": "([(\\[{])",
+      "end": "[)\\]}]|^(?=\\S)",
+      "patterns": [{ "include": "#group" }, { "include": "#code" }]
+    },
+
+    "members": {
+      "patterns": [
+        {
+          "match": "(\\.)([A-Za-z_]\\w*)(?=\\()",
+          "captures": { "1": { "name": "punctuation.accessor.huz" }, "2": { "name": "entity.name.function.call.huz" } }
+        },
+        {
+          "match": "(\\.)([a-z_]\\w*)",
+          "captures": { "1": { "name": "punctuation.accessor.huz" }, "2": { "name": "variable.other.property.huz" } }
+        }
+      ]
+    },
+
+    "words": {
+      "patterns": [
+        {
+          "comment": "for i, x! in rev xs",
+          "match": "\\b(?:(par|gpu)\\s+)?(for)\\s+([A-Za-z_]\\w*)(!)?(?:\\s*(,)\\s*([A-Za-z_]\\w*)(!)?)?\\s+(in)\\b(?:\\s+(rev)\\b)?",
+          "captures": {
+            "1": { "name": "keyword.control.huz" },
+            "2": { "name": "keyword.control.huz" },
+            "3": { "name": "variable.other.huz" },
+            "4": { "name": "storage.modifier.change.huz" },
+            "6": { "name": "variable.other.huz" },
+            "7": { "name": "storage.modifier.change.huz" },
+            "8": { "name": "keyword.control.huz" },
+            "9": { "name": "keyword.control.huz" }
+          }
+        },
+        { "match": "\\b(?:par|gpu)(?=\\s+for\\b)", "name": "keyword.control.huz" },
+        { "match": "\\bspawn(?=\\s+(?!(?:and|by|else|in|or|then)\\b)[A-Za-z_])", "name": "keyword.control.huz" },
+        { "match": "\\bby(?=\\s+(?!(?:and|else|in|or|then)\\b)(?:[-~]\\S|[\\w(]))", "name": "keyword.control.huz" },
+        { "match": "\\b(?:break|continue|elif|else|for|if|pick|ret|rev|then|while)\\b", "name": "keyword.control.huz" },
+        { "match": "\\b(?:and|in|not|or)\\b", "name": "keyword.operator.wordlike.huz" },
+        { "match": "\\b(?:box|check|copy|put|say|use)\\b", "name": "keyword.other.huz" },
+        { "match": "\\b(?:false|none|true)\\b", "name": "constant.language.huz" },
+        {
+          "match": "\\b(?:bool|f32|f64|i16|i32|i64|i8|int|ptr|str|u16|u32|u64|u8)\\b",
+          "name": "support.type.huz"
+        }
+      ]
+    },
+
+    "numbers": {
+      "patterns": [
+        { "match": "\\b0x[0-9A-Fa-f_]+\\b", "name": "constant.numeric.hex.huz" },
+        { "match": "\\b0b[01_]+\\b", "name": "constant.numeric.binary.huz" },
+        { "match": "\\b0o[0-7_]+\\b", "name": "constant.numeric.octal.huz" },
+        {
+          "comment": "Not the fields of nested tuples: t.1.0",
+          "match": "(?:(?<=\\.\\.)|(?<![\\w.]))[0-9][0-9_]*(?:\\.[0-9][0-9_]*(?:[eE][-+]?[0-9]+)?|[eE][-+]?[0-9]+)\\b",
+          "name": "constant.numeric.float.huz"
+        },
+        { "match": "\\b[0-9][0-9_]*\\b", "name": "constant.numeric.integer.huz" }
+      ]
+    },
+
+    "names": {
+      "patterns": [
+        {
+          "comment": "Built-in functions, unless something else is called like them.",
+          "match": "\\b(?:abs|args|atan2|bits|ceil|clock|clz|cos|ctz|exit|exp|floor|from_bits|hash|input|log|max|min|mulhi|must|panic|popcount|pow|read|sin|sqrt|swap|tan|trunc|write)(?=\\()",
+          "name": "support.function.huz"
+        },
+        { "match": "\\b[A-Z][A-Z0-9_]+\\b(?!\\()", "name": "variable.other.constant.huz" },
+        { "match": "\\b[A-Z]\\w*\\b", "name": "entity.name.type.huz" },
+        { "match": "\\b[a-z_]\\w*(?=\\()", "name": "entity.name.function.call.huz" },
+        {
+          "comment": "xs! is changed by the call",
+          "match": "\\b([a-z_]\\w*)(!)(?!=)",
+          "captures": { "1": { "name": "variable.other.huz" }, "2": { "name": "storage.modifier.change.huz" } }
+        },
+        { "match": "\\b[a-z_]\\w*\\b", "name": "variable.other.huz" }
+      ]
+    },
+
+    "operators": {
+      "patterns": [
+        { "match": "!(?!=)", "name": "storage.modifier.change.huz" },
+        { "match": ":=|(?:<<|>>|[-+*][%~]?|[/%&|^])=|(?<![=<>!])=(?!=)", "name": "keyword.operator.assignment.huz" },
+        { "match": "==|!=|<=|>=|<(?!<)|(?<!>)>(?!>)", "name": "keyword.operator.comparison.huz" },
+        { "match": "\\.\\.=?", "name": "keyword.operator.range.huz" },
+        { "match": "<<|>>|[-+*][%~]|[-+*/%&|^~]", "name": "keyword.operator.arithmetic.huz" },
+        { "match": "\\?", "name": "keyword.operator.optional.huz" },
+        { "match": ",", "name": "punctuation.separator.huz" },
+        { "match": ":", "name": "punctuation.separator.huz" }
+      ]
+    }
+  }
+}

@@ -14,3 +14,8 @@ fun grow(s!: Square, by: f64): s.side += by
 fun hidden() str = "from shapes"
 fun both[T](a, b: T) (T, T) = (copy a, copy b)
 say "the statements of a used file do not run"
+# names of built-in functions, and one that lib_tools has, too
+fun sum(s: Square) f64 = s.side * 4.0
+fun abs(s: Square) f64 = s.side
+fun size(s: Square) str = "a square"
+fun split(text: str, n: int) [str] = [copy text[..n], copy text[n..]]

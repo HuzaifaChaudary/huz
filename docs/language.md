@@ -34,8 +34,11 @@ milliseconds), `huz build -O file.huz` (a fully optimised one), `huz check` and 
 - Reserved words: `and box break check const continue copy elif else false for fun if in inline
   kind none not or own pick put rec ret rev say test then true use while`.
 - `use shapes` makes the declarations of `shapes.huz` in the same folder available, as `area(...)`
-  or, spelled out, `shapes.area(...)`. `use a, b` works too. A file's own declarations win over those
-  of the files it uses; a name that two of these declare must be spelled out.
+  or, spelled out, `shapes.area(...)`. `use a, b` works too. If there is no such file, `use` looks in the
+  library that comes with huz: `use json`, then `json.parse(text)`.
+- A name stands for a declaration of the file itself, or else a built-in function, or else a declaration
+  of a used file. So `use` never changes what `text.split(",")` means. A name that is built in or that two used
+  files declare must be spelled out. `x.area()` also finds the `area` in the file that declares the type of `x`.
 
 Statements at the top of the file you run are the program. Alternatively, write `fun main()`; if it
 returns an `int`, that is the exit code. Top-level statements of other files are not run.

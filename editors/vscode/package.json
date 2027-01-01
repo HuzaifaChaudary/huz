@@ -1,0 +1,27 @@
+{
+  "name": "huz",
+  "displayName": "huz",
+  "description": "Colours and indentation for the language huz",
+  "version": "0.2.0",
+  "publisher": "huz",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/HuzaifaChaudary/huz" },
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages"],
+  "keywords": ["huz"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "huz",
+        "aliases": ["huz"],
+        "extensions": [".huz"],
+        "firstLine": "^#!.*\\bhuz\\b",
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [{ "language": "huz", "scopeName": "source.huz", "path": "./huz.tmLanguage.json" }],
+    "configurationDefaults": {
+      "[huz]": { "editor.tabSize": 2, "editor.insertSpaces": true, "editor.detectIndentation": false }
+    }
+  }
+}

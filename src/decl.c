@@ -2,6 +2,7 @@
 //
 // A line that starts at the left edge starts a new declaration. That makes splitting a file a
 // matter of finding line starts, and every declaration can then be handled on its own.
+#include "library.h"
 #include "lower.h"
 #include "simd.h"
 #include <fcntl.h>
@@ -289,6 +290,10 @@ u32 data_add(const void *p, u32 n, u32 align) {
 
 // ---------------------------------------------------------------- files
 static Module *add_module(const char *path, Sym *name, const char *src, u32 len) {
+  if (g_nmods == 1 << 10) { // line numbers carry the number of the file in 10 bits
+    fputs("huz: too many files\n", stderr);
+    exit(1);
+  }
   Module *m = calloc(1, sizeof *m);
   m->name = name;
   m->path = path;
@@ -308,9 +313,21 @@ Module *module_text(const char *name, const char *src, u32 len) {
   return m;
 }
 
+static Module *module_library(const char *name, u32 len) { // one of the files in lib/
+  const LibraryFile *f = library_find(name, len);
+  if (!f) return NULL;
+  for (u32 i = 0; i < g_nmods; i++)
+    if (g_mods[i]->std && !strcmp(g_mods[i]->name->s, f->name)) return g_mods[i];
+  char path[sizeof f->name + 16];
+  snprintf(path, sizeof path, "huz/lib/%s.huz", f->name); // messages name it so
+  Module *m = add_module(dup_name(path), sym_c(f->name), library_text(f), f->size);
+  m->lib = m->std = true;
+  return m;
+}
+
 Module *module_load(Diags *d, const char *path, Sym *name, Module *user, u32 line, u32 col) {
   for (u32 i = 0; i < g_nmods; i++)
-    if (!strcmp(g_mods[i]->path, path)) return g_mods[i];
+    if (!g_mods[i]->lib && !strcmp(g_mods[i]->path, path)) return g_mods[i];
   int fd = open(path, O_RDONLY | O_CLOEXEC);
   struct stat st;
   if (fd < 0 || fstat(fd, &st) != 0 || S_ISDIR(st.st_mode)) {
@@ -336,10 +353,6 @@ Module *module_load(Diags *d, const char *path, Sym *name, Module *user, u32 lin
   }
   close(fd);
   memset(b + at, 0, 64);
-  if (g_nmods >= 1000) {
-    fprintf(stderr, "huz: too many files\n");
-    exit(1);
-  }
   return add_module(path, name, b, (u32)at);
 }
 
@@ -365,6 +378,21 @@ static char *beside(Module *m, const char *name, u32 len) { // the path of a fil
   return path;
 }
 
+// `use json` looks next to the file first, then in the library. The library uses only itself, and no file itself: a
+// program json.huz can use the library's json.
+Module *module_used(Module *m, const char *name, u32 len) {
+  if (!m->lib) {
+    char *path = beside(m, name, len);
+    if (strcmp(path, m->path) && access(path, F_OK) == 0) {
+      char *id = calloc(1, len + 1);
+      memcpy(id, name, len);
+      return module_load(NULL, path, sym_c(id), NULL, 0, 0);
+    }
+    free(path);
+  }
+  return module_library(name, len);
+}
+
 // Load all files that the program uses, before anything else in them is looked at. False if one is
 // missing; program_declare can say where it is mentioned.
 bool modules_follow(void) {
@@ -377,11 +405,7 @@ bool modules_follow(void) {
         p++;
         p += strspn(p, " ");
         size_t n = strspn(p, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
-        if (!n || n > 60) return false;
-        char *path = beside(m, p, (u32)n), *name = calloc(1, n + 1);
-        memcpy(name, p, n);
-        if (access(path, R_OK)) return false;
-        module_load(NULL, path, sym_c(name), NULL, 0, 0);
+        if (!n || n > 60 || !module_used(m, p, (u32)n)) return false;
         p += n;
         p += strspn(p, " ");
       } while (*p == ',');
@@ -742,7 +766,10 @@ static void parse_header(Lower *L, Diags *dg, Toks *tk, Decl *d) {
     do {
       Tok *t = p->t;
       Sym *name = need_name(p, "the name of a file without .huz");
-      Module *u = module_load(dg, beside(m, name->s, name->len), name, m, t->line, t->col);
+      Module *u = module_used(m, name->s, name->len);
+      if (!u)
+        fail_at(dg, m, t->line, t->col, "there is no file %s, and no library named %.*s",
+                os_file_name(beside(m, name->s, name->len)), SV(name));
       vec_push(&m->uses, u);
     } while (p->t->k == TK_COMMA && p->t++);
     if (p->t->k == TK_NL) p->t++;
@@ -796,7 +823,7 @@ void program_declare(Lower *L, Diags *dg) {
   static jmp_buf jb;
   for (u32 mi = 0; mi < g_nmods; mi++) { // `use` adds files while this runs
     u32 from = g_ndecls;
-    if (!g_mods[mi]->lib) math_files(g_mods[mi]);
+    if (!g_mods[mi]->lib || g_mods[mi]->std) math_files(g_mods[mi]);
     split(g_mods[mi]);
     for (u32 i = from; i < g_ndecls; i++)
       if (g_decls[i]->kind != D_STMT) parse_header(L, dg, &tk, g_decls[i]);

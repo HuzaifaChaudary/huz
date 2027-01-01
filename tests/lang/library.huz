@@ -1,0 +1,18 @@
+# Files of the library, which is inside the compiler. Their names do not hide built-in ones, unless they are spelled out.
+use roman, fraction
+
+third := fraction.new(1, 3)
+half := third.add(fraction.new(1, 6))
+say "{roman.format(2027)} {half.format()} {fraction.format(half)} {half}"
+
+say "{min(4, 2)} {abs(-3)} {[1, 2, 3].sum()} {sum([1.5, 2.5])}" # fraction has functions with these names
+say "{half.min(third).format()} {fraction.neg(half).abs().format()} {fraction.sum([copy half, copy third]).format()}"
+say must(parse_both("xiv", "6/8")) # both files have a parse, so each is spelled out
+
+fun parse_both(a, b: str) str?
+  n := roman.parse(a) else ret none
+  f := fraction.parse(b) else ret none
+  ret "{n} {f.format()} {"a/b".split("/")}"
+
+fun neg(x: int) int = -x # a declaration of this file comes first
+say neg(5)

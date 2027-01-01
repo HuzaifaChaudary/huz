@@ -151,6 +151,7 @@ The [examples](examples/README.md) show most of the left column. This picture is
 
 - [The language](docs/language.md)
 - [huz for AI agents](docs/ai-agents.md)
+- [huz in your editor](editors/README.md): VS Code, Vim, Neovim, Emacs, Sublime Text
 - [How the compiler works](docs/internals.md)
 - [Benchmarks](benchmarks/README.md)
 - [Changes](CHANGELOG.md)

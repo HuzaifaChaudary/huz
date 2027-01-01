@@ -3,12 +3,18 @@
 // The code is written with the names of arm64 (NEON). On x86-64 this file gives the names that are used here the
 // same meaning, with instructions that every processor of level x86-64-v3 has (AVX2, 2013 and later). Where the two
 // differ too much for that, there is a function of our own: nibbles, equal64, all_zero.
+//
+// Every other processor gets the same names on top of the vector types of clang, which makes single steps of them where
+// there are no vectors: RISC-V, the small ARM processors, WebAssembly. Only the runtime is compiled for those.
 #pragma once
 #include <stdint.h>
+#ifndef HUZ_BARE // rt_bare.h says what there is without an operating system
 #include <string.h>
+#endif
 
-#ifdef __aarch64__
+#if defined __aarch64__ && !defined HUZ_PLAIN_VECTORS // a switch for tests of what the other processors get
 #include <arm_neon.h>
+#define SIMD_NEON
 
 // 4 bits for each byte of a mask whose bytes are 0 or 255
 static inline uint64_t nibbles(uint8x16_t mask) {
@@ -53,12 +59,18 @@ static inline uint8x16_t xor3(uint8x16_t a, uint8x16_t b, uint8x16_t c) {
 #endif
 }
 
-#elif defined __x86_64__
+#else
+#ifdef __x86_64__
 #include <immintrin.h>
 
 #ifndef __AVX2__
 #error "huz needs -march=x86-64-v3 or more"
 #endif
+#define V_(x) ((__m128i)(x))
+#elif __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error "huz runs on processors that store the lowest byte first"
+#endif
+#define SIMD static inline __attribute__((always_inline))
 
 typedef uint8_t uint8x16_t __attribute__((vector_size(16)));
 typedef uint16_t uint16x8_t __attribute__((vector_size(16)));
@@ -77,9 +89,6 @@ typedef struct {
 typedef struct {
   uint8x16_t val[4];
 } uint8x16x4_t;
-
-#define V_(x) ((__m128i)(x))
-#define SIMD static inline __attribute__((always_inline))
 
 // ---------------------------------------------------------------- to and from memory, and other views of the same bits
 #define V_LOAD(name, V, T)   \
@@ -125,9 +134,9 @@ SIMD uint8x8_t vcreate_u8(uint64_t x) {
   return v;
 }
 
-SIMD uint8x16_t vdupq_n_u8(uint8_t x) { return (uint8x16_t)_mm_set1_epi8((char)x); }
+SIMD uint8x16_t vdupq_n_u8(uint8_t x) { return (uint8x16_t){x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x}; }
 
-SIMD uint32x4_t vdupq_n_u32(uint32_t x) { return (uint32x4_t)_mm_set1_epi32((int)x); }
+SIMD uint32x4_t vdupq_n_u32(uint32_t x) { return (uint32x4_t){x, x, x, x}; }
 
 SIMD uint8x8_t vdup_n_u8(uint8_t x) { return vget_low_u8(vdupq_n_u8(x)); }
 
@@ -190,9 +199,13 @@ SIMD uint8x16_t vtstq_u8(uint8x16_t a, uint8x16_t b) { return (uint8x16_t)((a & 
 #define vsliq_n_u8(a, b, n) (((a) & (uint8_t)~(0xff << (n))) | vshlq_n_u8(b, n)) // the lower n bits of a stay
 
 // ---------------------------------------------------------------- lanes that meet each other
-SIMD uint8x16_t vzip1q_u8(uint8x16_t a, uint8x16_t b) { return (uint8x16_t)_mm_unpacklo_epi8(V_(a), V_(b)); }
+SIMD uint8x16_t vzip1q_u8(uint8x16_t a, uint8x16_t b) {
+  return __builtin_shufflevector(a, b, 0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23);
+}
 
-SIMD uint8x16_t vzip2q_u8(uint8x16_t a, uint8x16_t b) { return (uint8x16_t)_mm_unpackhi_epi8(V_(a), V_(b)); }
+SIMD uint8x16_t vzip2q_u8(uint8x16_t a, uint8x16_t b) {
+  return __builtin_shufflevector(a, b, 8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31);
+}
 
 SIMD uint8x16_t vuzp1q_u8(uint8x16_t a, uint8x16_t b) {
   return __builtin_shufflevector(a, b, 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30);
@@ -202,18 +215,32 @@ SIMD uint8x16_t vuzp2q_u8(uint8x16_t a, uint8x16_t b) {
   return __builtin_shufflevector(a, b, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31);
 }
 
-#define vextq_u8(a, b, n) ((uint8x16_t)_mm_alignr_epi8(V_(b), V_(a), n))
+#define vextq_u8(a, b, n)                                                                                           \
+  __builtin_shufflevector(a, b, (n), (n) + 1, (n) + 2, (n) + 3, (n) + 4, (n) + 5, (n) + 6, (n) + 7, (n) + 8, (n) + 9, \
+                          (n) + 10, (n) + 11, (n) + 12, (n) + 13, (n) + 14, (n) + 15)
 
 SIMD uint8x16_t vpmaxq_u8(uint8x16_t a, uint8x16_t b) {
-  return (uint8x16_t)_mm_max_epu8(V_(vuzp1q_u8(a, b)), V_(vuzp2q_u8(a, b)));
+  return __builtin_elementwise_max(vuzp1q_u8(a, b), vuzp2q_u8(a, b));
 }
 
-SIMD uint32x4_t vpaddq_u32(uint32x4_t a, uint32x4_t b) { return (uint32x4_t)_mm_hadd_epi32(V_(a), V_(b)); }
+SIMD uint32x4_t vpaddq_u32(uint32x4_t a, uint32x4_t b) {
+#ifdef __x86_64__
+  return (uint32x4_t)_mm_hadd_epi32(V_(a), V_(b));
+#else
+  return __builtin_shufflevector(a, b, 0, 2, 4, 6) + __builtin_shufflevector(a, b, 1, 3, 5, 7);
+#endif
+}
 
 SIMD uint32x2_t vpadd_u32(uint32x2_t a, uint32x2_t b) { return (uint32x2_t){a[0] + a[1], b[0] + b[1]}; }
 
 // Sums of neighbours, twice as wide
-SIMD uint16x8_t vpaddlq_u8(uint8x16_t v) { return (uint16x8_t)_mm_maddubs_epi16(V_(v), _mm_set1_epi8(1)); }
+SIMD uint16x8_t vpaddlq_u8(uint8x16_t v) {
+#ifdef __x86_64__
+  return (uint16x8_t)_mm_maddubs_epi16(V_(v), _mm_set1_epi8(1));
+#else
+  return ((uint16x8_t)v & 0xff) + ((uint16x8_t)v >> 8);
+#endif
+}
 
 SIMD uint32x4_t vpaddlq_u16(uint16x8_t v) { return ((uint32x4_t)v & 0xffff) + ((uint32x4_t)v >> 16); }
 
@@ -221,7 +248,11 @@ SIMD uint64x2_t vpaddlq_u32(uint32x4_t v) { return ((uint64x2_t)v & 0xffffffff) 
 
 // a + the sums of four products. The bytes of c are digits, or at least below 128, and the sums fit 15 bits.
 SIMD uint32x4_t dot4(uint32x4_t a, uint8x16_t c, uint8x16_t b) {
+#ifdef __x86_64__
   return a + (uint32x4_t)_mm_madd_epi16(_mm_maddubs_epi16(V_(b), V_(c)), _mm_set1_epi16(1));
+#else
+  return a + vpaddlq_u16(((uint16x8_t)b & 0xff) * ((uint16x8_t)c & 0xff) + ((uint16x8_t)b >> 8) * ((uint16x8_t)c >> 8));
+#endif
 }
 
 SIMD uint32x2_t dot2(uint32x2_t a, uint8x8_t c, uint8x8_t b) {
@@ -233,8 +264,16 @@ SIMD uint8_t vmaxvq_u8(uint8x16_t v) { return __builtin_reduce_max(v); }
 SIMD uint8_t vminvq_u8(uint8x16_t v) { return __builtin_reduce_min(v); }
 
 // The bytes of a table at the places idx; 0 for places behind its end
-SIMD uint8x16_t vqtbl1q_u8(uint8x16_t t, uint8x16_t idx) { // adding 0x70 sets the top bit from 16 on
+SIMD uint8x16_t vqtbl1q_u8(uint8x16_t t, uint8x16_t idx) {
+#ifdef __x86_64__ // adding 0x70 sets the top bit from 16 on
   return (uint8x16_t)_mm_shuffle_epi8(V_(t), _mm_adds_epu8(V_(idx), _mm_set1_epi8(0x70)));
+#elif defined __wasm_simd128__
+  return (uint8x16_t)__builtin_wasm_swizzle_i8x16((int8x16_t)t, (int8x16_t)idx);
+#else
+  uint8x16_t v;
+  for (int i = 0; i < 16; i++) v[i] = idx[i] < 16 ? t[idx[i] & 15] : 0;
+  return v;
+#endif
 }
 
 SIMD uint8x16_t vqtbl2q_u8(uint8x16x2_t t, uint8x16_t idx) {
@@ -251,6 +290,7 @@ SIMD uint8x8_t vqtbl2_u8(uint8x16x2_t t, uint8x8_t idx) {
 }
 
 // ---------------------------------------------------------------- our own
+#ifdef __x86_64__
 SIMD uint64_t nibbles(uint8x16_t mask) { // 4 bits for each byte of a mask whose bytes are 0 or 255
   __m128i x = _mm_and_si128(_mm_srli_epi16(V_(mask), 4), _mm_set1_epi16(255));
   return (uint64_t)_mm_cvtsi128_si64(_mm_packus_epi16(x, x));
@@ -264,7 +304,36 @@ SIMD uint64_t equal64(const uint8_t *p, uint8_t c) { // bit i is set if p[i] == 
 }
 
 SIMD int all_zero(uint8x16_t v) { return _mm_testz_si128(V_(v), V_(v)); }
-
 #else
-#error "huz runs on arm64 and x86-64"
+SIMD uint64_t nibbles(uint8x16_t mask) {
+#ifdef __wasm_simd128__
+  const uint8x16_t v = (uint8x16_t)((uint16x8_t)mask >> 4);
+  return vgetq_lane_u64(vuzp1q_u8(v, v), 0);
+#else
+  uint64_t half[2];
+  for (int i = 0; i < 2; i++) { // 8 bytes become 32 bits
+    uint64_t x = vgetq_lane_u64(mask, i) & 0x0f0f0f0f0f0f0f0fu;
+    x = (x | x >> 4) & 0x00ff00ff00ff00ffu;
+    x = (x | x >> 8) & 0x0000ffff0000ffffu;
+    half[i] = (x | x >> 16) & 0xffffffffu;
+  }
+  return half[0] | half[1] << 32;
+#endif
+}
+
+SIMD uint64_t equal64(const uint8_t *p, uint8_t c) {
+  const uint64_t low = 0x7f7f7f7f7f7f7f7fu, v = 0x0101010101010101u * c;
+  uint64_t bits = 0;
+  for (int i = 0; i < 64; i += 8) { // the top bit of each byte that is equal, then these eight side by side
+    uint64_t x;
+    memcpy(&x, p + i, 8);
+    x ^= v;
+    x = ~(((x & low) + low) | x | low);
+    bits |= (x >> 7) * 0x0102040810204080u >> 56 << i;
+  }
+  return bits;
+}
+
+SIMD int all_zero(uint8x16_t v) { return !(vgetq_lane_u64(v, 0) | vgetq_lane_u64(v, 1)); }
+#endif
 #endif

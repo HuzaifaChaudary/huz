@@ -31,3 +31,9 @@ pick k
 # a name of this file wins over one of a used file
 fun square(x: f64) f64 = -1.0
 say "{square(2.0)} {lib_tools.square(2.0)} {area(Flat(Square(2.0)))}"
+# used files do not hide built-in functions; a method is looked up in the file that declares the type
+w := Square(3.0)
+say "{w.sum()} {w.abs()} {w.size()} {lib_tools.size(1)} {[1, 2].sum()} {abs(-2)} {"a b".split(" ")}"
+say lib_shapes.split("one two", 3)
+fun around(s: lib_shapes.Square) f64 = s.sum()
+say around(w)

@@ -92,7 +92,8 @@ struct Sym {
   _Atomic(Decl *) decl; // all top-level declarations with this name, linked by Decl.same
 };
 
-void syms_init(size_t source_bytes);
+void syms_init(size_t source_bytes);  // room for the names in that much source; grows if there are more
+void syms_share(size_t source_bytes); // the same for all files, before other threads start: from now on it does not grow
 Sym *sym_intern(Arena *a, const char *s, u32 len, u32 hash);
 u32 sym_hash(const char *s, u32 len); // may read up to 16 bytes past the end
 Sym *sym_c(const char *s);            // for names the compiler itself knows
@@ -106,6 +107,7 @@ struct Module {
   u32 len;
   u32 index;
   bool lib; // part of the compiler: compiled as far as it is used
+  bool std; // and one of the files in lib/, which programs name with `use`
   VEC(Module *) uses;
 };
 
@@ -525,6 +527,7 @@ struct Decl {
 };
 
 Decl *find_decl(Sym *s, Module *m);
+Decl *find_method(Sym *s, Module *m, Type *t); // what x.s(...) calls, if x has the type t
 void clash(Diags *d, Module *m, Node *n, Sym *s); // after find_decl failed: an error if two used files have an s
 
 // ---------------------------------------------------------------- functions to compile
@@ -628,7 +631,8 @@ u32 lower_max_line(void);
 void names_init(void);
 Module *module_load(Diags *d, const char *path, Sym *name, Module *user, u32 line, u32 col); // also what it uses
 Module *module_text(const char *name, const char *src, u32 len);
-bool modules_follow(void);                // load all used files now
+Module *module_used(Module *m, const char *name, u32 len); // what `use` means in m, or NULL
+bool modules_follow(void);                                 // load all used files now
 void program_declare(Lower *l, Diags *d); // find, parse and check all declarations
 void lower_const(Lower *l, Decl *d);
 void data_init(void);

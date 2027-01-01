@@ -5,3 +5,4 @@ fun hidden() str = "from tools"
 fun helper(n: int) int
   if n == 0: ret 0
   ret 1 + helper(n - 1)
+fun size(n: int) str = "a number"
